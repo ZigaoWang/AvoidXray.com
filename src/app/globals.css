@@ -52,6 +52,8 @@
   --color-success-light: var(--color-green-400);
   --color-warning: var(--color-yellow-500);
   --color-warning-light: var(--color-yellow-400);
+  /* A kind or a source rather than a state: the info Badge. */
+  --color-info: var(--color-blue-400);
 
   /* The page itself: `bg-page`, and `from-page` on the fades over photos.
      It was a literal #0a0a0a in eighteen class names. */

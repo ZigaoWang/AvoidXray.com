@@ -7,6 +7,13 @@
  * photo page, and the colored ones in the moderation queue carried no border
  * while the album ones did. One place to change means they stay one thing.
  *
+ * Sentence case at the weight of the text around it. They were bold, uppercase
+ * and letter-spaced, so a "Private" on every tile and card shouted over the
+ * name it was attached to.
+ *
+ * Every tone is drawn from the status tokens in globals.css, as Alert's are.
+ * Color is never the only signal: the word is the state.
+ *
  * Not a button and never clickable: a badge reports, it does not act. Anything
  * that responds to a click belongs in Button.
  */
@@ -17,11 +24,11 @@ const TONES: Record<Tone, string> = {
   /** The unremarkable state — private, draft, closed. */
   neutral: 'bg-neutral-800 text-neutral-400 border-neutral-700',
   /** Live, published, visible to everyone. */
-  success: 'bg-green-900/50 text-success-light border-green-800',
+  success: 'bg-success/15 text-success-light border-success/60',
   /** Categorizes rather than warns — a type, a kind, a source. */
-  info: 'bg-blue-900/30 text-blue-400 border-blue-800',
+  info: 'bg-info/10 text-info border-info/40',
   /** Wants attention but is not an error — pending, edited, awaiting review. */
-  warning: 'bg-yellow-900/30 text-warning-light border-yellow-800',
+  warning: 'bg-warning/10 text-warning-light border-warning/40',
   /**
    * The same warning, for a badge that sits on top of a photograph.
    *
@@ -45,8 +52,8 @@ export default function Badge({
 }) {
   return (
     <span
-      className={`inline-flex flex-shrink-0 items-center border px-2 py-0.5 text-xs font-bold
-                  uppercase tracking-wider ${TONES[tone]} ${className}`}
+      className={`inline-flex flex-shrink-0 items-center border px-2 py-0.5 text-xs font-medium
+                  ${TONES[tone]} ${className}`}
     >
       {children}
     </span>
