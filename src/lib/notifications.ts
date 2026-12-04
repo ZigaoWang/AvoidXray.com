@@ -3,9 +3,10 @@ import { prisma } from '@/lib/db'
 /**
  * What a notification is about. All but the first three are from the site
  * rather than a person: the nudity check holding a photo, an admin's decision
- * on it, and an export of originals being ready or having failed
- * (scripts/export-worker.ts). Their actor is the owner, since the column is
- * required and there is no person to name.
+ * on it, and a download of original files being ready or having failed. The
+ * site no longer makes those downloads, but older rows remain and still
+ * render. Their actor is the owner, since the column is required and there is
+ * no person to name.
  */
 export type NotificationType =
   | 'like' | 'comment' | 'follow' | 'held' | 'approved' | 'rejected' | 'deleted' | 'export_ready' | 'export_failed'

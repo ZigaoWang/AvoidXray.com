@@ -12,8 +12,6 @@ import EmptyState from '@/components/ui/EmptyState'
 import Badge from '@/components/ui/Badge'
 import { ButtonLink } from '@/components/ui/Button'
 import UnderlineTabs from '@/components/ui/UnderlineTabs'
-import LibraryTabs from '@/app/library/LibraryTabs'
-import { FEATURE_FIELDS, hasFeature } from '@/lib/features'
 import { loginHref } from '@/lib/loginHref'
 import PageShell from '@/components/PageShell'
 import PageMain from '@/components/PageMain'
@@ -35,7 +33,6 @@ export default async function MyAlbumsPage() {
   }
 
   const userId = (session.user as { id: string }).id
-  const viewer = await prisma.user.findUnique({ where: { id: userId }, select: FEATURE_FIELDS })
 
   const albums = await prisma.collection.findMany({
     where: { userId },
@@ -64,18 +61,14 @@ export default async function MyAlbumsPage() {
 
         {/* Left to the empty state when there are no albums, which offers the
             same thing; showing both put two create buttons on one screen. */}
-        {hasFeature(viewer, 'library') ? (
-          <LibraryTabs current="albums" trailing={newAlbum} />
-        ) : (
-          <UnderlineTabs
-            label="Your work"
-            tabs={[
-              { href: '/manage', label: 'Photos', current: false },
-              { href: '/albums', label: 'Albums', current: true },
-            ]}
-            trailing={newAlbum}
-          />
-        )}
+        <UnderlineTabs
+          label="Your work"
+          tabs={[
+            { href: '/manage', label: 'Photos', current: false },
+            { href: '/albums', label: 'Albums', current: true },
+          ]}
+          trailing={newAlbum}
+        />
 
         {albums.length === 0 ? (
           <EmptyState

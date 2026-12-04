@@ -48,8 +48,7 @@ function forExport(photo: BrowserPhoto): ExportPhoto {
  * album picker uses too. What is left here is the one thing this screen does
  * that the picker does not: change the photographs.
  */
-/** `usesTrash`: this account deletes into the library's Trash rather than outright. */
-export default function ManagePhotos({ usesTrash }: { usesTrash: boolean }) {
+export default function ManagePhotos() {
   const { toast } = useToast()
 
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -113,7 +112,7 @@ export default function ManagePhotos({ usesTrash }: { usesTrash: boolean }) {
         data => data.deleted ?? 0,
         { onProgress: setProgress },
       )
-      toast(usesTrash ? `Moved ${deleted} to the Trash` : `Deleted ${deleted} photo${deleted === 1 ? '' : 's'}`, 'success')
+      toast(`Deleted ${deleted} photo${deleted === 1 ? '' : 's'}`, 'success')
       setSelected(new Set())
       setConfirmingDelete(false)
       setRevision(r => r + 1)
@@ -187,15 +186,13 @@ export default function ManagePhotos({ usesTrash }: { usesTrash: boolean }) {
 
       <ConfirmDialog
         open={confirmingDelete}
-        title={usesTrash ? `Move ${n.toLocaleString()} ${photosWord} to the Trash?` : `Delete ${n.toLocaleString()} ${photosWord}?`}
-        confirmLabel={usesTrash ? 'Move to Trash' : `Delete ${n.toLocaleString()}`}
-        busyLabel={usesTrash ? 'Moving…' : 'Deleting…'}
+        title={`Delete ${n.toLocaleString()} ${photosWord}?`}
+        confirmLabel={`Delete ${n.toLocaleString()}`}
+        busyLabel="Deleting…"
         onConfirm={removeSelected}
         onClose={() => setConfirmingDelete(false)}
       >
-        {usesTrash
-          ? 'They disappear from your profile, albums and explore at once. Restore them from the Trash in your library within 30 days; after that they are deleted for good.'
-          : 'The image files are removed from storage as well, along with their likes and comments. This cannot be undone.'}
+        The image files are removed from storage as well, along with their likes and comments. This cannot be undone.
       </ConfirmDialog>
     </div>
   )

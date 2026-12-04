@@ -4,7 +4,6 @@ import { formatDate } from '@/lib/formatDate'
 import { focusRingInset } from '@/components/ui/focus'
 import Avatar from '@/components/ui/Avatar'
 import type { NotificationType } from '@/lib/notifications'
-import { EXPORT_DAYS } from '@/lib/library/exportRules'
 
 export interface NotificationItemData {
   id: string
@@ -35,14 +34,8 @@ const SITE_NOTICES: Partial<Record<NotificationType, string>> = {
   approved: 'An admin reviewed your photo and it is now public.',
   rejected: 'An admin reviewed your photo and it stays hidden for breaking the guidelines. Only you can see it.',
   deleted: 'An admin removed one of your photos for breaking the guidelines.',
-  export_ready: `Your originals are ready to download. The links work for ${EXPORT_DAYS} days.`,
-  export_failed: 'Your download of originals could not be built. You can start it again from Downloads.',
-}
-
-/** Where a site notice that is not about a photo leads. */
-const SITE_LINKS: Partial<Record<NotificationType, string>> = {
-  export_ready: '/library/downloads',
-  export_failed: '/library/downloads',
+  export_ready: 'A copy of your original files was prepared. That download is no longer available.',
+  export_failed: 'A copy of your original files could not be prepared.',
 }
 
 /**
@@ -51,7 +44,8 @@ const SITE_LINKS: Partial<Record<NotificationType, string>> = {
  * One link per row, and nothing clickable inside it. The row goes to the thing
  * the notification is about, which is what someone opening a notification is
  * asking for: the photo, at the comment for a comment, or the follower's
- * profile.
+ * profile. A notice about a download of originals, which the site no longer
+ * offers, leads nowhere and is not a link.
  */
 export default function NotificationItem({
   n,
@@ -63,19 +57,16 @@ export default function NotificationItem({
   fresh: boolean
   onNavigate?: () => void
 }) {
-  const href = SITE_LINKS[n.type] ?? (n.photo
-    ? `/photos/${n.photo.id}${n.type === 'comment' ? (n.commentId ? `#comment-${n.commentId}` : '#comments') : ''}`
-    : `/${n.actor.username}`)
+  const href = n.type === 'export_ready' || n.type === 'export_failed'
+    ? null
+    : n.photo
+      ? `/photos/${n.photo.id}${n.type === 'comment' ? (n.commentId ? `#comment-${n.commentId}` : '#comments') : ''}`
+      : `/${n.actor.username}`
   const createdAt = typeof n.createdAt === 'string' ? n.createdAt : n.createdAt.toISOString()
   const notice = SITE_NOTICES[n.type]
 
-  return (
-    <Link
-      href={href}
-      onClick={onNavigate}
-      className={`flex items-center gap-3 px-4 py-3 transition-colors hover:bg-neutral-800
-                  focus-visible:bg-neutral-800 ${focusRingInset} ${fresh ? 'bg-neutral-800/50' : ''}`}
-    >
+  const body = (
+    <>
       {notice ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src="/logo-mark.svg" alt="" aria-hidden className="h-9 w-9 flex-shrink-0" />
@@ -109,6 +100,20 @@ export default function NotificationItem({
           <Image unoptimized src={n.photo.thumbnailPath} alt="" aria-hidden width={40} height={40} className="h-full w-full object-cover" />
         </div>
       )}
+    </>
+  )
+
+  if (!href) {
+    return <div className={`flex items-center gap-3 px-4 py-3 ${fresh ? 'bg-neutral-800/50' : ''}`}>{body}</div>
+  }
+  return (
+    <Link
+      href={href}
+      onClick={onNavigate}
+      className={`flex items-center gap-3 px-4 py-3 transition-colors hover:bg-neutral-800
+                  focus-visible:bg-neutral-800 ${focusRingInset} ${fresh ? 'bg-neutral-800/50' : ''}`}
+    >
+      {body}
     </Link>
   )
 }

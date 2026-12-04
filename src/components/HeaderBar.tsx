@@ -7,7 +7,6 @@ import NotificationBell from './NotificationBell'
 import SearchButton from './SearchButton'
 import MobileMenu from './MobileMenu'
 import NavLinks from './NavLinks'
-import TabBar from './TabBar'
 import { ButtonLink } from '@/components/ui/Button'
 import { focusRing } from '@/components/ui/focus'
 import { loginHref } from '@/lib/loginHref'
@@ -26,14 +25,11 @@ export interface HeaderUser {
   username?: string
   name?: string | null
   avatar?: string | null
-  /** The account has the library, which is its home and its first link. */
-  library?: boolean
 }
 
 export default function HeaderBar({ user }: { user?: HeaderUser }) {
   const pathname = usePathname()
   const signedIn = Boolean(user?.username)
-  const library = signedIn && user?.library === true
 
   return (
     // Sticky: the grids here scroll a long way, and a header that scrolls away
@@ -48,13 +44,13 @@ export default function HeaderBar({ user }: { user?: HeaderUser }) {
     <>
       <header className="sticky top-0 z-40 bg-page pt-[env(safe-area-inset-top)]">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-4 px-6 h-16">
-          <Link href={library ? '/library' : '/'} className="flex-shrink-0" aria-label="AvoidXray home">
+          <Link href="/" className="flex-shrink-0" aria-label="AvoidXray home">
             <Image src="/logo.svg" alt="AvoidXray" width={160} height={32} priority />
           </Link>
 
           <nav className="hidden md:flex items-center gap-6">
             <SearchButton variant="text" />
-            <NavLinks library={library} />
+            <NavLinks />
             {signedIn && user?.username ? (
               <>
                 <ButtonLink href="/upload" size="sm">
@@ -69,7 +65,6 @@ export default function HeaderBar({ user }: { user?: HeaderUser }) {
                   username={user.username}
                   name={user.name ?? undefined}
                   avatar={user.avatar ?? undefined}
-                  library={library}
                 />
               </>
             ) : (
@@ -93,22 +88,16 @@ export default function HeaderBar({ user }: { user?: HeaderUser }) {
               sign a notification had arrived at all. */}
           <div className="flex items-center gap-1 md:hidden">
             <SearchButton variant="icon" />
-            {/* With the tab bar, notifications are its Activity tab. */}
-            {signedIn && !library && <NotificationBell shownWhen="not all and (min-width: 48rem)" />}
+            {signedIn && <NotificationBell shownWhen="not all and (min-width: 48rem)" />}
             <MobileMenu
               isLoggedIn={signedIn}
               username={user?.username}
               name={user?.name}
               avatar={user?.avatar}
-              library={library}
             />
           </div>
         </div>
       </header>
-      {/* Beside the header, not in it: the sticky header is its own stacking
-          layer, and from inside it the tab bar would sit above the selection
-          bar that is meant to cover it. */}
-      {library && user?.username && <TabBar username={user.username} name={user.name} avatar={user.avatar} />}
     </>
   )
 }

@@ -22,7 +22,6 @@ export default function PhotoActions({
   ownerUsername,
   isOwner,
   isPrivate,
-  usesTrash,
   canBlock,
   initiallyBlocked,
 }: {
@@ -30,8 +29,6 @@ export default function PhotoActions({
   ownerUsername: string
   isOwner: boolean
   isPrivate: boolean
-  /** The owner has the library, where a deleted photo waits in the Trash. */
-  usesTrash: boolean
   /** Signed in and looking at someone else's photo. */
   canBlock: boolean
   initiallyBlocked: boolean
@@ -49,7 +46,7 @@ export default function PhotoActions({
       if (res.ok) {
         // To the owner's own grid, where the photo is visibly gone, and said
         // in words. The homepage it used to land on showed neither.
-        toast(usesTrash ? 'Moved to Trash' : 'Photo deleted', 'success')
+        toast('Photo deleted', 'success')
         router.push(`/${ownerUsername}`)
         return
       }
@@ -90,24 +87,16 @@ export default function PhotoActions({
           people reached for delete wanting "hide this" and lost the photo. */}
       <ConfirmDialog
         open={confirmingDelete}
-        title={usesTrash ? 'Move this photo to the Trash?' : 'Delete this photo?'}
-        confirmLabel={usesTrash ? 'Move to Trash' : 'Delete'}
-        busyLabel={usesTrash ? 'Moving…' : 'Deleting…'}
+        title="Delete this photo?"
+        confirmLabel="Delete"
+        busyLabel="Deleting…"
         onConfirm={deletePhoto}
         onClose={() => setConfirmingDelete(false)}
       >
-        {usesTrash ? (
-          <p className="mb-3">
-            It disappears from your profile, your albums and explore at once. Restore it from the
-            Trash in your library within 30 days and it returns to all of them; after that it is
-            deleted for good.
-          </p>
-        ) : (
-          <p className="mb-3">
-            It will be removed from AvoidXray entirely, including every album, your profile and
-            explore. This cannot be undone.
-          </p>
-        )}
+        <p className="mb-3">
+          It will be removed from AvoidXray entirely, including every album, your profile and
+          explore. This cannot be undone.
+        </p>
         <p>To take it out of public view instead, close this and set it to Private.</p>
       </ConfirmDialog>
     </>
