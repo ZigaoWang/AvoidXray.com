@@ -1,5 +1,7 @@
 import Image from 'next/image'
 import { PRIMARY_NAV } from '@/lib/nav'
+import Footer from '@/components/Footer'
+import HeaderShellControls from './HeaderShellControls'
 
 /**
  * The placeholders a route shows while its server component is still running.
@@ -14,8 +16,10 @@ import { PRIMARY_NAV } from '@/lib/nav'
  * A Suspense fallback may not itself suspend, so these cannot render the real
  * <Header />, which reads the session. The bar below is a static replica at the
  * same height, carrying the same logo and links, so the chrome does not appear
- * to vanish and come back. Only the account corner, which is the part that
- * genuinely is not known yet, is left blank.
+ * to vanish and come back. The account corner is drawn by HeaderShellControls,
+ * which reads the session the browser already holds and draws the same
+ * controls as shapes that do nothing. The footer is the real one: it reads no
+ * session, and every page that follows a skeleton ends on it.
  */
 
 /**
@@ -49,7 +53,9 @@ function HeaderShell() {
               {item.label}
             </span>
           ))}
+          <HeaderShellControls variant="wide" />
         </nav>
+        <HeaderShellControls variant="phone" />
       </div>
     </header>
   )
@@ -72,6 +78,8 @@ export function PageSkeleton({ children, header }: { children: React.ReactNode; 
         </span>
         {children}
       </main>
+      {/* As PageShell ends, so the footer does not arrive with the page. */}
+      <Footer />
     </div>
   )
 }

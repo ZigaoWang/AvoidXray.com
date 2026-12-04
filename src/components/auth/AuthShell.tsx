@@ -3,6 +3,7 @@ import Image from 'next/image'
 import { blurHashToDataURL } from '@/lib/blurhash'
 import type { AuthShowcase } from '@/lib/authShowcase'
 import { focusRing } from '@/components/ui/focus'
+import { pageTitleClass } from '@/components/ui/PageHeader'
 
 /**
  * The frame around every sign-in, join and password form.
@@ -93,7 +94,7 @@ export default function AuthShell({
 
           <main id="main-content" tabIndex={-1} className="flex flex-1 items-center pt-8 pb-12 outline-none lg:py-12">
             <div className="w-full lg:max-w-sm">
-              <h1 className="text-3xl font-black tracking-tight text-white sm:text-4xl">{title}</h1>
+              <h1 className={pageTitleClass}>{title}</h1>
               <p className="mt-3 mb-8 text-neutral-400">{subtitle}</p>
               {children}
               {footer && <div className="mt-6 text-sm text-neutral-500">{footer}</div>}

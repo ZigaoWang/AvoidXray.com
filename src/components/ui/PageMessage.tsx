@@ -1,3 +1,5 @@
+import { pageTitleCompactClass } from './PageHeader'
+
 /**
  * A page that has only something to say: not found, could not load, failed.
  *
@@ -23,7 +25,7 @@ export default function PageMessage({
     <main id="main-content" tabIndex={-1} className="flex flex-1 items-center justify-center px-6 py-24">
       <div className="max-w-md text-center">
         {kicker}
-        <h1 className="mb-3 text-2xl font-black tracking-tight text-white md:text-3xl">{title}</h1>
+        <h1 className={`mb-3 ${pageTitleCompactClass}`}>{title}</h1>
         <div className="mb-8 text-neutral-500">{children}</div>
         {actions && <div className="flex flex-wrap items-center justify-center gap-3">{actions}</div>}
       </div>

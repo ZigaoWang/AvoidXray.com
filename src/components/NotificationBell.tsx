@@ -8,6 +8,15 @@ import { iconButtonClass } from '@/components/ui/Button'
 import NotificationItem from '@/components/NotificationItem'
 import { useNotificationFeed } from '@/components/useNotificationFeed'
 
+/** The bell, also drawn inert by the header's loading placeholder. */
+export function BellGlyph() {
+  return (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+    </svg>
+  )
+}
+
 export default function NotificationBell({ shownWhen }: { shownWhen: string }) {
   const { signedIn, notifications, setNotifications, unreadCount, setUnreadCount, more } = useNotificationFeed(shownWhen)
   const [open, setOpen] = useState(false)
@@ -101,9 +110,7 @@ export default function NotificationBell({ shownWhen }: { shownWhen: string }) {
         // Above its own backdrop while open, so the bell still closes the panel.
         className={`relative ${iconButtonClass} pointer-fine:-m-1.5 ${open ? 'z-50' : ''}`}
       >
-        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-        </svg>
+        <BellGlyph />
         {unreadCount > 0 && (
           <span
             aria-hidden

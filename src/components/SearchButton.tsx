@@ -6,6 +6,15 @@ import { focusRing } from '@/components/ui/focus'
 import { iconButtonClass } from '@/components/ui/Button'
 import { useDialogBehavior } from '@/components/ui/dialog'
 
+/** The magnifying glass, also drawn inert by the header's loading placeholder. */
+export function SearchGlyph({ className = '' }: { className?: string }) {
+  return (
+    <svg className={`h-5 w-5 ${className}`.trim()} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+    </svg>
+  )
+}
+
 /**
  * The header's search: a bar that opens over the header with the keyboard up.
  *
@@ -65,9 +74,7 @@ export default function SearchButton({ variant }: { variant: 'icon' | 'text' }) 
           aria-expanded={open}
           className={iconButtonClass}
         >
-          <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
+          <SearchGlyph />
         </button>
       ) : (
         <button
@@ -109,9 +116,7 @@ export default function SearchButton({ variant }: { variant: 'icon' | 'text' }) 
           }}
           className="mx-auto flex max-w-7xl items-center gap-3 px-6 py-3"
         >
-          <svg className="h-5 w-5 shrink-0 text-neutral-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
+          <SearchGlyph className="shrink-0 text-neutral-500" />
           <input
             ref={input}
             type="search"
