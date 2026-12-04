@@ -38,13 +38,7 @@ const REQUIRED: [string, RegExp][] = [
  * publicly, and why. Exact file and line text, so a new clause in the same file
  * is still checked.
  */
-const ALLOWED: { file: string; line: string; why: string }[] = [
-  {
-    file: 'lib/library/browse.ts',
-    line: "if (f.status === 'published') parts.push(Prisma.sql`p.visibility = 'public'`)",
-    why: 'The owner narrowing their own library to what they published. Every row is already theirs, private and held ones included on purpose.',
-  },
-]
+const ALLOWED: { file: string; line: string; why: string }[] = []
 
 let pass = 0
 let fail = 0

@@ -150,8 +150,9 @@ function u32(view: DataView, at: number, value: number) { view.setUint32(at, val
  * One stored file's place in an archive, as the records below need it.
  *
  * Sizes and offsets are 32-bit: no ZIP64, so a file and the archive that holds
- * it stay under 4 GiB, and an archive holds at most 65,535 files. The library
- * export keeps each part inside both (src/lib/library/exports.ts).
+ * it stay under 4 GiB, and an archive holds at most 65,535 files. The batch
+ * export stays well inside both (MAX_BATCH and ARCHIVE_CEILING_BYTES in
+ * src/lib/exportBatch.ts).
  */
 export interface ZipRecord {
   /** The encoded path. */

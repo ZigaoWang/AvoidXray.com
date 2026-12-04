@@ -61,7 +61,7 @@ const renderSlots = Math.max(2, Number.isInteger(slotOverride) && slotOverride >
  * built in a directory of its own and `current` is a symlink to it, so a build
  * never touches the files the running server reads. The path is the symlink,
  * not what it points at, so a reload starts the new worker in the new release.
- * Anywhere else, this checkout. The workers below always run from the checkout.
+ * Anywhere else, this checkout. The vision worker below always runs from the checkout.
  */
 const webDir = setting('AVOIDXRAY_WEB_DIR') || __dirname
 
@@ -182,63 +182,6 @@ module.exports = {
       // Each start loads 2GB of models, so a crash loop is expensive. The
       // worker already waits out a database outage itself; this covers
       // whatever else kills it.
-      exp_backoff_restart_delay: 1000,
-    },
-    {
-      /**
-       * The import worker (scripts/import-worker.ts): makes photos from the
-       * files the import page uploads straight to the bucket.
-       *
-       * Its own process for the same reason as the vision worker: a delivery
-       * of hundreds of scans is worked through one at a time, at the lowest
-       * CPU priority, with nothing taken from page renders or exports.
-       */
-      name: 'avoidxray-imports',
-      script: 'scripts/import-worker.ts',
-      interpreter: 'node',
-      node_args: '--import tsx',
-      cwd: __dirname,
-      exec_mode: 'fork',
-      instances: 1,
-      env: {
-        NODE_ENV: 'production',
-        MALLOC_ARENA_MAX: '2',
-      },
-      // One photo at a time: a large PNG peaks near half a gigabyte.
-      max_memory_restart: '1500M',
-      // Long enough to finish the photo in hand: a stopped worker leaves it
-      // to be claimed again after fifteen minutes.
-      kill_timeout: 30000,
-      exp_backoff_restart_delay: 1000,
-    },
-    {
-      /**
-       * The export worker (scripts/export-worker.ts): builds the library's
-       * exports of original files into zip parts in the bucket, and deletes
-       * them when their links expire.
-       *
-       * Its own process for the same reasons as the import worker, and paced:
-       * lowest CPU priority, and reads from the bucket capped at
-       * EXPORT_READ_MBPS so a whole-library export never takes the bandwidth
-       * page images need.
-       */
-      name: 'avoidxray-exports',
-      script: 'scripts/export-worker.ts',
-      interpreter: 'node',
-      node_args: '--import tsx',
-      cwd: __dirname,
-      exec_mode: 'fork',
-      instances: 1,
-      env: {
-        NODE_ENV: 'production',
-        MALLOC_ARENA_MAX: '2',
-      },
-      // It holds one 16MB upload piece and streams everything else; well
-      // above that is a leak.
-      max_memory_restart: '512M',
-      // Long enough to stop between photos and put the export back in the
-      // queue, rather than leave it for the stale check.
-      kill_timeout: 30000,
       exp_backoff_restart_delay: 1000,
     },
   ],

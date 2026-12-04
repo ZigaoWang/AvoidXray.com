@@ -1,9 +1,8 @@
 import { prisma } from '@/lib/db'
 
 /**
- * Moving photos between rolls, merging rolls and ordering frames. A photo
- * takes the details of the roll it joins (`Photo_follows_roll`); a photo made
- * loose keeps the details it had.
+ * Moving photos into and out of rolls. A photo takes the details of the roll
+ * it joins (`Photo_follows_roll`); a photo made loose keeps the details it had.
  */
 
 /** Where moved photos go: a roll, a new roll, or no roll. */
@@ -72,38 +71,6 @@ export async function leaveRollsForGear(
   const leaving = inRolls.filter(p => ('cameraId' in gear && gear.cameraId !== p.roll?.cameraId)
     || ('filmStockId' in gear && gear.filmStockId !== p.roll?.filmStockId))
   if (leaving.length) await movePhotos(ownerId, leaving.map(p => p.id), { loose: true })
-}
-
-/** Puts every photo of one roll after another's, and deletes the emptied roll. */
-export async function mergeRolls(ownerId: string, fromId: string, intoId: string): Promise<void> {
-  if (fromId === intoId) return
-  const [from, into] = await Promise.all([
-    prisma.roll.findFirst({ where: { id: fromId, ownerId }, select: { id: true } }),
-    prisma.roll.findFirst({ where: { id: intoId, ownerId }, select: { id: true } }),
-  ])
-  if (!from || !into) throw new RollNotFound()
-  const photos = await prisma.photo.findMany({ where: { rollId: fromId }, select: { id: true } })
-  if (photos.length) await movePhotos(ownerId, photos.map(p => p.id), { rollId: intoId })
-  await prisma.importItem.updateMany({ where: { rollId: fromId, userId: ownerId }, data: { rollId: intoId } })
-  await prisma.roll.deleteMany({ where: { id: fromId, ownerId, photos: { none: {} } } })
-}
-
-/**
- * Numbers a roll's frames in the order given. Photos of the roll not named,
- * such as ones in the Trash, keep their order after them.
- */
-export async function reorderRoll(ownerId: string, rollId: string, photoIds: string[]): Promise<void> {
-  const roll = await prisma.roll.findFirst({ where: { id: rollId, ownerId }, select: { id: true } })
-  if (!roll) throw new RollNotFound()
-  const inRoll = await prisma.photo.findMany({
-    where: { rollId },
-    select: { id: true },
-    orderBy: [{ rollPosition: 'asc' }, { createdAt: 'asc' }],
-  })
-  const named = photoIds.filter(id => inRoll.some(p => p.id === id))
-  const rest = inRoll.map(p => p.id).filter(id => !named.includes(id))
-  await prisma.$transaction([...named, ...rest].map((id, i) =>
-    prisma.photo.update({ where: { id }, data: { rollPosition: i + 1 } })))
 }
 
 export class RollNotFound extends Error {}

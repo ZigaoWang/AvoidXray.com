@@ -94,6 +94,26 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: '/:path*', headers: SECURITY_HEADERS }]
   },
+  /**
+   * The private library's addresses, kept working after it was removed (see
+   * docs/community-reset.md). A photo opened in its viewer goes to the photo's
+   * edit page, the uploader to /upload, and everything else to Your photos.
+   * Matched here, before the proxy, so no address under /library is read as a
+   * profile. The first match wins, so the photo rule comes before /library.
+   */
+  async redirects() {
+    return [
+      {
+        source: '/library',
+        has: [{ type: 'query', key: 'photo', value: '(?<photo>[A-Za-z0-9_-]+)' }],
+        destination: '/photos/:photo/edit',
+        permanent: true,
+      },
+      { source: '/library', destination: '/manage', permanent: true },
+      { source: '/library/import', destination: '/upload', permanent: true },
+      { source: '/library/:path*', destination: '/manage', permanent: true },
+    ]
+  },
 };
 
 export default nextConfig;

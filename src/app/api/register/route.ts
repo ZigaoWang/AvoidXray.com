@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { newToken } from '@/lib/tokens'
-import { TOP_LEVEL_PAGES, TOP_LEVEL_PREFIXES } from '@/lib/topLevelRoutes'
+import { RETIRED_SEGMENTS, TOP_LEVEL_PAGES, TOP_LEVEL_PREFIXES } from '@/lib/topLevelRoutes'
 import { prisma } from '@/lib/db'
 import { rateLimit, clientIp, tooManyRequests } from '@/lib/rateLimit'
 import { LIMITS, limitKey } from '@/lib/rateLimitPolicy'
@@ -59,9 +59,9 @@ export async function POST(req: NextRequest) {
   }
 
   // A profile lives at /{username}, so a name the app already uses for a page,
-  // such as "explore", would be a profile nobody could reach.
+  // such as "explore", or one it redirects, would be a profile nobody could reach.
   const segment = username.toLowerCase()
-  if (TOP_LEVEL_PAGES.has(segment) || TOP_LEVEL_PREFIXES.has(segment)) {
+  if (TOP_LEVEL_PAGES.has(segment) || TOP_LEVEL_PREFIXES.has(segment) || RETIRED_SEGMENTS.has(segment)) {
     return NextResponse.json({ error: 'That username is not available' }, { status: 400 })
   }
   // Not explained: saying which word was refused teaches the next attempt.

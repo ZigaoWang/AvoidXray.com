@@ -23,7 +23,6 @@ export const TOP_LEVEL_PAGES: ReadonlySet<string> = new Set([
   'guidelines',
   'labs',
   'legal',
-  'library',
   'login',
   'manage',
   'notifications',
@@ -49,4 +48,13 @@ export const TOP_LEVEL_PREFIXES: ReadonlySet<string> = new Set([
   'photos',
   'rolls',
   'sitemaps',
+])
+
+/**
+ * Segments the app used to own and now only redirects (next.config.ts), so
+ * they are in neither list above. A profile there would be unreachable behind
+ * the redirect, so nobody may register one as a username.
+ */
+export const RETIRED_SEGMENTS: ReadonlySet<string> = new Set([
+  'library',
 ])
