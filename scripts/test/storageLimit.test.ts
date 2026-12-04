@@ -79,7 +79,7 @@ async function main() {
     await updateUserAudited(member, { libraryBeta: true }, admin)
     const betaLog = () => prisma.libraryBetaChange.findMany({ where: { userId: member }, orderBy: { createdAt: 'asc' } })
     let beta = await betaLog()
-    check('turning the beta on gives the library', await feature())
+    check('the beta no longer gives the library, which is off for everyone', !(await feature()))
     check('and is logged with the admin, on, and the time', beta.length === 1 && beta[0].adminId === admin && beta[0].enabled === true && beta[0].createdAt instanceof Date)
     const asMember = await prisma.user.findUniqueOrThrow({ where: { id: member }, select: { id: true, isAdmin: true, storageLimitBytes: true } })
     check('a beta account is not an admin: its storage limit applies', !asMember.isAdmin && (await storageUsage(asMember)).limitBytes !== null)
@@ -90,7 +90,7 @@ async function main() {
     check('saving it on again logs nothing', (await betaLog()).length === 1)
     await updateUserAudited(member, { libraryBeta: false }, admin)
     beta = await betaLog()
-    check('turning it off takes the library away, and is logged', !(await feature()) && beta.length === 2 && beta[1].enabled === false)
+    check('turning it off is logged', !(await feature()) && beta.length === 2 && beta[1].enabled === false)
     check('the beta cannot be set on several accounts at once', 'error' in (await bulkUpdateResource('users', [member], { libraryBeta: true })) && !(await feature()))
 
     const missing = await updateUserAudited(`${P}nobody`, { storageLimitGb: 10 }, admin)
