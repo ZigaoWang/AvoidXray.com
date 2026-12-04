@@ -2,7 +2,8 @@
 
 import Link from 'next/link'
 import { useDismiss } from '@/components/ui/useDismiss'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { focusRingInset } from './focus'
 import { buttonClass, iconButtonClass } from './Button'
 
@@ -50,8 +51,11 @@ export function useMenu(count: number) {
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
+  // Stable, so a listener added with it can be removed with it.
+  const close = useCallback(() => setOpen(false), [])
+
   // Close on an outside click or on Escape, and put focus back where it was.
-  useDismiss(open, () => setOpen(false), [menuRef, triggerRef], triggerRef)
+  useDismiss(open, close, [menuRef, triggerRef], triggerRef)
 
   function openAt(index: number) {
     setActive(index)
@@ -75,7 +79,7 @@ export function useMenu(count: number) {
     },
   }
 
-  return { open, active, setActive, close: () => setOpen(false), trigger, triggerRef, menuRef }
+  return { open, active, setActive, close, trigger, triggerRef, menuRef }
 }
 
 type MenuHandle = ReturnType<typeof useMenu>
@@ -101,6 +105,7 @@ export function MenuList({
   label,
   header,
   className,
+  fixed = false,
 }: {
   menu: MenuHandle
   items: MenuItem[]
@@ -109,6 +114,12 @@ export function MenuList({
   header?: React.ReactNode
   /** Where the panel sits against its trigger, its width, layer and shadow. */
   className: string
+  /**
+   * Placed against the viewport rather than its trigger's box, for a panel
+   * drawn through a portal (see OverflowMenu's `floating`). The caller sets
+   * its position.
+   */
+  fixed?: boolean
 }) {
   const { active, setActive, close, triggerRef, menuRef } = menu
   const itemRefs = useRef<(HTMLElement | null)[]>([])
@@ -143,7 +154,7 @@ export function MenuList({
       role="menu"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className={`absolute border border-neutral-800 bg-neutral-900 ${className}`}
+      className={`${fixed ? 'fixed' : 'absolute'} border border-neutral-800 bg-neutral-900 ${className}`}
     >
       {header}
       <div className="py-1">
@@ -212,6 +223,7 @@ export default function OverflowMenu({
   text,
   up = false,
   fullWidth = false,
+  floating = false,
 }: {
   items: MenuItem[]
   /** Describes what the menu acts on, e.g. "Comment actions". */
@@ -223,9 +235,46 @@ export default function OverflowMenu({
   up?: boolean
   /** A worded trigger that fills its cell, as in the phone's selection bar. */
   fullWidth?: boolean
+  /**
+   * Draws the open panel at the end of the page, placed against the viewport,
+   * for a menu inside a box that clips: a row of a table that scrolls
+   * sideways, where an ordinary panel was cut off at the box's edge and the
+   * last rows' menus opened into a scrollbar. Opens below the trigger, or above
+   * it when there is no room below, and closes when anything scrolls, since it
+   * would otherwise drift away from its row.
+   */
+  floating?: boolean
 }) {
   const enabled = items.filter((i) => !i.disabled)
   const menu = useMenu(enabled.length)
+  const { open, close, triggerRef, menuRef } = menu
+
+  // Placed before the first paint, so the panel never shows at the corner.
+  useLayoutEffect(() => {
+    if (!floating || !open) return
+    const trigger = triggerRef.current
+    const panel = menuRef.current
+    if (!trigger || !panel) return
+    const gap = 4
+    const edge = 8
+    const box = trigger.getBoundingClientRect()
+    const { offsetWidth: width, offsetHeight: height } = panel
+    const roomBelow = window.innerHeight - box.bottom - gap
+    const above = height > roomBelow && box.top - gap >= height
+    const left = align === 'right' ? box.right - width : box.left
+    panel.style.top = `${above ? box.top - gap - height : box.bottom + gap}px`
+    panel.style.left = `${Math.max(edge, Math.min(left, window.innerWidth - width - edge))}px`
+  }, [floating, open, align, triggerRef, menuRef])
+
+  useEffect(() => {
+    if (!floating || !open) return
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    return () => {
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', close)
+    }
+  }, [floating, open, close])
 
   if (enabled.length === 0) return null
 
@@ -273,7 +322,18 @@ export default function OverflowMenu({
         )}
       </button>
 
-      {menu.open && (
+      {menu.open && floating && createPortal(
+        <MenuList
+          menu={menu}
+          items={enabled}
+          label={label}
+          fixed
+          className="left-0 top-0 z-40 min-w-[11rem] shadow-lg shadow-black/50"
+        />,
+        document.body,
+      )}
+
+      {menu.open && !floating && (
         <MenuList
           menu={menu}
           items={enabled}
