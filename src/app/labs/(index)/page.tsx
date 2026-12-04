@@ -80,9 +80,10 @@ export default async function LabsPage({
           kind="lab"
           title="Labs"
           // A lab joins the catalog when a photo names it, from Edit details
-          // in Your photos, so that is where an empty list sends you.
+          // in Your photos, so that is where an empty list sends someone
+          // signed in. A visitor has no photos to send them to.
           emptyHint="A lab is listed here once a photo names it."
-          emptyAction={{ href: '/manage', label: 'Your photos' }}
+          emptyAction={session?.user ? { href: '/manage', label: 'Your photos' } : undefined}
           basePath="/labs"
           noun={{ one: 'lab', other: 'labs' }}
           icon={<LabIcon />}
