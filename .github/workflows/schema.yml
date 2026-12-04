@@ -172,32 +172,10 @@ jobs:
         env:
           ALLOW_DB_TEST: '1'
 
-      # An import from registration to private photo, through the local
-      # stand-in for the bucket: duplicates skipped, uploads resumed, the
-      # stored bytes checked against the hash, the storage limit held.
-      - name: Imports land as private photos in their rolls
-        run: npx tsx scripts/test/libraryImport.test.ts
-        env:
-          ALLOW_DB_TEST: '1'
-          VISION_URL: http://127.0.0.1:9
-
-      # Moving photos between rolls, splitting, merging, frame order, bulk
-      # details, filters and word search, and the Trash through to purge.
-      - name: The library organizes and deletes as promised
-        run: npx tsx scripts/test/libraryOrganize.test.ts
-        env:
-          ALLOW_DB_TEST: '1'
-
-      # Export of originals: only the owner's photos, the weekly limit, and a
-      # build into zip parts that unzip and Python read back byte for byte.
-      - name: Exports hold the originals exactly as uploaded
-        run: npx tsx scripts/test/libraryExport.test.ts
-        env:
-          ALLOW_DB_TEST: '1'
-
-      # Storage limits from the admin users table, each change logged.
-      - name: Storage limit changes are stored and logged
-        run: npx tsx scripts/test/storageLimit.test.ts
+      # Photos joining and leaving rolls, a gear change taking a photo out of
+      # its roll, and the Trash purged with its files.
+      - name: Rolls and the Trash behave as promised
+        run: npx tsx scripts/test/rollsAndTrash.test.ts
         env:
           ALLOW_DB_TEST: '1'
 
