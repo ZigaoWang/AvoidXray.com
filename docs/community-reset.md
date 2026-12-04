@@ -58,7 +58,8 @@ user has to learn.
    address redirects to `/manage`. `docs/library.md` is retired.
 4. **Rolls on the old upload page:** a published batch creates a roll with
    the batch's film, camera and dates. Show screenshots before it ships.
-5. **The professional pass.** Go through every page at desktop and 390px
+5. **The professional pass.** The rules every page must follow are in
+   [ui-rules.md](ui-rules.md). Go through every page at desktop and 390px
    width and make it conventional and consistent: click opens, checkboxes only
    when selecting, one primary action per screen, no status shouted in
    capitals on every tile, no duplicate grids, no walls of controls above the
