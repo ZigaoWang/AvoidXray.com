@@ -29,8 +29,21 @@ const ToastContext = createContext<ToastContextType | null>(null)
  * Was three seconds, which is under the time it takes to read a sentence like
  * "Could not change who can see this photo" if you were not already looking at
  * the corner of the screen when it appeared.
+ *
+ * An error has no time at all: it stays until it is dismissed. It reports
+ * that something the reader asked for did not happen, and a message that
+ * leaves on its own can leave before it is seen.
  */
 const DISMISS_AFTER_MS = 5000
+
+/** Longer for a message with an action: it has to be read and then reached. */
+const DISMISS_ACTION_AFTER_MS = 10000
+
+/**
+ * The least a message stays after the pointer or the keyboard leaves it, so
+ * one that was nearly out of time does not vanish from under the reader.
+ */
+const RESUME_AT_LEAST_MS = 2000
 
 /**
  * Most of what this reports is the outcome of something the reader just did.
@@ -38,9 +51,6 @@ const DISMISS_AFTER_MS = 5000
  * newest arrives, so the stack is capped and the oldest is dropped.
  */
 const MAX_VISIBLE = 3
-
-/** Longer for a message with an action: it has to be read and then reached. */
-const DISMISS_ACTION_AFTER_MS = 10000
 
 export function useToast() {
   const context = useContext(ToastContext)
@@ -50,38 +60,23 @@ export function useToast() {
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([])
-  // Held so dismissing by hand also cancels the timer, and so nothing is left
-  // pending on unmount.
-  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
   const nextId = useRef(0)
 
   const remove = useCallback((id: string) => {
-    const timer = timers.current.get(id)
-    if (timer) {
-      clearTimeout(timer)
-      timers.current.delete(id)
-    }
     setToasts(prev => prev.filter(t => t.id !== id))
   }, [])
 
+  // Each row keeps its own clock (see ToastRow), so there is nothing to time
+  // here and nothing left pending when the provider unmounts.
   const toast = useCallback(
     (message: string, type: ToastType = 'info', action?: ToastAction) => {
       // A counter rather than Math.random(): ids only have to be unique within
       // this provider, and a counter cannot collide.
       const id = String(nextId.current++)
       setToasts(prev => [...prev, { id, message, type, action }].slice(-MAX_VISIBLE))
-      timers.current.set(id, setTimeout(() => remove(id), action ? DISMISS_ACTION_AFTER_MS : DISMISS_AFTER_MS))
     },
-    [remove]
+    []
   )
-
-  useEffect(() => {
-    const pending = timers.current
-    return () => {
-      pending.forEach(clearTimeout)
-      pending.clear()
-    }
-  }, [])
 
   return (
     <ToastContext.Provider value={{ toast }}>
@@ -108,8 +103,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         between them is only drawn when the lower one holds something, so an
         empty region does not lift the stack.
       */}
+      {/* Above a fixed bottom bar when one is up: SelectionBar and AlbumSaveBar
+          publish their height as --bottom-bar-h (see ./bottomBar). */}
       <div className="pointer-events-none fixed z-[60] flex max-w-[calc(100vw-2rem)] flex-col items-end
-                      bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))]">
+                      bottom-[max(1rem,env(safe-area-inset-bottom),calc(var(--bottom-bar-h,0px)_+_0.75rem))]
+                      right-[max(1rem,env(safe-area-inset-right))]">
         <div role="status" aria-live="polite" className="flex flex-col items-end gap-2">
           {toasts.filter(t => t.type !== 'error').map(t => (
             <ToastRow key={t.id} toast={t} onDismiss={remove} />
@@ -147,10 +145,41 @@ const TONE: Record<ToastType, string> = {
  * clear a toast was to wait it out. The close control is a real button now,
  * and the message itself is no longer clickable, because a stray click near
  * the corner of the page should not discard something still being read.
+ *
+ * The clock lives here. It stops while a mouse is over the message or the
+ * keyboard is inside it, because both mean somebody is reading it or reaching
+ * for its button, and it starts again with what was left. A touch does not
+ * count as hovering: a finger has no way to leave.
  */
 function ToastRow({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string) => void }) {
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const stays = toast.type === 'error'
+  const paused = hovered || focused
+  const remaining = useRef(toast.action ? DISMISS_ACTION_AFTER_MS : DISMISS_AFTER_MS)
+  const everPaused = useRef(false)
+
+  useEffect(() => {
+    if (stays) return
+    if (paused) {
+      everPaused.current = true
+      return
+    }
+    const wait = everPaused.current ? Math.max(remaining.current, RESUME_AT_LEAST_MS) : remaining.current
+    const started = Date.now()
+    const timer = setTimeout(() => onDismiss(toast.id), wait)
+    return () => {
+      clearTimeout(timer)
+      remaining.current = wait - (Date.now() - started)
+    }
+  }, [stays, paused, toast.id, onDismiss])
+
   return (
     <div
+      onPointerEnter={event => { if (event.pointerType === 'mouse') setHovered(true) }}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false) }}
       className={`animate-toast-in pointer-events-auto flex w-full max-w-sm items-start gap-3 px-4 py-3
                   text-sm font-medium shadow-lg shadow-black/50 ${TONE[toast.type]}`}
     >
@@ -159,7 +188,7 @@ function ToastRow({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string) 
         <button
           type="button"
           onClick={() => { toast.action?.onClick(); onDismiss(toast.id) }}
-          className="-my-2 shrink-0 px-2 py-2 font-bold underline underline-offset-4 focus-visible:outline
+          className="-my-2 shrink-0 px-2 py-2 pointer-coarse:-my-3 pointer-coarse:py-3 font-bold underline underline-offset-4 focus-visible:outline
                      focus-visible:outline-1 focus-visible:-outline-offset-2 focus-visible:outline-current"
         >
           {toast.action.label}
@@ -173,10 +202,9 @@ function ToastRow({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string) 
         // takes its color from the toast and draws its ring in the same ink.
         // Brand red on a red toast would be invisible.
         //
-        // 40px, up from an explicit h-4 w-4. A toast dismisses itself on a
-        // timer, so this is the one control on the site people reach for
-        // against the clock, and it was the smallest.
-        className="-my-2 -mr-2.5 grid h-10 w-10 flex-shrink-0 place-items-center opacity-70
+        // 40px under a mouse and 44px under a finger, up from an explicit
+        // h-4 w-4: it was the smallest control on the site.
+        className="-my-2 -mr-2.5 grid h-10 w-10 pointer-coarse:-my-2.5 pointer-coarse:h-11 pointer-coarse:w-11 flex-shrink-0 place-items-center opacity-70
                    transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline
                    focus-visible:outline-1 focus-visible:-outline-offset-2 focus-visible:outline-current"
       >

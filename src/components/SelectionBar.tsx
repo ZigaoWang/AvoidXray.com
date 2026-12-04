@@ -1,11 +1,17 @@
+'use client'
+
 import type { ReactNode } from 'react'
 import { focusRing } from '@/components/ui/focus'
+import { useBottomBar } from '@/components/ui/bottomBar'
 
 /**
  * Room under a grid for the bar, so the last row can scroll out from under
- * it. On a phone the bar is about 125px plus the home indicator.
+ * it. Never less than it was (160px on a phone, 96px from sm), and more when
+ * the bar measures taller: with 44px buttons two by two and the home
+ * indicator, a phone's bar passes 160px.
  */
-export const SELECTION_BAR_ROOM = 'pb-40 sm:pb-24'
+export const SELECTION_BAR_ROOM =
+  'pb-[max(10rem,calc(var(--bottom-bar-h,0px)_+_1.5rem))] sm:pb-[max(6rem,calc(var(--bottom-bar-h,0px)_+_1.5rem))]'
 
 /**
  * One line of actions on whatever is selected: Your photos and the admin
@@ -16,7 +22,7 @@ export const SELECTION_BAR_ROOM = 'pb-40 sm:pb-24'
  * phone's screen. Actions sit two by two on a phone, so four are four equal
  * targets instead of a ragged wrap, and in one row from sm.
  */
-export default function SelectionBar({ count, hidden = 0, note, onClear, children }: {
+interface SelectionBarProps {
   count: number
   /** How many of the selected the current filters hide: still selected, and still acted on. */
   hidden?: number
@@ -24,10 +30,18 @@ export default function SelectionBar({ count, hidden = 0, note, onClear, childre
   note?: string
   onClear: () => void
   children: ReactNode
-}) {
-  if (count === 0) return null
+}
+
+export default function SelectionBar(props: SelectionBarProps) {
+  if (props.count === 0) return null
+  return <Bar {...props} />
+}
+
+/** Mounted only while something is selected, so its height is published only then. */
+function Bar({ count, hidden = 0, note, onClear, children }: SelectionBarProps) {
+  const barRef = useBottomBar()
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-neutral-800 bg-page/95 backdrop-blur
+    <div ref={barRef} className="fixed inset-x-0 bottom-0 z-30 border-t border-neutral-800 bg-page/95 backdrop-blur
                     pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-2 px-6">
         <p className="flex items-center gap-2 text-sm" role="status" aria-live="polite">
