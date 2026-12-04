@@ -30,7 +30,7 @@ import { PUBLIC_ROLL_SELECT, publicRollText } from '@/lib/publicRoll'
 /**
  * A roll, as anyone sees it: its name, its line and its published frames in
  * the owner's order. A roll with nothing published is a 404, for its owner
- * too, since this is the public page; their whole roll is in the library.
+ * too, since this is the public page; Your photos lists the rest.
  */
 
 type Params = { params: Promise<{ id: string }> }

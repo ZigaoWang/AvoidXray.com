@@ -18,9 +18,9 @@
  *
  * Search and "More like this" are answered over HTTP on loopback only. The
  * vectors are held in memory, about 4KB a photo, so a query is one text
- * encoding plus a dot product per photo. Every completed photo is held, so
- * an owner's library can be searched by content, and the site's search and
- * "More like this" draw only from those a stranger can see (see `syncIndex`).
+ * encoding plus a dot product per photo. Every completed photo is held,
+ * private ones too, and the site's search and "More like this" draw only from
+ * those a stranger can see (see `syncIndex`).
  * The site still applies blocks and its own visibility check to what comes
  * back, because the index can trail a change by up to five minutes.
  *
@@ -96,7 +96,7 @@ const HOLD_AT = 0.5
 
 const PORT = Number(process.env.VISION_PORT || 3210)
 /** The copy an upload sends to /screen is around 100KB; this is far above it. */
-/** A library search names up to some tens of thousands of ids. */
+/** A search narrowed to given ids can name some tens of thousands of them. */
 const SEARCH_MAX_BYTES = 4 * 1024 * 1024
 const SCREEN_MAX_BYTES = 8 * 1024 * 1024
 /** CPU threads per model run. Kept below the core count so the site stays responsive during a backfill. */
@@ -221,9 +221,8 @@ async function load() {
 
 /**
  * What the index holds: every completed community photo that is not in the
- * Trash, so an owner's private photos can be searched in their library. The
- * site's search and "More like this" draw only from the searchable ones,
- * those a stranger can see.
+ * Trash, private ones included. The site's search and "More like this" draw
+ * only from the searchable ones, those a stranger can see.
  */
 const INDEXED = { model: EMBEDDING_MODEL, photo: { kind: 'COMMUNITY', uploadComplete: true, deletedAt: null } } as const
 const isSearchable = (photo: { visibility: string; screening: string }) => photo.visibility === 'PUBLIC' && photo.screening === 'CLEAR'
@@ -488,9 +487,10 @@ const server = http.createServer(async (req, res) => {
     }
     if (!ready) return send(res, 503, { error: 'loading' })
 
-    // GET for the site's search; POST with { q, ids } for one owner's library,
-    // which narrows the results to those photos. Vagueness is judged against
-    // the whole index either way, so a query means the same in both.
+    // GET for the site's search; POST with { q, ids } narrows the results to
+    // those photos, private ones included. Nothing on the site sends that any
+    // more. Vagueness is judged against the whole index either way, so a query
+    // means the same in both.
     if (url.pathname === '/search') {
       let q = url.searchParams.get('q') ?? ''
       let only: Set<string> | null = null

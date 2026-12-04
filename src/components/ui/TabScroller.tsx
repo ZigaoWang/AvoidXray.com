@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 
 /**
  * The scrolling part of a tab row. On a phone a row such as search's six
- * types or the library's five tabs is wider than the screen, and the last
+ * types is wider than the screen, and the last
  * label was simply cut at the edge, which read as a bug rather than as more
  * to scroll to. The current tab is scrolled into view, and an edge fades
  * where there is more beyond it.

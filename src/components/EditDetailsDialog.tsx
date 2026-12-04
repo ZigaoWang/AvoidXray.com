@@ -22,7 +22,7 @@ const UNCHANGED = { id: '', name: 'Leave unchanged' }
 const COLUMN = { film: 'filmStockId', camera: 'cameraId', lab: 'labId' } as const
 
 /**
- * Editing the details of a selection: Your photos and the library. Only the
+ * Editing the details of a selection in Your photos. Only the
  * fields filled in are sent, so setting the film on forty photos does not also
  * blank their captions. The pickers open a list below themselves, which a
  * scrolling dialog would clip, so this one does not scroll.

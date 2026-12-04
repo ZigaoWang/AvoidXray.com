@@ -43,8 +43,6 @@ interface LightboxProps {
  */
 /**
  * The look of the buttons over a full-screen photo: close, previous, next.
- * Shared with the library's viewer, which shows the same photograph with its
- * details beside it.
  */
 export const lightboxChromeClass =
   'grid place-items-center bg-neutral-900/80 border border-neutral-800 text-neutral-400 ' +

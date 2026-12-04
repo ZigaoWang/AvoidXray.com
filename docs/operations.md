@@ -21,8 +21,8 @@ pm2 save
   requests. For those few seconds there are two.
 - **Runs from the deploy's `current` release** on the server
   (`AVOIDXRAY_WEB_DIR`, set by the deploy script), and from the checkout
-  anywhere else. The vision and import workers and the cron jobs always run
-  from the checkout.
+  anywhere else. The vision worker and the cron jobs always run from the
+  checkout.
 - **`UV_THREADPOOL_SIZE`** is set from the render slot count. sharp queues every
   render on a libuv thread, and a pool smaller than the slots is a ceiling
   nothing reports. A `RENDER_SLOTS` override, from the shell or `.env`, is read
@@ -87,7 +87,7 @@ The deploy script lives on the server, not in this repository.
 - **Switched in one step.** The `current` symlink is renamed onto the new
   release and pm2 reloads the site, which starts the new worker before stopping
   the old. If the reloaded site does not serve, it switches back by itself.
-  The vision and import workers then restart from the checkout.
+  The vision worker then restarts from the checkout.
 - **The previous release stays**, with its static chunks merged into the new
   one so open tabs keep loading. `deploy avx rollback` switches back to it in
   seconds. The database, the checkout and the workers stay on the newer
@@ -144,7 +144,7 @@ UI changes are checked by using them.
 
 | Job | What it does |
 |---|---|
-| `GET /api/upload/cleanup` | Hourly. Deletes drafts older than an hour, and finishes any photo file moves a visibility change left undone. Requires `CRON_SECRET` in production |
+| `GET /api/upload/cleanup` | Hourly. Deletes drafts older than an hour, finishes any photo file moves a visibility change left undone, fails import items left uploading for two days, and purges photos 30 days in the Trash. Requires `CRON_SECRET` in production |
 | `scripts/prune-image-cache.mjs` | Keeps the image cache inside its disk budget (default 4000MB) |
 | `scripts/backup-database.mjs` | Dumps the database, keeps 7 days locally and 30 in object storage, and verifies the uploads are not publicly readable |
 | `/admin/maintenance` | Orphaned storage sweep, draft cleanup, orphaned record cleanup |
@@ -245,7 +245,7 @@ Optional, each with a working default:
 | `MEDIA_ROOT` | `/var/lib/avoidxray/media` | Local mirror of the bucket, read before fetching an export's source from Hong Kong |
 | `POPULARITY_FILE` | `/var/lib/avoidxray/popularity.json` | The popularity report the admin panel reads |
 | `POPULARITY_LOG` | `/www/wwwlogs/avoidxray_com.log` | The nginx access log the report is built from |
-| `TRASH_PURGE_PAUSED` | unset | `1` stops the hourly purge of photos 30 days in the Trash, and nothing else; for a rollback after the library opens (docs/library.md) |
+| `TRASH_PURGE_PAUSED` | unset | `1` stops the hourly purge of photos 30 days in the Trash, and nothing else |
 
 A bad `RENDER_SLOTS` or `SHARP_CONCURRENCY` (not a positive integer) is ignored
 with a warning, and the derived value is used.
@@ -264,16 +264,11 @@ with a warning, and the derived value is used.
   reads. Archive files are left out, since they can be made again from the
   Library of Congress masters. `avoidxray-media-sync KEY...` mirrors just
   those keys. It is run by hand, not on a schedule.
-- **The export worker** (pm2 `avoidxray-exports`, docs/library.md) is one of
-  the deploy script's `COMPANIONS`, restarted from the checkout with the
-  vision and import workers. Its zips live under `exports/` in the bucket.
-  The media mirror never copies them: it lists only the keys the database
-  names in photo and image columns, and also skips `exports/` by name. A
-  bucket lifecycle rule deletes anything under `exports/` after 8 days, a
-  day after the worker's own sweep, so a zip whose row was deleted with its
-  account cannot outlive its week. The nightly originals check also asks for
-  every object under `exports/` anonymously, since a readable zip of
-  originals is the same leak as a readable original.
+- **Zips under `exports/`** in the bucket were written by the removed
+  library's export worker. A bucket lifecycle rule deletes anything there
+  after 8 days, the media mirror skips `exports/` by name, and the nightly
+  originals check asks for every object under `exports/` anonymously, since a
+  readable zip of originals is the same leak as a readable original.
 - **The popularity report.** `scripts/build-popularity.ts` reads the nginx
   access log, rotated generations included, ranks photos, films, cameras and
   profiles by distinct visitors, and writes `POPULARITY_FILE`. Run it on the

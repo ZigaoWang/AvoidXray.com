@@ -151,12 +151,11 @@ and then thirty London landmarks.
 The worker's index holds every completed photo, private ones too, resynced
 from the database every five minutes so deleted photos drop out. The site's
 search and "More like this" draw only from the photos a stranger can see
-(published, public and `CLEAR`); a library search names the owner's own
-photos and is scored among those. `/search` still looks the ids up through
+(published, public and `CLEAR`). `/search` still looks the ids up through
 the usual visibility and block filters, since the index can trail a change by
 those five minutes, ranks them in the worker's order, and puts word matches
 (caption, roll title, lab name) and gear matches after them. A roll's location
-is searched in its owner's library only, since public pages do not show it.
+is never searched, since public pages do not show it.
 
 Known limit: darkroom vocabulary ("double exposure", "overexposed") matches
 loosely. Subjects and scenes are reliable.

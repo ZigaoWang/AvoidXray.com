@@ -8,8 +8,8 @@ import { displayName } from '@/lib/seo/alt'
  * own page, on a profile's Rolls tab and on a photo's page.
  *
  * Only what the plan put on a public roll: title, shot dates, film, camera and
- * lab. The location, notes, scanner and EI are the owner's records and stay in
- * their library. Every count beside a roll counts published photos only.
+ * lab. The location, notes, scanner and EI are the owner's records and stay
+ * private. Every count beside a roll counts published photos only.
  */
 export const PUBLIC_ROLL_SELECT = {
   id: true,
@@ -48,7 +48,7 @@ export function publicRollText(roll: PublicRoll): { name: string; line: string }
 
 /**
  * "12 photos". Every count on a public page is of published photos, so it
- * says photos; "published" is the library's word, beside the private ones.
+ * says photos, not published photos.
  */
 export function photoCount(count: number): string {
   return `${count.toLocaleString('en-US')} ${count === 1 ? 'photo' : 'photos'}`

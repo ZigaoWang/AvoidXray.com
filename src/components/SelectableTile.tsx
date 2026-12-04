@@ -21,8 +21,7 @@ export const tileCornerClass =
   `[@media(hover:hover)]:group-focus-within:opacity-100 disabled:invisible ${focusRing}`
 
 /**
- * A photo that can be picked: Your photos, the upload grid, the library, an
- * import, the Trash.
+ * A photo that can be picked: Your photos, the upload grid, an album's picker.
  *
  * Selection is a white ring and a filled box in the corner, never brand red:
  * red is kept for the one action a screen wants. The whole tile is the

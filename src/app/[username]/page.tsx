@@ -191,7 +191,7 @@ export default async function UserPage({
     // Photo's @@index([userId]) and Follow's two id indexes.
     //
     // Published photos only, whoever is looking: a profile is the public face
-    // of the account, and the owner's private totals belong to their library.
+    // of the account, and the owner's private totals belong to Your photos.
     prisma.photo.count({ where: { userId: user.id, ...PUBLIC_PHOTO } }),
     prisma.follow.count({ where: { followingId: user.id } }),
     prisma.follow.count({ where: { followerId: user.id } }),
@@ -342,8 +342,8 @@ export default async function UserPage({
   const photosByAlbum = groupPreviews(albumPreviews, 'collectionId')
 
   // Their rolls with anything published, for everyone alike, the owner
-  // included: the profile is the public face, and the whole roll is in the
-  // library. Newest shot first; a roll with no dates by when it was made.
+  // included: the profile is the public face, and Your photos lists the rest.
+  // Newest shot first; a roll with no dates by when it was made.
   const rolls = isBlocked ? [] : await prisma.roll.findMany({
     where: { ownerId: user.id, photos: { some: PUBLIC_PHOTO } },
     select: PUBLIC_ROLL_SELECT,

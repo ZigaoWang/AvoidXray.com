@@ -78,9 +78,9 @@ export async function encodeQuery(encodeText: (text: string) => Promise<Float32A
 
 /**
  * The photos a query can be scored against. Every completed community photo
- * with a vector is held, private ones too, so the owner's library can be
- * searched by content; `searchable` is the subset a stranger can see, the only
- * one the site's search and "More like this" draw from.
+ * with a vector is held, private ones too; `searchable` is the subset a
+ * stranger can see, the only one the site's search and "More like this" draw
+ * from.
  */
 export interface PhotoIndex {
   vectors: Map<string, Float32Array>
@@ -112,10 +112,10 @@ export interface QueryScore {
 
 /**
  * Scores a query over the searchable photos, or, with `only`, over those ids
- * whatever their visibility (one owner's library, which the site names).
+ * whatever their visibility.
  *
  * Vagueness is judged over the searchable photos either way, so a query means
- * the same in the library as on the site.
+ * the same narrowed as it does across the site.
  *
  * A query that describes nothing in particular, such as "zzqx" or "hi",
  * matches the typical photo about as well as the neutral prompts do, so half

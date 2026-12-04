@@ -72,8 +72,8 @@ const FACET_OPTIONS = 20
 /**
  * Photos whose words mention the query, newest first: the caption, the title
  * of the roll it is on, or the name of the lab that developed it. All three
- * are shown on public pages. The roll's location is not: it stays the
- * owner's, searchable in their library only.
+ * are shown on public pages. The roll's location is not, so it is not
+ * searched.
  *
  * Whole words for queries in Latin script: as a substring, "hi" matched
  * "this", "shirt" and "China", 54 photos for a greeting. Other scripts match

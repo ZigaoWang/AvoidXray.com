@@ -1,6 +1,6 @@
 /**
  * Remakes every community photo's display versions from its original, and
- * records what the library needs to know about the file.
+ * records what the site needs to know about the file.
  *
  * For each photo not yet done:
  * - thumb, medium and the new 4000px large, each made straight from the

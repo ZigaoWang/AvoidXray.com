@@ -39,7 +39,7 @@ console.log('who can be returned')
 const spread = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`p${i}`, -0.02 + i * 0.0001]))
 const index = indexOf({ ...spread, match: 0.08, privateMatch: 0.09, weak: 0.02 }, ['privateMatch'])
 check('the site sees only searchable photos, best first', ids(scoreQuery(index, query)), ['match'])
-check('a library search sees the owner\'s private photos', ids(scoreQuery(index, query, new Set(['privateMatch', 'match']))), ['privateMatch', 'match'])
+check('a search narrowed to given ids sees private photos', ids(scoreQuery(index, query, new Set(['privateMatch', 'match']))), ['privateMatch', 'match'])
 check('and only the photos it names', ids(scoreQuery(index, query, new Set(['p1', 'privateMatch']))), ['privateMatch'])
 check('an id the index does not hold is ignored', ids(scoreQuery(index, query, new Set(['nope']))), [])
 

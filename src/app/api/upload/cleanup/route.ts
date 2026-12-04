@@ -84,7 +84,7 @@ export async function GET(req: NextRequest) {
   // photo made private never keeps public files for longer than an hour.
   const storage = await syncPendingStorage()
 
-  // Library imports whose upload was abandoned.
+  // Import items from the removed library uploader whose upload was abandoned.
   const expiredUploads = await expireAbandonedUploads()
 
   // Photos in the Trash past their time, files and mirror copies included.

@@ -44,7 +44,7 @@ export async function albumsForPhoto(
 
   // This runs on every photo page view, so the count stays out of the findMany
   // (see src/lib/counts.ts). Published photos only, the owner included: a
-  // photo page is public, and private totals belong to the library.
+  // photo page is public, and private totals belong to Your photos.
   const photoCounts = await visiblePhotoCountsByAlbum(
     albums.map((album) => album.id),
     null

@@ -6,7 +6,7 @@ import { useToast } from '@/components/ui/Toast'
 import { MAX_BATCH } from '@/lib/exportBatch'
 
 /**
- * Export for a selection, in the selection bar of Your photos and the library.
+ * Export for a selection, in the selection bar of Your photos.
  *
  * Asked rather than announced when a selection is larger than one export
  * takes: one press exports sixty, Select all reaches thousands, and an export

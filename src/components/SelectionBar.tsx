@@ -8,8 +8,8 @@ import { focusRing } from '@/components/ui/focus'
 export const SELECTION_BAR_ROOM = 'pb-40 sm:pb-24'
 
 /**
- * One line of actions on whatever is selected: Your photos, the library, an
- * import, the Trash, the admin tables.
+ * One line of actions on whatever is selected: Your photos and the admin
+ * tables.
  *
  * It names the selection and offers what can be done with it. Editing fields
  * open in a dialog rather than living here, which made the bar taller than a

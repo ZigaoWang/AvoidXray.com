@@ -25,8 +25,9 @@ of memory.
 **On the server** (`src/app/api/upload/route.ts`), in order:
 
 1. Rate limit, 6000 uploads per hour and 20000 per day per account, before the
-   body is read. Sized for importing a whole library; storage and processing
-   are bounded by the quota and the render slots, not by this.
+   body is read. Sized for someone bringing a whole archive in one sitting.
+   Processing is bounded by the render slots; there is no per-account storage
+   limit, so this is the only bound on how much one account stores in a day.
 2. A declared body over 108MB is refused. `formData()` buffers the whole body,
    and Next's `bodySizeLimit` covers only Server Actions.
 3. At most 25 files per request, 100MB per file.

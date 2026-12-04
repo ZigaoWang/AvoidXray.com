@@ -1,11 +1,11 @@
 /**
- * Hashes for recognizing a file that is already in someone's library.
+ * Hashes for recognizing a file someone has already uploaded.
  *
- * Written against Web Crypto and plain byte arrays only, so the upload page's
- * worker computes exactly what the server stores: both sides run this file.
+ * Written against Web Crypto and plain byte arrays only, so it gives the same
+ * answer in a browser as on the server.
  *
- * Two exact hashes, because the bytes a library holds are not always the bytes
- * its owner has on disk. Photos uploaded before originals were kept exactly as
+ * Two exact hashes, because the bytes the site holds are not always the bytes
+ * their owner has on disk. Photos uploaded before originals were kept exactly as
  * sent had personal metadata removed by rewriting their EXIF, which changes
  * the file but not one byte of the picture. So:
  *
