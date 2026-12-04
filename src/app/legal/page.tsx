@@ -3,7 +3,6 @@ import Header from '@/components/Header'
 import JsonLd from '@/components/JsonLd'
 import { legalHtml } from '@/lib/legal'
 import { breadcrumbJsonLd } from '@/lib/seo/jsonld'
-import Breadcrumb from '@/components/ui/Breadcrumb'
 import PageHeader from '@/components/ui/PageHeader'
 import { OG_BASE, OG_DEFAULT_IMAGE, SITE_URL } from '@/lib/seo/site'
 import PageShell from '@/components/PageShell'
@@ -68,7 +67,6 @@ export default async function LegalPage() {
       />
 
       <PageMain width="prose">
-        <Breadcrumb trail={[{ href: '/', label: 'Home' }]} current="Terms and privacy" />
         {/* The index under the opening lines links the two parts. */}
         <PageHeader title="Terms and privacy" />
         {/*

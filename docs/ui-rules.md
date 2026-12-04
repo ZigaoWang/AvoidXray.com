@@ -24,7 +24,9 @@ screen and delete the sentence.
   a film, a camera, a lab) show where you are with `Breadcrumb`. No
   hand-made "← Back" links. Every trail starts at Home. A breadcrumb is one
   line: long steps truncate rather than wrap, and on a phone the current page
-  is left out because the title follows directly under it.
+  is left out because the title follows directly under it, so a trail that
+  would be a lone "Home" there is not drawn on a phone. Top-level pages
+  (Films, Guidelines, Terms and privacy) have no breadcrumb.
 - One flow keeps one width from its first page to its last.
 
 ## Actions

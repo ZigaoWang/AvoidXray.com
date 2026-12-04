@@ -16,6 +16,10 @@ import { touchLink } from './touch'
  * carry the current page. From `sm` it is shown and is the part that
  * truncates. A step back up the trail is capped and truncates too, so a long
  * name cannot push the rest off the line.
+ *
+ * A trail of one step is not drawn on a phone at all: with the current page
+ * left out it is a lone "Home" over the title, which says nothing the header's
+ * logo does not.
  */
 export default function Breadcrumb({
   trail,
@@ -25,7 +29,7 @@ export default function Breadcrumb({
   current: string
 }) {
   return (
-    <nav aria-label="Breadcrumb" className="mb-6 text-sm">
+    <nav aria-label="Breadcrumb" className={`mb-6 text-sm ${trail.length < 2 ? 'hidden sm:block' : ''}`}>
       <ol className="flex min-w-0 items-center gap-x-2 whitespace-nowrap text-neutral-500">
         {trail.map((step, i) => (
           <Fragment key={step.href}>

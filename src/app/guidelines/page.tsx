@@ -6,7 +6,6 @@ import { GUIDELINES, NOT_ALLOWED } from '@/lib/guidelines'
 import { breadcrumbJsonLd } from '@/lib/seo/jsonld'
 import { OG_BASE, OG_DEFAULT_IMAGE, SITE_URL } from '@/lib/seo/site'
 import { textLinkClass } from '@/components/ui/TextLink'
-import Breadcrumb from '@/components/ui/Breadcrumb'
 import PageHeader from '@/components/ui/PageHeader'
 import SectionHeader from '@/components/ui/SectionHeader'
 import PageShell from '@/components/PageShell'
@@ -53,8 +52,6 @@ export default function GuidelinesPage() {
       />
 
       <PageMain width="prose">
-        <Breadcrumb trail={[{ href: '/', label: 'Home' }]} current="Guidelines" />
-
         <PageHeader title="Guidelines" description="AvoidXray is for photographs shot on film." />
 
         <SectionHeader title="What belongs here" />
