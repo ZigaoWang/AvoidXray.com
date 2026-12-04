@@ -32,7 +32,7 @@ export default function SegmentedLinks({
     // h-8 on the group rather than on each link: a border outside an h-8 link
     // made the control 34px, two taller than the Filters button and the chips
     // it shares a row with, which are h-8 including their border.
-    <div className="inline-flex h-8 border border-neutral-800" role="group" aria-label={label}>
+    <div className="inline-flex h-8 pointer-coarse:h-11 border border-neutral-800" role="group" aria-label={label}>
       {options.map(option => {
         const isActive = option.value === active
         return (

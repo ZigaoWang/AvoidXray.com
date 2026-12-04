@@ -173,7 +173,7 @@ export default function BrowseFilters({
             <div key={group.key} className="contents">
               <span
                 id={`filter-${group.key}`}
-                className="flex items-center pt-2 text-xs uppercase tracking-widest text-neutral-500 sm:h-8 sm:pt-0"
+                className="flex items-center pt-2 text-xs uppercase tracking-widest text-neutral-500 sm:h-8 sm:pt-0 sm:pointer-coarse:h-11"
               >
                 {group.label}
               </span>

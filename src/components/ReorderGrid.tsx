@@ -15,7 +15,7 @@ export function moveItem<T>(list: T[], from: number, to: number): T[] {
   return next
 }
 
-const arrowClass = `grid h-8 w-8 place-items-center bg-black/60 text-white hover:bg-black/80 disabled:invisible ${focusRing}`
+const arrowClass = `grid h-8 w-8 pointer-coarse:h-11 pointer-coarse:w-11 place-items-center bg-black/60 text-white hover:bg-black/80 disabled:invisible ${focusRing}`
 
 /**
  * Photos in an order the owner sets: an album's, a roll's frames. Drag one
@@ -45,7 +45,7 @@ export default function ReorderGrid({ items, onReorder, numbered = false }: {
         >
           {/* eslint-disable-next-line @next/next/no-img-element -- a stored thumbnail, public or signed for the owner */}
           <img src={item.src} alt="" className="h-full w-full object-contain" draggable={false} />
-          {numbered && <span className="absolute left-1.5 top-1.5 bg-black/70 px-1 text-[10px] tabular-nums text-white">{i + 1}</span>}
+          {numbered && <span className="absolute left-1.5 top-1.5 bg-black/70 px-1 text-xs tabular-nums text-white">{i + 1}</span>}
           <div className="absolute inset-x-0 bottom-0 flex justify-between">
             <button type="button" aria-label={`Move photo ${i + 1} earlier`} disabled={i === 0} onClick={() => onReorder(moveItem(items, i, i - 1))} className={arrowClass}>
               <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24" aria-hidden><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>

@@ -41,7 +41,10 @@ export default function QuickLikeButton({
       onClick={toggle}
       aria-label={label}
       aria-pressed={liked}
+      // 44px under a finger. The heart stays against the corner: the box
+      // grows down and to the left of it.
       className="absolute top-1 right-1 flex h-9 items-center gap-1 px-1.5 text-white
+                 pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:justify-end
                  drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)] transition-opacity
                  focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2
                  focus-visible:outline-white

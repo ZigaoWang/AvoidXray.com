@@ -3,7 +3,9 @@ import Image from 'next/image'
 import { focusRing } from '@/components/ui/focus'
 import { LabsFooterLink } from './SiteFacts'
 
-const footerLinkClass = `text-neutral-500 hover:text-white text-sm transition-colors py-1 ${focusRing}`
+// 28px under a mouse. Under a finger each link is a 44px row, and the columns
+// drop their gap to pay for it.
+const footerLinkClass = `text-neutral-500 hover:text-white text-sm transition-colors py-1 pointer-coarse:flex pointer-coarse:min-h-11 pointer-coarse:items-center ${focusRing}`
 
 export default function Footer() {
   return (
@@ -14,7 +16,7 @@ export default function Footer() {
           <div>
             {/* py-1 for the same reason as the nav links below: the logo is
                 24px tall, so the link around it was a 22px target. */}
-            <Link href="/" className={`inline-block mb-3 py-1 ${focusRing}`}>
+            <Link href="/" className={`inline-block mb-3 py-1 pointer-coarse:py-2.5 ${focusRing}`}>
               <Image src="/logo.svg" alt="AvoidXray" width={120} height={24} />
             </Link>
             <p className="text-neutral-500 text-xs">
@@ -56,7 +58,7 @@ export default function Footer() {
                 2.5.8 asks of a target that is not a word inside a sentence.
                 The padding takes them to 28 and the smaller gap keeps the
                 column the height it already was. */}
-            <nav aria-label="Explore" className="flex flex-col gap-1">
+            <nav aria-label="Explore" className="flex flex-col gap-1 pointer-coarse:gap-0">
               <Link href="/explore" className={footerLinkClass}>
                 Explore
               </Link>
@@ -89,7 +91,7 @@ export default function Footer() {
           {/* About & Contact */}
           <div>
             <h2 className="text-white text-xs font-bold uppercase tracking-wider mb-4">About</h2>
-            <nav aria-label="About" className="flex flex-col gap-1">
+            <nav aria-label="About" className="flex flex-col gap-1 pointer-coarse:gap-0">
               <Link href="/guidelines" className={footerLinkClass}>
                 Guidelines
               </Link>

@@ -23,7 +23,8 @@ export default function CollapsibleProse({ paragraphs }: { paragraphs: string[] 
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="md:hidden text-sm font-medium text-white underline decoration-neutral-600 underline-offset-4 hover:decoration-white"
+          // Phone only, so always a 44px target.
+          className="md:hidden inline-flex min-h-11 items-center text-sm font-medium text-white underline decoration-neutral-600 underline-offset-4 hover:decoration-white"
         >
           Read more
         </button>

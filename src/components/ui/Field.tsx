@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { focusRing, focusRingInset } from './focus'
+import { touchHeight } from './touch'
 
 /**
  * Form controls. One look for every input, textarea and select on the site.
@@ -43,8 +44,10 @@ const BASE =
  * them up. A field and a `size="md"` Button now match exactly.
  *
  * Deliberately not on BASE: a textarea with a fixed height is one line tall.
+ *
+ * 44px under a finger, as the button beside it is.
  */
-const SINGLE_LINE = `${BASE} h-10`
+const SINGLE_LINE = `${BASE} h-10 ${touchHeight}`
 
 /**
  * For the controls that need the look without a component — which is most of
@@ -129,8 +132,8 @@ export function PasswordInput({
           Uppercase label text set inside a field read as a second, competing
           control — the sign-up form had two of them stacked, and each was
           wider than the value beside it. An icon is what this control is
-          everywhere else, and the square makes it a 40px target rather than
-          a line of 12px text. */}
+          everywhere else, and the square makes it a 40px target (44px under
+          a finger) rather than a line of 12px text. */}
       <button
         type="button"
         onClick={() => setRevealed(v => !v)}
@@ -138,7 +141,7 @@ export function PasswordInput({
         aria-label={revealed ? 'Hide password' : 'Show password'}
         // Disabled with the field, so a form mid-submit cannot be poked at.
         disabled={props.disabled}
-        className={`absolute inset-y-0 right-0 grid w-10 place-items-center
+        className={`absolute inset-y-0 right-0 grid w-10 pointer-coarse:w-11 place-items-center
                    text-neutral-500 transition-colors hover:text-neutral-300
                    disabled:cursor-not-allowed disabled:text-neutral-700 ${focusRingInset}`}
       >

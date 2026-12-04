@@ -166,7 +166,7 @@ export default function OverflowMenu({
                 tabIndex={index === active ? 0 : -1}
                 onClick={() => choose(item)}
                 onMouseEnter={() => setActive(index)}
-                className={`block w-full px-4 py-2 text-left text-sm transition-colors ${focusRingInset} ${
+                className={`block w-full px-4 py-2 pointer-coarse:py-3 text-left text-sm transition-colors ${focusRingInset} ${
                   item.destructive
                     ? 'text-brand-light hover:bg-brand/10 focus:bg-brand/10'
                     : 'text-neutral-300 hover:bg-neutral-800 hover:text-white focus:bg-neutral-800 focus:text-white'

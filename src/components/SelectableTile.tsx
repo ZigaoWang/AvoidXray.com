@@ -12,10 +12,10 @@ export const TILE_GRID = 'grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6'
 /**
  * The one control a tile carries in its top right corner: open the photo,
  * remove the file. Drawn on any device without hover, revealed on hover or
- * focus where there is one.
+ * focus where there is one. 36px under a mouse, 44px under a finger.
  */
 export const tileCornerClass =
-  'absolute top-0.5 right-0.5 z-10 grid h-9 w-9 place-items-center text-white ' +
+  'absolute top-0.5 right-0.5 z-10 grid h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11 place-items-center text-white ' +
   'drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)] transition-opacity ' +
   'opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 ' +
   `[@media(hover:hover)]:group-focus-within:opacity-100 disabled:invisible ${focusRing}`

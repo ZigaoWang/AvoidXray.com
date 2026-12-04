@@ -30,7 +30,7 @@ import { focusRing, focusRingInset } from './focus'
  */
 export function filterPillClass(pressed: boolean, { inset = false }: { inset?: boolean } = {}) {
   return [
-    'inline-flex h-8 shrink-0 items-center gap-1.5 border px-3 text-xs transition-colors',
+    'inline-flex h-8 pointer-coarse:h-11 shrink-0 items-center gap-1.5 border px-3 text-xs transition-colors',
     inset ? focusRingInset : focusRing,
     pressed
       ? 'border-neutral-500 bg-neutral-800 text-white'

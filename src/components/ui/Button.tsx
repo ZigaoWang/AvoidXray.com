@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { focusRing } from './focus'
+import { touchHeight } from './touch'
 
 /**
  * Buttons and button-shaped links.
@@ -39,9 +40,13 @@ const VARIANTS: Record<Variant, string> = {
     'border border-neutral-800 text-neutral-400 hover:border-brand hover:text-brand',
 }
 
+/**
+ * sm and md are both 44px under a finger (see ./touch) and their own height
+ * under a mouse. lg is already taller than that.
+ */
 const SIZES: Record<Size, string> = {
-  sm: 'h-8 px-4 text-xs',
-  md: 'h-10 px-5 text-sm',
+  sm: `h-8 px-4 text-xs ${touchHeight}`,
+  md: `h-10 px-5 text-sm ${touchHeight}`,
   lg: 'h-12 px-6 text-sm',
 }
 

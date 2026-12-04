@@ -14,7 +14,16 @@ import { focusRingInset } from './focus'
  *
  * `aria-pressed` on each button says which one is on; the fill only says it to
  * people who can see it.
+ *
+ * Two sizes. `sm` is the toolbar height, beside the Filters button, the chips
+ * and the toolbar search. `md` is the field height, for a choice that sits in
+ * a form beside inputs and a medium Button. Both are 44px under a finger.
  */
+const SIZES = {
+  sm: 'h-8 pointer-coarse:h-11 text-xs',
+  md: 'h-10 pointer-coarse:h-11 text-sm',
+} as const
+
 export default function SegmentedButtons<T extends string | number | boolean>({
   label,
   labelledBy,
@@ -22,6 +31,8 @@ export default function SegmentedButtons<T extends string | number | boolean>({
   active,
   onChange,
   fullWidth = false,
+  size = 'sm',
+  disabled = false,
   className = '',
 }: {
   /** Names the group to assistive technology. Use labelledBy for a visible heading. */
@@ -32,16 +43,19 @@ export default function SegmentedButtons<T extends string | number | boolean>({
   onChange: (value: T) => void
   /** Spread the options across the row, as in a dialog's narrow column. */
   fullWidth?: boolean
+  size?: keyof typeof SIZES
+  /** Every option, as when the form around it is saving. */
+  disabled?: boolean
   className?: string
 }) {
   return (
-    // h-8 including the border, so the control lines up with the Filters
-    // button, the chips and the toolbar search beside it.
+    // The height includes the border, so the control lines up with whatever
+    // shares its row.
     <div
       role="group"
       aria-label={label}
       aria-labelledby={labelledBy}
-      className={`${fullWidth ? 'flex w-full' : 'inline-flex'} h-8 border border-neutral-800 ${className}`.trim()}
+      className={`${fullWidth ? 'flex w-full' : 'inline-flex'} ${SIZES[size]} border border-neutral-800 ${className}`.trim()}
     >
       {options.map(option => {
         const isActive = option.value === active
@@ -51,8 +65,9 @@ export default function SegmentedButtons<T extends string | number | boolean>({
             type="button"
             aria-pressed={isActive}
             aria-label={option.ariaLabel}
+            disabled={disabled}
             onClick={() => onChange(option.value)}
-            className={`inline-flex h-full items-center justify-center gap-2 whitespace-nowrap px-3 text-xs transition-colors ${focusRingInset} ${
+            className={`inline-flex h-full items-center justify-center gap-2 whitespace-nowrap px-3 transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${focusRingInset} ${
               fullWidth ? 'flex-1' : ''
             } ${isActive ? 'bg-neutral-800 text-white' : 'text-neutral-400 hover:text-white'}`}
           >

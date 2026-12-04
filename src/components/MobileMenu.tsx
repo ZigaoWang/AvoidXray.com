@@ -56,6 +56,9 @@ export default function MobileMenu({ isLoggedIn, username, name, avatar }: Mobil
       current ? 'text-white border-brand' : 'text-neutral-400 border-transparent hover:text-white'
     }`
 
+  // The menu is phone only, so its small links are always 44px rows.
+  const smallLinkClass = `inline-flex min-h-11 items-center transition-colors hover:text-neutral-300 ${focusRing}`
+
   return (
     <div ref={wrapperRef} className="md:hidden">
       <button
@@ -172,14 +175,14 @@ export default function MobileMenu({ isLoggedIn, username, name, avatar }: Mobil
               {/* The same secondary links the footer carries, so the menu is a
                   complete map of the site rather than most of one. */}
               <div className="my-4 h-px bg-neutral-800" />
-              <div className="flex flex-wrap gap-x-5 gap-y-2 pl-3 text-xs text-neutral-500">
-                <Link href="/guidelines" onClick={close} className="transition-colors hover:text-neutral-300">
+              <div className="flex flex-wrap gap-x-5 pl-3 text-xs text-neutral-500">
+                <Link href="/guidelines" onClick={close} className={smallLinkClass}>
                   Guidelines
                 </Link>
-                <Link href="/feedback" onClick={close} className="transition-colors hover:text-neutral-300">
+                <Link href="/feedback" onClick={close} className={smallLinkClass}>
                   Feedback
                 </Link>
-                <Link href="/legal" onClick={close} className="transition-colors hover:text-neutral-300">
+                <Link href="/legal" onClick={close} className={smallLinkClass}>
                   Terms and privacy
                 </Link>
               </div>

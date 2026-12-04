@@ -36,7 +36,7 @@ export default function SelectionBar({ count, hidden = 0, note, onClear, childre
           <button
             type="button"
             onClick={onClear}
-            className={`-my-2 px-2 py-2 text-xs text-neutral-400 underline underline-offset-4 hover:text-white ${focusRing}`}
+            className={`-my-2 px-2 py-2 pointer-coarse:-my-3.5 pointer-coarse:py-3.5 text-xs text-neutral-400 underline underline-offset-4 hover:text-white ${focusRing}`}
           >
             Clear
           </button>
