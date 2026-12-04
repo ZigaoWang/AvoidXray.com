@@ -170,15 +170,47 @@ that follow from them:
 
 - **Focus** is a 1px brand outline with a 2px offset everywhere. Brand red clears
   3:1 against every surface; the tints it replaced were 1.19:1.
+- **Touch targets.** Every shared control is at least 44px tall where the main
+  pointer is a finger and keeps its own height under a mouse. The rule is
+  Tailwind's `pointer-coarse:` variant, written once in each shared component
+  (`Button` sizes `sm` and `md`, `fieldClass`, `toolbarFieldClass`,
+  `filterPillClass`, `SegmentedButtons`, `SegmentedLinks`, menu rows,
+  `tileCornerClass`, breadcrumb and footer links). `ui/touch.ts` exports the
+  same classes (`touchHeight`, `touchMinHeight`, `touchSquare`, `touchLink`)
+  for a hand-made control. Icon buttons are `iconButtonClass`, 44px everywhere;
+  where a row was laid out around a smaller one, `pointer-fine:` negative
+  margins keep the room it takes under a mouse.
 - **Dialogs** share `useDialogBehavior`: an open-panel stack so only the top
   dialog handles keys, a Tab trap, scroll lock and focus return.
   `useBackdropDismiss` closes only when the press also started on the backdrop,
-  so selecting text and releasing outside does not close the dialog.
+  so selecting text and releasing outside does not close the dialog. `Modal`
+  is the one dialog frame: `ConfirmDialog` is a `Modal` with its body as the
+  description and a `ModalFooter stack` (Cancel left, action right, stacked
+  full width on a phone). The lightbox and the header search use the same
+  behavior under their own look, and the notification panel on a phone has a
+  backdrop and locks the page.
+- **Menus** share `useMenu` and `MenuList` (in `ui/OverflowMenu`): the roving
+  arrow keys, Escape, Tab closing the menu, and focus back on the trigger.
+  `OverflowMenu` and the account menu are two triggers over that one list.
+  A `MenuItem` is an action (`onSelect`) or a link (`href`).
 - **Contrast.** `neutral-500` is overridden to `#858585`, because Tailwind's
   default is 4.2:1 against the page and fails AA.
 - **Loading.** 16 `loading.tsx` skeletons match the layouts they precede.
 - **Toasts** stay mounted in two live regions, errors as `alert` and the rest as
-  `status`, so screen readers hear them.
+  `status`, so screen readers hear them. An error toast stays until it is
+  dismissed. The others time out, and the clock stops while a mouse is over
+  one or the keyboard is inside it.
+- **Bottom bars.** A bar fixed to the bottom (`SelectionBar`, `AlbumSaveBar`)
+  calls `useBottomBar` and its measured height is published as
+  `--bottom-bar-h` on the root element while it is up. Toasts sit above it,
+  and `SELECTION_BAR_ROOM` and the album bar's spacer grow with it.
+- **Selectable tiles.** `SelectableTile` in `TILE_GRID` has two modes. Without
+  `onOpen` or `href` the whole tile selects, as in the upload grid. With
+  either, a tap opens the photo and the checkbox in the top left corner is its
+  own 44px button, shown on hover or focus with a mouse, always on touch and
+  always when selected; pass `selecting` while anything is selected and a tap
+  anywhere toggles. Both report through `onSelect` with the click event, so
+  shift-click ranges work in either mode.
 - **Inputs** are 16px on phones so iOS does not zoom.
 - **Page frame.** Every page is `PageShell` around `PageMain`, at one of four
   widths (`wide`, `prose`, `form`, `narrow`) with one padding; the photo page
@@ -187,14 +219,26 @@ that follow from them:
 - **One piece per job:** `Stat` for a number tile, `Pager` for pages (links,
   or `onPage` for a client table), `SelectionBar` for any selection including
   the admin tables, `SegmentedButtons` and `SegmentedLinks` for sorts and
-  other exclusive choices, `filterPillClass` for chips that are links,
-  `UnderlineTabs` for tab rows (they scroll on a phone with a fading edge).
-  Native selects remain only as form fields, all drawn with `fieldClass`.
+  other exclusive choices (`SegmentedButtons` takes `size="md"` beside form
+  fields, and `VisibilityToggle` is drawn by it), `filterPillClass` for chips
+  that are links, `AppliedFilterChip` for a filter in force,
+  `UnderlineTabs` for tab rows (they scroll on a phone with a fading edge),
+  `Spinner` for an inline wait, `Alert` for a form-level message (tones
+  `error`, `success`, `warning`, `neutral`), `FieldCounter` (or `counter` on
+  `FieldInput` and `FieldTextarea`) for the characters left near a
+  `maxLength`, and `plural()` in `src/lib/plural.ts` for a count with its
+  noun. Native selects remain only as form fields, all drawn with
+  `fieldClass`.
+- **Badges** are sentence case, at the weight of the text around them.
+- **Skeletons.** `PageSkeleton` draws the header's logo and links, the same
+  right-hand controls as inert shapes (`HeaderShellControls`, which reads the
+  session the browser already holds), and the real footer, so neither end of
+  the page moves when the content arrives.
 - **Type floor** is 12px, except count bubbles, avatar initials, the activity
   heatmap's axis and the Frame & watermark pickers.
 - **Status colors** are tokens: `success`, `success-light`, `success-dark`,
-  `warning`, `warning-light`, with brand red for errors; `page` is the page
-  background.
+  `warning`, `warning-light`, `info`, with brand red for errors; `page` is the
+  page background. `Badge` and `Alert` draw every tone from them.
 
 Design tokens are in `src/app/globals.css`; the palette and type are in
 [BRANDING.md](../BRANDING.md).
