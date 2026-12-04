@@ -50,6 +50,12 @@ import { formatBytes } from '@/lib/formatBytes'
 
 
 /**
+ * Download original and Frame & watermark on the photo page: a row of their
+ * own until half the card fits their 205px labels. See the button grid.
+ */
+const OWNER_WIDE = '@[18.75rem]:col-span-2 @[26.5rem]:col-span-1'
+
+/**
  * The scope keys the grid passes through when it links to a photo, so
  * prev/next can walk the same list you were looking at. Anything else in the
  * query string is ignored.
@@ -373,6 +379,40 @@ export default async function PhotoPage({
       ? { name: displayName(photo.camera)!, href: canonicalCameraPath(photo.camera) }
       : null
 
+  // The large copy in a new tab, announced as one.
+  const viewLarger = (
+    <ButtonLink
+      href={photo.largePath ?? photo.mediumPath}
+      variant="outline"
+      size="md"
+      fullWidth
+      className="whitespace-nowrap"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      View larger
+      <span className="sr-only"> (opens in a new tab)</span>
+    </ButtonLink>
+  )
+  const frameAndWatermark = (className?: string) => (
+    <ExportButton
+      className={className}
+      photos={[{
+        id: photo.id,
+        width: photo.width,
+        height: photo.height,
+        camera: displayName(photo.camera),
+        filmStock: displayName(photo.filmStock),
+        takenDate: photo.takenDate ? photo.takenDate.toISOString() : null,
+        caption: photo.caption,
+        filmFormat: Array.isArray(photo.filmStock?.format)
+          ? photo.filmStock?.format[0]
+          : photo.filmStock?.format,
+        thumbnailPath: photo.thumbnailPath,
+      }]}
+    />
+  )
+
   return (
     <PageShell header={<Header />}>
       <JsonLd
@@ -617,54 +657,44 @@ export default async function PhotoPage({
                 </div>
               </div>
 
-              {/* What only the owner can do, as buttons. Edit was a 20px gray
-                  word beside Like, the quietest thing in the card. Stacked,
-                  as below: each label is wider than half the sidebar. */}
-              {isOwner && (
+              {/* The ways to take the photo away, and for its owner Edit and
+                  the untouched file too, in one grid. The owner's four were a
+                  stack of full-width buttons on a phone.
+
+                  Laid out by the card's own width rather than the screen's,
+                  because the card is 288px inside in the lg sidebar and about
+                  308px on a 390px phone. Two to a row once half the card fits
+                  View larger, the longest of the short labels (143px), which
+                  is 300px; Download original and Frame & watermark (205px)
+                  keep a row each until half fits them, at 422px. So: one to a
+                  row in the sidebar and on a narrow phone, Edit and View
+                  larger side by side at 390px, all four two to a row from sm. */}
+              {isOwner ? (
+                <div className="@container border-t border-neutral-800 pt-3">
+                  <div className="grid gap-3 @[18.75rem]:grid-cols-2">
+                    <ButtonLink href={`/photos/${photo.id}/edit`} variant="outline" size="md" fullWidth>
+                      Edit
+                    </ButtonLink>
+                    {viewLarger}
+                    {/* The file exactly as uploaded. Only its owner is ever
+                        given it; everyone else gets the large copy, which
+                        carries no metadata. */}
+                    <a
+                      href={photo.originalPath}
+                      download={originalName}
+                      className={`${buttonClass('outline', 'md')} ${OWNER_WIDE} w-full whitespace-nowrap`}
+                    >
+                      Download original
+                    </a>
+                    {frameAndWatermark(`${OWNER_WIDE} whitespace-nowrap`)}
+                  </div>
+                </div>
+              ) : (
                 <div className="grid gap-3 border-t border-neutral-800 pt-3">
-                  <ButtonLink href={`/photos/${photo.id}/edit`} variant="outline" size="md" fullWidth>
-                    Edit
-                  </ButtonLink>
-                  {/* The file exactly as uploaded. Only its owner is ever
-                      given it; everyone else gets the large copy, which
-                      carries no metadata. */}
-                  <a href={photo.originalPath} download={originalName} className={`${buttonClass('outline', 'md')} w-full`}>
-                    Download original
-                  </a>
+                  {viewLarger}
+                  {frameAndWatermark()}
                 </div>
               )}
-
-              {/* The ways anyone can take the photo away. */}
-              <div className="grid gap-3 border-t border-neutral-800 pt-3">
-                {/* The large copy in a new tab, announced as one. */}
-                <ButtonLink
-                  href={photo.largePath ?? photo.mediumPath}
-                  variant="outline"
-                  size="md"
-                  fullWidth
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  View larger
-                  <span className="sr-only"> (opens in a new tab)</span>
-                </ButtonLink>
-
-                <ExportButton
-                  photos={[{
-                    id: photo.id,
-                    width: photo.width,
-                    height: photo.height,
-                    camera: displayName(photo.camera),
-                    filmStock: displayName(photo.filmStock),
-                    takenDate: photo.takenDate ? photo.takenDate.toISOString() : null,
-                    caption: photo.caption,
-                    filmFormat: Array.isArray(photo.filmStock?.format)
-                      ? photo.filmStock?.format[0]
-                      : photo.filmStock?.format,
-                    thumbnailPath: photo.thumbnailPath,
-                  }]}
-                />
-              </div>
 
               {isOwner && (
                 <div className="pt-3 border-t border-neutral-800">
