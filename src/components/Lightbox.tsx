@@ -6,6 +6,7 @@ import Image, { getImageProps } from 'next/image'
 import { preload } from 'react-dom'
 import { blurHashToDataURL } from '@/lib/blurhash'
 import { focusRing } from '@/components/ui/focus'
+import { useDialogBehavior } from '@/components/ui/dialog'
 import { eyebrowClass } from '@/components/ui/PageHeader'
 
 interface LightboxProps {
@@ -74,10 +75,7 @@ export default function Lightbox({ photoId, src, mediumSrc, alt, width, height, 
   const [override, setOverride] = useState<boolean | null>(null)
   const open = override ?? reopenPending
   const router = useRouter()
-  const dialogRef = useRef<HTMLDivElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
-  // The element that had focus before opening, so it can be given back.
-  const previouslyFocused = useRef<HTMLElement | null>(null)
   const touchStart = useRef<{ x: number; y: number } | null>(null)
   // Set when a swipe has just been handled, so the click that some browsers
   // synthesise afterwards does not also run the overlay's close handler.
@@ -132,55 +130,21 @@ export default function Lightbox({ photoId, src, mediumSrc, alt, width, height, 
     }
   }, [open, neighborSrcs, unoptimized])
 
+  // Escape, the Tab trap, the scroll lock and focus in and back out are the
+  // shared dialog behavior, as on every other overlay. This had its own copy
+  // of each, and its trap only knew about buttons and links.
+  const dialogRef = useDialogBehavior({ open, onClose: close, initialFocus: closeButtonRef })
+
+  // The arrow keys are this dialog's own.
   useEffect(() => {
     if (!open) return
-
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        close()
-        return
-      }
       if (e.key === 'ArrowLeft' && prevId) goTo(prevId)
       if (e.key === 'ArrowRight' && nextId) goTo(nextId)
-
-      // Keep Tab inside the dialog. Without this, tabbing walks into the page
-      // behind the overlay, which cannot be seen or scrolled to.
-      if (e.key === 'Tab' && dialogRef.current) {
-        const focusable = dialogRef.current.querySelectorAll<HTMLElement>('button, [href]')
-        if (focusable.length === 0) return
-        const first = focusable[0]
-        const last = focusable[focusable.length - 1]
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault()
-          last.focus()
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault()
-          first.focus()
-        }
-      }
     }
-
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, prevId, nextId, goTo, close])
-
-  // Focus moves into the dialog on open and returns to the trigger on close,
-  // so a keyboard or screen-reader user is not left where the overlay is not.
-  useEffect(() => {
-    if (open) {
-      previouslyFocused.current = document.activeElement as HTMLElement
-      closeButtonRef.current?.focus()
-    } else {
-      previouslyFocused.current?.focus()
-    }
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return
-    const previous = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => { document.body.style.overflow = previous }
-  }, [open])
+  }, [open, prevId, nextId, goTo])
 
   /**
    * The original only when the screen can show more than the medium copy, and

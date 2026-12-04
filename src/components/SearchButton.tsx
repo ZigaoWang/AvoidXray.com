@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { focusRing } from '@/components/ui/focus'
 import { iconButtonClass } from '@/components/ui/Button'
+import { useDialogBehavior } from '@/components/ui/dialog'
 
 /**
  * The header's search: a bar that opens over the header with the keyboard up.
@@ -13,6 +14,10 @@ import { iconButtonClass } from '@/components/ui/Button'
  * in the same tap. So the field is always in the page, out of sight, and the
  * tap focuses it before showing it. Submitting goes to /search, the one search
  * page the rest of the site uses.
+ *
+ * Open, it is a dialog like any other overlay: Tab stays between the field and
+ * Cancel, the page behind does not scroll, and Escape or Cancel puts focus
+ * back on the button that opened it.
  */
 export default function SearchButton({ variant }: { variant: 'icon' | 'text' }) {
   const router = useRouter()
@@ -28,11 +33,17 @@ export default function SearchButton({ variant }: { variant: 'icon' | 'text' }) 
     setOpenedAt(pathname)
   }
 
+  const trigger = useRef<HTMLButtonElement>(null)
+  const panel = useDialogBehavior({ open, onClose: () => setOpen(false), initialFocus: input })
+
+  // The shared behavior hands focus back to whatever had it when the dialog
+  // opened, and here that is the field itself, focused inside the tap before
+  // anything was shown. So focus is sent on to the button afterwards. Declared
+  // after the hook above so that its cleanup runs second.
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    const opener = trigger.current
+    return () => opener?.focus()
   }, [open])
 
   function show() {
@@ -46,9 +57,11 @@ export default function SearchButton({ variant }: { variant: 'icon' | 'text' }) 
     <>
       {variant === 'icon' ? (
         <button
+          ref={trigger}
           type="button"
           onClick={show}
           aria-label="Search"
+          aria-haspopup="dialog"
           aria-expanded={open}
           className={iconButtonClass}
         >
@@ -58,8 +71,10 @@ export default function SearchButton({ variant }: { variant: 'icon' | 'text' }) 
         </button>
       ) : (
         <button
+          ref={trigger}
           type="button"
           onClick={show}
+          aria-haspopup="dialog"
           aria-expanded={open}
           className={`text-xs uppercase tracking-wide font-medium transition-colors ${
             pathname === '/search' ? 'text-white' : 'text-neutral-400 hover:text-white'
@@ -69,11 +84,18 @@ export default function SearchButton({ variant }: { variant: 'icon' | 'text' }) 
         </button>
       )}
 
+      {/* Always in the page, for the reason above; a dialog only while open.
+          pt for the status bar, as the header it covers has: without it the
+          field sat under the clock on a notched phone. */}
       <div
-        className={`fixed inset-x-0 top-0 z-[60] border-b border-neutral-800 bg-page transition-opacity ${
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search"
+        aria-hidden={!open}
+        className={`fixed inset-x-0 top-0 z-[60] border-b border-neutral-800 bg-page pt-[env(safe-area-inset-top)] transition-opacity ${
           open ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
-        aria-hidden={!open}
       >
         <form
           role="search"
@@ -108,7 +130,8 @@ export default function SearchButton({ variant }: { variant: 'icon' | 'text' }) 
             type="button"
             onClick={() => setOpen(false)}
             tabIndex={open ? 0 : -1}
-            className={`shrink-0 text-sm text-neutral-400 hover:text-white ${focusRing}`}
+            // 44px tall, and pulled right so the word ends on the page edge.
+            className={`-mr-2 inline-flex h-11 shrink-0 items-center px-2 text-sm text-neutral-400 hover:text-white ${focusRing}`}
           >
             Cancel
           </button>

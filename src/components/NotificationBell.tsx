@@ -1,7 +1,7 @@
 'use client'
 
 import { useDismiss } from '@/components/ui/useDismiss'
-import { useState, useId, useRef } from 'react'
+import { useEffect, useState, useId, useRef } from 'react'
 import Link from 'next/link'
 import { focusRingInset } from '@/components/ui/focus'
 import { iconButtonClass } from '@/components/ui/Button'
@@ -17,6 +17,24 @@ export default function NotificationBell({ shownWhen }: { shownWhen: string }) {
   const panelId = useId()
 
   useDismiss(open, () => setOpen(false), [ref], triggerRef)
+
+  // On a phone the panel runs the full width under the header, over the page.
+  // The page behind is locked while it is open, as under every other overlay,
+  // so a flick on the backdrop does not scroll what cannot be seen. From md it
+  // is a small dropdown and the page stays free. Tailwind's md is 48rem.
+  useEffect(() => {
+    if (!open) return
+    const wide = window.matchMedia('(min-width: 48rem)')
+    if (wide.matches) return
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onWide = () => { if (wide.matches) setOpen(false) }
+    wide.addEventListener('change', onWide)
+    return () => {
+      document.body.style.overflow = previous
+      wide.removeEventListener('change', onWide)
+    }
+  }, [open])
 
   const handleOpen = async () => {
     const next = !open
@@ -80,7 +98,8 @@ export default function NotificationBell({ shownWhen }: { shownWhen: string }) {
         }
         // The shared icon button: 44px. Under a mouse it is pulled in by 6px a
         // side, so in the desktop nav it takes the 32px of room it always has.
-        className={`relative ${iconButtonClass} pointer-fine:-m-1.5`}
+        // Above its own backdrop while open, so the bell still closes the panel.
+        className={`relative ${iconButtonClass} pointer-fine:-m-1.5 ${open ? 'z-50' : ''}`}
       >
         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
@@ -95,6 +114,18 @@ export default function NotificationBell({ shownWhen }: { shownWhen: string }) {
           </span>
         )}
       </button>
+
+      {/* The phone's backdrop, as under the menu beside this. Tapping away
+          closes the panel. */}
+      {open && (
+        <button
+          type="button"
+          aria-label="Close notifications"
+          tabIndex={-1}
+          onClick={() => setOpen(false)}
+          className="fixed inset-0 z-40 cursor-default bg-black/80 md:hidden"
+        />
+      )}
 
       {open && (
         <div
