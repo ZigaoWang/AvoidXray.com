@@ -7,7 +7,7 @@
  * border in the tone's color and white text, which stays readable whatever the
  * message says and sits quieter than a primary button.
  *
- * An error is announced as an alert and a success as a status, so a screen
+ * An error is announced as an alert and a success or a warning as a status, so a screen
  * reader hears both without being interrupted by the second.
  */
 export default function Alert({
@@ -15,16 +15,23 @@ export default function Alert({
   className = '',
   children,
 }: {
-  /** neutral: a standing state rather than news, such as where a message stands. */
-  tone?: 'error' | 'success' | 'neutral'
+  /**
+   * warning: nothing failed, but something needs a look before going on, such
+   * as files that were skipped. neutral: a standing state rather than news,
+   * such as where a message stands.
+   */
+  tone?: 'error' | 'success' | 'warning' | 'neutral'
   className?: string
   children: React.ReactNode
 }) {
-  const toneClass = tone === 'error'
-    ? 'border-brand/50 bg-brand/10'
-    : tone === 'success' ? 'border-success/60 bg-success/15' : 'border-neutral-700 bg-neutral-900'
+  const toneClass = {
+    error: 'border-brand/50 bg-brand/10',
+    success: 'border-success/60 bg-success/15',
+    warning: 'border-warning/50 bg-warning/10',
+    neutral: 'border-neutral-700 bg-neutral-900',
+  }[tone]
   return (
-    <div role={tone === 'error' ? 'alert' : tone === 'success' ? 'status' : undefined} className={`border px-4 py-3 text-sm text-white ${toneClass} ${className}`}>
+    <div role={tone === 'error' ? 'alert' : tone === 'neutral' ? undefined : 'status'} className={`border px-4 py-3 text-sm text-white ${toneClass} ${className}`}>
       {children}
     </div>
   )

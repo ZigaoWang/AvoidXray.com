@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { focusRing, focusRingInset } from './focus'
 import { touchHeight } from './touch'
+import { plural } from '@/lib/plural'
 
 /**
  * Form controls. One look for every input, textarea and select on the site.
@@ -80,18 +81,78 @@ export const checkboxClass =
 /** The same look for a textarea, which must grow rather than sit at one height. */
 export const fieldClassMultiline = BASE
 
+/**
+ * How many characters are left, shown only near the limit.
+ *
+ * A limit is enforced as it is typed (`maxLength`), and a field that stops
+ * accepting letters without saying why reads as broken. Nothing is drawn for
+ * the first four fifths of the limit, where the number is noise.
+ *
+ * FieldInput and FieldTextarea draw this themselves when given `counter`. It
+ * is exported for a field that is neither, or one whose note shares the line.
+ */
+export function FieldCounter({ length, max }: { length: number; max: number }) {
+  const left = Math.max(0, max - length)
+  if (left > max / 5) return null
+  return (
+    <p className={`mt-1.5 text-right text-xs tabular-nums ${left === 0 ? 'text-warning-light' : 'text-neutral-400'}`}>
+      {plural(left, 'character')} left
+    </p>
+  )
+}
+
+/**
+ * The length a counter reports: the caller's `value` when the field is
+ * controlled, and what has been typed when it is not.
+ */
+function useTypedLength(value: unknown, defaultValue: unknown) {
+  const [typed, setTyped] = useState(() => String(defaultValue ?? '').length)
+  return [value === undefined ? typed : String(value).length, setTyped] as const
+}
+
+interface CounterProp {
+  /** With `maxLength`: show the characters left once the limit is near. */
+  counter?: boolean
+}
+
 export function FieldInput({
   className = '',
+  counter = false,
+  onChange,
   ...props
-}: React.InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={`${SINGLE_LINE} ${className}`.trim()} {...props} />
+}: React.InputHTMLAttributes<HTMLInputElement> & CounterProp) {
+  const [length, setTyped] = useTypedLength(props.value, props.defaultValue)
+  const counts = counter && props.maxLength !== undefined
+  return (
+    <>
+      <input
+        className={`${SINGLE_LINE} ${className}`.trim()}
+        {...props}
+        onChange={counts ? event => { setTyped(event.target.value.length); onChange?.(event) } : onChange}
+      />
+      {counts && <FieldCounter length={length} max={props.maxLength!} />}
+    </>
+  )
 }
 
 export function FieldTextarea({
   className = '',
+  counter = false,
+  onChange,
   ...props
-}: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={`${BASE} resize-y ${className}`.trim()} {...props} />
+}: React.TextareaHTMLAttributes<HTMLTextAreaElement> & CounterProp) {
+  const [length, setTyped] = useTypedLength(props.value, props.defaultValue)
+  const counts = counter && props.maxLength !== undefined
+  return (
+    <>
+      <textarea
+        className={`${BASE} resize-y ${className}`.trim()}
+        {...props}
+        onChange={counts ? event => { setTyped(event.target.value.length); onChange?.(event) } : onChange}
+      />
+      {counts && <FieldCounter length={length} max={props.maxLength!} />}
+    </>
+  )
 }
 
 /**

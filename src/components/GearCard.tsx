@@ -8,6 +8,7 @@ import { cameraSpecs, type CameraSpecSource } from '@/lib/cameraFields'
 import { filmSpecs, type FilmSpecSource } from '@/lib/filmFields'
 import SpecChip from '@/components/SpecChip'
 import { focusRing } from '@/components/ui/focus'
+import { CameraIcon, FilmIcon, LabIcon } from '@/components/ui/EmptyState'
 import { blurPlaceholder, BLUR_SIZE, CARD_PREVIEW_BLUR_COUNT } from '@/lib/blurhash'
 import type { PreviewPhoto } from '@/lib/previewPhotos'
 
@@ -42,17 +43,8 @@ function approvedImage(gear: GearImage): string | null {
   return gear.imageStatus === 'approved' ? gear.imageUrl ?? null : null
 }
 
-const ICON = {
-  camera: (
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-  ),
-  film: (
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
-  ),
-  lab: (
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 3h6M10 3v6.5L4.5 19a1.5 1.5 0 001.3 2.25h12.4A1.5 1.5 0 0019.5 19L14 9.5V3M7.5 15h9" />
-  ),
-}
+/** The glyph that stands in for a missing product shot, shared with the empty states. */
+const ICON = { camera: CameraIcon, film: FilmIcon, lab: LabIcon }
 
 /**
  * The record each kind needs, so a page that selects too few columns fails to
@@ -86,6 +78,7 @@ export default function GearCard(props: GearCardProps) {
   const specs = props.kind === 'camera' ? cameraSpecs(props.gear) : filmSpecs(props.gear)
 
   const image = approvedImage(gear)
+  const Icon = ICON[kind]
   const href = kind === 'camera' ? canonicalCameraPath(gear) : canonicalFilmPath(gear)
 
   return (
@@ -112,9 +105,7 @@ export default function GearCard(props: GearCardProps) {
           {image ? (
             <Image src={image} alt={gearImageAlt(gear, kind)} fill className="object-contain" sizes="80px" />
           ) : (
-            <svg className="h-8 w-8 text-neutral-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
-              {ICON[kind]}
-            </svg>
+            <span className="text-neutral-700"><Icon size={8} /></span>
           )}
         </div>
 
@@ -195,6 +186,7 @@ type GearBrowseCardProps =
 export function GearBrowseCard(props: GearBrowseCardProps) {
   const { kind, gear, previews, photoCount, as, cardIndex, extraFact, alsoKnownAs } = props
   const image = approvedImage(gear)
+  const Icon = ICON[kind]
   const name = displayName(gear) ?? gear.name
   const tiles = previews.slice(0, PREVIEW_TILES)
 
@@ -258,9 +250,7 @@ export function GearBrowseCard(props: GearBrowseCardProps) {
             <Image src={image} alt={gearImageAlt(gear, kind)} fill className="object-contain" sizes="128px" />
           ) : (
             <div className="flex h-full w-full items-center justify-center bg-neutral-800">
-              <svg className="h-12 w-12 text-neutral-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
-                {ICON[kind]}
-              </svg>
+              <span className="text-neutral-600"><Icon size={12} /></span>
             </div>
           )}
         </div>

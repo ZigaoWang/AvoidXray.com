@@ -1,5 +1,6 @@
 import Link from 'next/link'
-import { filterPillClass } from '@/components/ui/FilterPill'
+import { AppliedFilterChip, filterPillClass } from '@/components/ui/FilterPill'
+import { touchLink } from '@/components/ui/touch'
 import FilterDisclosure from '@/components/FilterDisclosure'
 import SegmentedLinks from '@/components/ui/SegmentedLinks'
 import { focusRing } from '@/components/ui/focus'
@@ -109,26 +110,21 @@ export default function BrowseFilters({
         const value = active[group.key]!
         const label = group.labels?.[value] ?? value
         return (
-          <Link
+          <AppliedFilterChip
             key={group.key}
+            group={group.label}
+            label={label}
             href={href({ [group.key]: '' })}
-            aria-label={`Remove filter ${group.label} ${label}`}
-            className={filterPillClass(true, { inset: true })}
-          >
-            <span className="text-neutral-500">{group.label}</span>
-            {label}
-            <svg aria-hidden="true" viewBox="0 0 12 12" className="h-2.5 w-2.5 text-neutral-400">
-              <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.5" />
-            </svg>
-          </Link>
+            inset
+          />
         )
       })}
       {filtered && (
         <Link
           href={href(Object.fromEntries(usable.map(g => [g.key, ''])))}
-          className={`py-1 text-xs text-neutral-500 underline underline-offset-4 hover:text-white ${focusRing}`}
+          className={`py-1 text-xs text-neutral-500 underline underline-offset-4 hover:text-white ${touchLink} ${focusRing}`}
         >
-          Clear all
+          Clear filters
         </Link>
       )}
 

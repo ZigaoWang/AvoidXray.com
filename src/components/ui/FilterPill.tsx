@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { focusRing, focusRingInset } from './focus'
 
 /**
@@ -50,5 +51,43 @@ export default function FilterPill({
       className={`${filterPillClass(pressed)} ${className}`.trim()}
       {...props}
     />
+  )
+}
+
+/**
+ * A filter that is in force, as a chip that removes it: the group in gray,
+ * the value in white, and a cross.
+ *
+ * The one look for an applied filter on every grid. A link where the filter
+ * lives in the address (`href` is the same view without it), a button where
+ * it lives in a client component's state (`onRemove`).
+ */
+export function AppliedFilterChip({
+  group,
+  label,
+  inset = false,
+  ...action
+}: {
+  /** What kind of filter this is: "Format", "Camera". Omit when the value says it. */
+  group?: string
+  label: string
+  /** Draws the focus ring inside, for a chip in a row that scrolls. */
+  inset?: boolean
+} & ({ href: string; onRemove?: never } | { onRemove: () => void; href?: never })) {
+  const name = `Remove filter ${group ? `${group} ${label}` : label}`
+  const className = filterPillClass(true, { inset })
+  const content = (
+    <>
+      {group && <span className="text-neutral-500">{group}</span>}
+      {label}
+      <svg aria-hidden="true" viewBox="0 0 12 12" className="h-2.5 w-2.5 text-neutral-400">
+        <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.5" />
+      </svg>
+    </>
+  )
+  return action.href !== undefined ? (
+    <Link href={action.href} aria-label={name} className={className}>{content}</Link>
+  ) : (
+    <button type="button" onClick={action.onRemove} aria-label={name} className={className}>{content}</button>
   )
 }
