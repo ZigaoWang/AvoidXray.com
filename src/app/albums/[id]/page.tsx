@@ -5,7 +5,7 @@ import { notFound } from 'next/navigation'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import Header from '@/components/Header'
-import { pageTitleClass } from '@/components/ui/PageHeader'
+import { detailHeadClass, pageTitleClass } from '@/components/ui/PageHeader'
 import Link from 'next/link'
 import Breadcrumb from '@/components/ui/Breadcrumb'
 import MasonryGrid from '@/components/MasonryGrid'
@@ -203,8 +203,8 @@ export default async function AlbumPage({ params }: { params: Promise<{ id: stri
             then quiet lines under it and no panel around any of it. An album
             has no cover image to fill a hero, so the gradient box was mostly
             padding, and the masonry below is the content anyway. */}
-        <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
+        <div className={detailHeadClass.frame}>
+          <div className={detailHeadClass.title}>
             {/* The same title and Private mark as the albums index, so one
                 album reads the same wherever you meet it. Only the exception
                 is marked, and only its owner can be looking at it. */}
@@ -222,42 +222,42 @@ export default async function AlbumPage({ params }: { params: Promise<{ id: stri
                 {album.description}
               </p>
             )}
+          </div>
 
-            {/* Who made it. It was a bordered card of its own, which gave an
-                aside more weight than the album's name. The photo count was
-                on this line too and is not any more: it is printed again
-                beside the Photos heading a few rows down, which is where the
-                film and camera pages put theirs. */}
-            <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1">
-              {album.user && (
-                <>
-                  {/* Square, like every other avatar on the site. This one and
-                      the album cards were the only round pictures anywhere.
+          {/* Who made it. It was a bordered card of its own, which gave an
+              aside more weight than the album's name. The photo count was
+              on this line too and is not any more: it is printed again
+              beside the Photos heading a few rows down, which is where the
+              film and camera pages put theirs. */}
+          <div className={detailHeadClass.owner}>
+            {album.user && (
+              <>
+                {/* Square, like every other avatar on the site. This one and
+                    the album cards were the only round pictures anywhere.
 
-                      One name, not two: "Zigao Wang @zigaowang" said the same
-                      person twice in a row with no separator, while the photo
-                      count after it had one. The handle stands in only when
-                      there is no display name to use. */}
-                  <Link href={`/${album.user.username}`} className={`group inline-flex items-center gap-2 ${touchLink}`}>
-                    <Avatar src={album.user.avatar} name={album.user.name || album.user.username} size={24} />
-                    <span className="text-sm text-neutral-300 group-hover:text-white transition-colors">
-                      {album.user.name || `@${album.user.username}`}
-                    </span>
-                  </Link>
-                  {/* Following the person whose set this is, from the set. */}
-                  {!isOwner && (
-                    <FollowButton username={album.user.username} initialFollowing={Boolean(followsOwner)} />
-                  )}
-                </>
-              )}
-            </div>
+                    One name, not two: "Zigao Wang @zigaowang" said the same
+                    person twice in a row with no separator, while the photo
+                    count after it had one. The handle stands in only when
+                    there is no display name to use. */}
+                <Link href={`/${album.user.username}`} className={`group inline-flex items-center gap-2 ${touchLink}`}>
+                  <Avatar src={album.user.avatar} name={album.user.name || album.user.username} size={24} />
+                  <span className="text-sm text-neutral-300 group-hover:text-white transition-colors">
+                    {album.user.name || `@${album.user.username}`}
+                  </span>
+                </Link>
+                {/* Following the person whose set this is, from the set. */}
+                {!isOwner && (
+                  <FollowButton username={album.user.username} initialFollowing={Boolean(followsOwner)} />
+                )}
+              </>
+            )}
           </div>
 
           {/* The owner's way to rename the album, change who sees it, and
               add, remove or reorder its photos is one visible button. The
               menu beside it keeps Copy link and Delete. */}
           {isOwner ? (
-            <div className="flex shrink-0 items-center gap-2">
+            <div className={detailHeadClass.actions}>
               <ButtonLink href={`/albums/${album.id}/edit`} variant="outline" size="sm">Edit album</ButtonLink>
               <AlbumActions
                 albumId={album.id}
@@ -270,8 +270,10 @@ export default async function AlbumPage({ params }: { params: Promise<{ id: stri
             </div>
           ) : (
             // A visitor can still pass the album on.
-            <div className="-mr-2 shrink-0">
-              <ItemActions label={`Actions for ${album.name}`} copyLink={`/albums/${album.id}`} />
+            <div className={detailHeadClass.actions}>
+              <div className="-mr-2">
+                <ItemActions label={`Actions for ${album.name}`} copyLink={`/albums/${album.id}`} />
+              </div>
             </div>
           )}
         </div>

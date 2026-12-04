@@ -46,6 +46,24 @@ export const pageTitleClass = 'text-3xl font-black tracking-tight text-white md:
 export const pageTitleCompactClass = 'text-2xl font-black tracking-tight text-white md:text-3xl'
 
 /**
+ * Where the parts of a roll's, an album's and a collection's head go: the
+ * title block, the page's actions (Share, Edit album) and the owner's row
+ * (avatar, name, Follow).
+ *
+ * From sm the actions sit opposite the title. On a phone they end the owner's
+ * row: under a title that took the full width they wrapped onto a line of
+ * their own, a lone Share right-aligned under the Follow button. One grid
+ * rather than a second copy of the actions per size, so each control is in the
+ * page once.
+ */
+export const detailHeadClass = {
+  frame: 'mb-8 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3',
+  title: 'col-span-2 min-w-0 sm:col-span-1',
+  actions: 'col-start-2 row-start-2 flex shrink-0 items-center gap-2 sm:row-start-1 sm:self-start',
+  owner: 'col-start-1 row-start-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1',
+}
+
+/**
  * The small uppercase label over a group of controls or a block of facts:
  * "Reference", "Look", "Joined".
  *

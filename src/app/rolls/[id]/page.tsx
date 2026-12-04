@@ -17,7 +17,7 @@ import ItemActions from '@/components/ItemActions'
 import SamplePhotosHeader from '@/components/SamplePhotosHeader'
 import { textLinkClass } from '@/components/ui/TextLink'
 import { touchLink } from '@/components/ui/touch'
-import { pageTitleClass } from '@/components/ui/PageHeader'
+import { detailHeadClass, pageTitleClass } from '@/components/ui/PageHeader'
 import Breadcrumb from '@/components/ui/Breadcrumb'
 import Badge from '@/components/ui/Badge'
 import { PUBLIC_PHOTO, visibleToViewer } from '@/lib/photoVisibility'
@@ -180,12 +180,12 @@ export default async function RollPage({ params }: Params) {
           current={name}
         />
 
-        {/* Opened like an album: the name, quiet lines under it, no panel. */}
-        {/* The title takes the row and the actions wrap under it when the
-            two do not both fit: beside a Share button on a phone the title
-            was squeezed to three lines. */}
-        <div className="mb-8 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-          <div className="min-w-0 flex-1 basis-80">
+        {/* Opened like an album: the name, quiet lines under it, no panel.
+            The actions sit beside the title from sm (detailHeadClass), and on a
+            phone at the end of the owner's row, where Share had been alone on
+            a line of its own under it. */}
+        <div className={detailHeadClass.frame}>
+          <div className={detailHeadClass.title}>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <h1 className={`${pageTitleClass} break-words leading-tight`}>{name}</h1>
               {/* Said to the owner of a roll nobody else can open. */}
@@ -208,22 +208,24 @@ export default async function RollPage({ params }: Params) {
                 </ul>
               </div>
             )}
-
-            <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1">
-              <Link href={`/${roll.owner.username}`} className={`group inline-flex items-center gap-2 ${touchLink}`}>
-                <Avatar src={roll.owner.avatar} name={ownerName} size={24} />
-                <span className="text-sm text-neutral-300 group-hover:text-white transition-colors">
-                  {roll.owner.name || `@${roll.owner.username}`}
-                </span>
-              </Link>
-              {!isOwner && (
-                <FollowButton username={roll.owner.username} initialFollowing={Boolean(followsOwner)} />
-              )}
-            </div>
           </div>
 
-          <div className="-mr-2 ml-auto shrink-0">
-            <ItemActions label={`Actions for ${name}`} copyLink={rollPath} copyLinkPrivate={isOwner && roll.published === 0} />
+          <div className={detailHeadClass.owner}>
+            <Link href={`/${roll.owner.username}`} className={`group inline-flex items-center gap-2 ${touchLink}`}>
+              <Avatar src={roll.owner.avatar} name={ownerName} size={24} />
+              <span className="text-sm text-neutral-300 group-hover:text-white transition-colors">
+                {roll.owner.name || `@${roll.owner.username}`}
+              </span>
+            </Link>
+            {!isOwner && (
+              <FollowButton username={roll.owner.username} initialFollowing={Boolean(followsOwner)} />
+            )}
+          </div>
+
+          <div className={detailHeadClass.actions}>
+            <div className="-mr-2">
+              <ItemActions label={`Actions for ${name}`} copyLink={rollPath} copyLinkPrivate={isOwner && roll.published === 0} />
+            </div>
           </div>
         </div>
 
