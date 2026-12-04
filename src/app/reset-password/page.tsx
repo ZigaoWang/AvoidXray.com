@@ -4,7 +4,7 @@ import ResetPasswordForm, { ResetPasswordFooter } from '@/components/auth/ResetP
 import { getAuthShowcase } from '@/lib/authShowcase'
 
 export const metadata: Metadata = {
-  title: 'Choose a new password',
+  title: 'Set a new password',
   robots: { index: false, follow: false },
 }
 
@@ -15,8 +15,7 @@ export default async function ResetPasswordPage() {
 
   return (
     <AuthShell
-      title="Choose a new password"
-      subtitle="Pick something you have not used here before."
+      title="Set a new password"
       showcase={showcase}
       footer={<ResetPasswordFooter />}
     >

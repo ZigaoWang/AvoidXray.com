@@ -4,7 +4,7 @@ import Header from '@/components/Header'
 import FeedbackForm from '@/components/FeedbackForm'
 import { OG_BASE, OG_DEFAULT_IMAGE, SITE_URL } from '@/lib/seo/site'
 import { textLinkClass } from '@/components/ui/TextLink'
-import { pageTitleClass } from '@/components/ui/PageHeader'
+import PageHeader from '@/components/ui/PageHeader'
 import PageShell from '@/components/PageShell'
 import PageMain from '@/components/PageMain'
 
@@ -31,11 +31,7 @@ export default function FeedbackPage() {
     <PageShell header={<Header />}>
 
       <PageMain width="form">
-        <h1 className={`${pageTitleClass} mb-3`}>Feedback</h1>
-        <p className="text-neutral-400 leading-relaxed mb-10">
-          Report a problem or suggest an improvement. No account needed, and you&apos;ll get a
-          reply.
-        </p>
+        <PageHeader title="Feedback" description="Report a problem or suggest an improvement. No account needed." />
 
         <FeedbackForm />
 

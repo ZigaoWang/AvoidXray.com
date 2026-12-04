@@ -1,6 +1,10 @@
 import type { Metadata } from 'next'
 import Header from '@/components/Header'
+import JsonLd from '@/components/JsonLd'
 import { legalHtml } from '@/lib/legal'
+import { breadcrumbJsonLd } from '@/lib/seo/jsonld'
+import Breadcrumb from '@/components/ui/Breadcrumb'
+import PageHeader from '@/components/ui/PageHeader'
 import { OG_BASE, OG_DEFAULT_IMAGE, SITE_URL } from '@/lib/seo/site'
 import PageShell from '@/components/PageShell'
 import PageMain from '@/components/PageMain'
@@ -31,6 +35,19 @@ export const metadata: Metadata = {
 }
 
 /**
+ * The document's headings one level down, under the page's own title.
+ *
+ * legal.md opens on a "#" title and its two parts are "#" too, so the page
+ * rendered three h1s at title size. The file stays as written; the page drops
+ * its title line, since PageHeader says it, and moves every heading down one.
+ */
+function underPageTitle(html: string): string {
+  return html
+    .replace(/^\s*<h1[^>]*>[\s\S]*?<\/h1>\s*/, '')
+    .replace(/<(\/?)h([1-5])\b/g, (_, slash: string, level: string) => `<${slash}h${Number(level) + 1}`)
+}
+
+/**
  * The whole document on one page.
  *
  * One page rather than three: the parts cross-reference each other constantly,
@@ -39,12 +56,21 @@ export const metadata: Metadata = {
  * has to be able to read before agreeing to it.
  */
 export default async function LegalPage() {
-  const html = await legalHtml()
+  const html = underPageTitle(await legalHtml())
 
   return (
     <PageShell header={<Header />}>
+      <JsonLd
+        data={breadcrumbJsonLd([
+          { name: 'Home', path: '/' },
+          { name: 'Terms and privacy', path: '/legal' },
+        ])}
+      />
 
       <PageMain width="prose">
+        <Breadcrumb trail={[{ href: '/', label: 'Home' }]} current="Terms and privacy" />
+        {/* The index under the opening lines links the two parts. */}
+        <PageHeader title="Terms and privacy" />
         {/*
           Typography is set here rather than in the markdown, so the document
           stays a plain readable file. `scroll-mt` on the headings keeps the
@@ -53,11 +79,10 @@ export default async function LegalPage() {
         <article
           className="
             text-neutral-300 leading-relaxed
-            [&_h1]:text-3xl [&_h1]:md:text-4xl [&_h1]:font-black [&_h1]:text-white
-            [&_h1]:tracking-tight [&_h1]:mt-14 [&_h1]:mb-5 [&_h1]:scroll-mt-24
-            [&_h1:first-child]:mt-0
-            [&_h2]:text-xl [&_h2]:font-bold [&_h2]:text-white [&_h2]:mt-10 [&_h2]:mb-3 [&_h2]:scroll-mt-24
-            [&_h3]:text-base [&_h3]:font-bold [&_h3]:text-white [&_h3]:mt-8 [&_h3]:mb-2 [&_h3]:scroll-mt-24
+            [&_h2]:text-2xl [&_h2]:md:text-3xl [&_h2]:font-black [&_h2]:text-white
+            [&_h2]:tracking-tight [&_h2]:mt-14 [&_h2]:mb-5 [&_h2]:scroll-mt-24
+            [&_h3]:text-xl [&_h3]:font-bold [&_h3]:text-white [&_h3]:mt-10 [&_h3]:mb-3 [&_h3]:scroll-mt-24
+            [&_h4]:text-base [&_h4]:font-bold [&_h4]:text-white [&_h4]:mt-8 [&_h4]:mb-2 [&_h4]:scroll-mt-24
             [&_p]:my-4
             [&_strong]:text-white [&_strong]:font-semibold
             [&_em]:text-neutral-400

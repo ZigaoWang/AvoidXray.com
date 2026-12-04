@@ -8,7 +8,7 @@ import { decodeCursor, notificationPage } from '@/lib/notifications'
 import Header from '@/components/Header'
 import PageHeader from '@/components/ui/PageHeader'
 import EmptyState from '@/components/ui/EmptyState'
-import { ButtonLink } from '@/components/ui/Button'
+import Pager from '@/components/ui/Pager'
 import NotificationItem from '@/components/NotificationItem'
 import PageShell from '@/components/PageShell'
 import PageMain from '@/components/PageMain'
@@ -24,22 +24,34 @@ export const metadata = {
 const PAGE_SIZE = 30
 
 /**
+ * The address of a page. Paged by cursor, so to step back the address carries
+ * the cursors of the pages before it (`back`); page 1 has none.
+ */
+function pageHref(before: string | null, back: string[]): string {
+  if (!before) return '/notifications'
+  const params = new URLSearchParams({ before })
+  if (back.length > 0) params.set('back', back.join(','))
+  return `/notifications?${params}`
+}
+
+/**
  * Every notification, a page at a time. The bell holds the latest twenty, and
  * anything older had nowhere to be read.
  */
 export default async function NotificationsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ before?: string }>
+  searchParams: Promise<{ before?: string; back?: string }>
 }) {
-  const { before: beforeParam } = await searchParams
+  const { before: beforeParam, back: backParam } = await searchParams
+  const before = decodeCursor(beforeParam)
+  // Malformed entries are dropped rather than trusted.
+  const back = before ? (backParam ?? '').split(',').filter(c => decodeCursor(c)) : []
+  const here = before ? pageHref(beforeParam!, back) : '/notifications'
   const session = await getServerSession(authOptions)
-  if (!session?.user) {
-    redirect(loginHref(beforeParam ? `/notifications?before=${encodeURIComponent(beforeParam)}` : '/notifications'))
-  }
+  if (!session?.user) redirect(loginHref(here))
   const userId = (session.user as { id: string }).id
 
-  const before = decodeCursor(beforeParam)
   const hidden = await hiddenUserIds(userId)
   const { rows, next } = await notificationPage(userId, hidden, { before, groups: PAGE_SIZE })
 
@@ -52,16 +64,16 @@ export default async function NotificationsPage({
   return (
     <PageShell header={<Header />}>
       <PageMain width="prose">
-        <PageHeader title="Notifications" description="Likes, comments and follows, and news about your photos." />
+        <PageHeader title="Notifications" />
 
         {rows.length === 0 ? (
           before ? (
-            <EmptyState message="No older notifications" action={{ href: '/notifications', label: 'Back to newest' }} />
+            <EmptyState message="No older notifications" action={{ href: '/notifications', label: 'Back to page 1' }} />
           ) : (
             <EmptyState
               message="No notifications yet"
-              hint="When someone likes, comments on or follows your work, it shows up here."
-              action={{ href: '/upload', label: 'Upload photos' }}
+              hint="Likes, comments and follows show up here."
+              action={{ href: '/explore', label: 'Explore photos' }}
             />
           )
         ) : (
@@ -74,17 +86,14 @@ export default async function NotificationsPage({
           </ul>
         )}
 
-        {(before || next) && rows.length > 0 && (
-          <nav className="mt-8 flex justify-between gap-2" aria-label="Pagination">
-            {before ? (
-              <ButtonLink href="/notifications" variant="outline" size="sm">Newest</ButtonLink>
-            ) : <span />}
-            {next && (
-              <ButtonLink href={`/notifications?before=${encodeURIComponent(next)}`} variant="outline" size="sm">
-                Older
-              </ButtonLink>
-            )}
-          </nav>
+        {rows.length > 0 && (
+          <Pager
+            page={before ? back.length + 2 : 1}
+            hasNext={Boolean(next)}
+            hrefFor={to => to > (before ? back.length + 2 : 1)
+              ? pageHref(next, before ? [...back, beforeParam!] : [])
+              : pageHref(back.at(-1) ?? null, back.slice(0, -1))}
+          />
         )}
       </PageMain>
     </PageShell>

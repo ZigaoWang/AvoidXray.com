@@ -3,10 +3,11 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import Header from '@/components/Header'
 import Button from '@/components/ui/Button'
-import { FieldInput } from '@/components/ui/Field'
+import { FieldError, FieldHint, FieldInput } from '@/components/ui/Field'
+import FieldLabel from '@/components/ui/FieldLabel'
 import { normalizeFeedbackReference } from '@/lib/feedback'
 import { textLinkClass } from '@/components/ui/TextLink'
-import { pageTitleClass } from '@/components/ui/PageHeader'
+import PageHeader from '@/components/ui/PageHeader'
 import PageShell from '@/components/PageShell'
 import PageMain from '@/components/PageMain'
 
@@ -51,38 +52,36 @@ export default async function ReportLookupPage({
   return (
     <PageShell header={<Header />}>
 
-      <PageMain width="narrow">
-        <h1 className={`${pageTitleClass} mb-3`}>
-          Find your message
-        </h1>
-        <p className="text-neutral-400 text-sm leading-relaxed mb-8">
-          Enter the reference you were given, e.g.{' '}
-          <span className="font-mono text-neutral-300">AX-7QK4M2XTB9</span>.
-        </p>
+      {/* The feedback flow keeps one width from the form to the thread. */}
+      <PageMain width="form">
+        <PageHeader title="Find your message" description="Enter the reference you were given." />
 
         <form action={find} className="space-y-4">
           <div>
-            <label htmlFor="reference" className="sr-only">
-              Reference
-            </label>
+            <FieldLabel htmlFor="reference" required>Reference</FieldLabel>
             <FieldInput
               id="reference"
               name="reference"
               required
-              autoFocus
+              // Focus only to fix a reference that was refused. On a fresh
+              // page the focused field's brand-red ring is the only thing on
+              // screen and reads as an error before anything was typed.
+              autoFocus={Boolean(error)}
               autoCapitalize="characters"
               autoComplete="off"
+              autoCorrect="off"
               spellCheck={false}
-              placeholder="AX-7QK4M2XTB9"
+              maxLength={64}
               defaultValue={ref}
               className="font-mono"
-              aria-describedby={error ? 'reference-error' : undefined}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? 'reference-error' : 'reference-hint'}
             />
-            {error && (
-              <p id="reference-error" role="alert" className="mt-2 text-sm text-brand-light">
-                That doesn&apos;t look like a reference. Check for a missing character.
-              </p>
-            )}
+            {/* The example is a hint, not a placeholder: a placeholder shaped
+                like a real code read as already filled in. */}
+            {error
+              ? <FieldError id="reference-error">That does not look like a reference. Check for a missing character.</FieldError>
+              : <FieldHint id="reference-hint">It looks like <span className="font-mono">AX-7QK4M2XTB9</span>.</FieldHint>}
           </div>
           <Button type="submit" variant="primary" size="lg" fullWidth>
             Find it

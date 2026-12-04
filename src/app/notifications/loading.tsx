@@ -1,10 +1,11 @@
 import { PageSkeleton, PageHeaderSkeleton, Bar } from '@/components/ui/Skeleton'
+import { pageColumnClass, pagePaddingClass } from '@/components/PageMain'
 
 export default function Loading() {
   return (
     <PageSkeleton>
-      <div className="mx-auto w-full max-w-3xl px-6 py-10 md:py-16">
-        <PageHeaderSkeleton />
+      <div className={`${pageColumnClass('prose')} ${pagePaddingClass}`}>
+        <PageHeaderSkeleton description={false} />
         <div className="divide-y divide-neutral-800 border border-neutral-800">
           {Array.from({ length: 8 }, (_, i) => (
             // A 36px avatar and two lines, as each row has.

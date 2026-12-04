@@ -17,7 +17,9 @@ import { formatDate } from '@/lib/formatDate'
 import { headers } from 'next/headers'
 import { clientIp, rateLimit } from '@/lib/rateLimit'
 import { LIMITS, limitKey } from '@/lib/rateLimitPolicy'
-import { eyebrowClass, pageTitleClass } from '@/components/ui/PageHeader'
+import PageHeader from '@/components/ui/PageHeader'
+import PageMessage from '@/components/ui/PageMessage'
+import { ButtonLink } from '@/components/ui/Button'
 import Alert from '@/components/ui/Alert'
 import PageShell from '@/components/PageShell'
 import PageMain from '@/components/PageMain'
@@ -36,14 +38,12 @@ export const metadata: Metadata = {
 function TooManyLookups() {
   return (
     <PageShell header={<Header />}>
-      <PageMain width="narrow">
-        <h1 className={`${pageTitleClass} mb-3`}>
-          Too many attempts
-        </h1>
-        <p className="text-neutral-400 text-sm leading-relaxed">
-          Wait a few minutes and open your link again.
-        </p>
-      </PageMain>
+      <PageMessage
+        title="Too many attempts"
+        actions={<ButtonLink href="/feedback" variant="secondary">Back to feedback</ButtonLink>}
+      >
+        Wait a few minutes and open your link again.
+      </PageMessage>
     </PageShell>
   )
 }
@@ -132,16 +132,14 @@ export default async function FeedbackStatusPage({
   return (
     <PageShell header={<Header />}>
 
-      <PageMain width="prose">
-        <p className={`${eyebrowClass} mb-2`}>
-          {feedbackKindLabel(thread.kind)} · {thread.reference}
-        </p>
-        <h1 className={`${pageTitleClass} mb-6`}>
-          Your message
-        </h1>
+      <PageMain width="form">
+        <PageHeader
+          title="Your message"
+          description={<>{feedbackKindLabel(thread.kind)} · <span className="font-mono">{thread.reference}</span></>}
+        />
 
         <Alert tone={copy.tone === 'good' ? 'success' : 'neutral'} className="mb-8">
-          <p className="font-bold uppercase tracking-wider mb-1">{copy.label}</p>
+          <p className="mb-1 font-medium">{copy.label}</p>
           <p className="leading-relaxed text-neutral-300">
             {feedbackStatusBlurb(thread.status, answered)}
           </p>

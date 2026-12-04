@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import Button, { ButtonLink } from '@/components/ui/Button'
 import ClientHeader from '@/components/ClientHeader'
 import PageMessage from '@/components/ui/PageMessage'
+import TextLink from '@/components/ui/TextLink'
 import PageShell from '@/components/PageShell'
 
 /**
@@ -32,8 +33,13 @@ export default function Error({ error, retry }: { error: Error & { digest?: stri
           </>
         }
       >
-        <p>The problem is on our end. Try again, and if it keeps happening, send us the error ID below.</p>
-        {/* The digest is what ties this to a line in the server log. */}
+        <p>
+          The problem is on our side. Try again, and if it keeps happening,{' '}
+          <TextLink href="/feedback">tell us</TextLink>
+          {/* Only errors from the server carry a digest, which ties this to a
+              line in the server log. A failure in the browser has none. */}
+          {error.digest ? ' with the error ID below.' : '.'}
+        </p>
         {error.digest && <p className="mt-6 font-mono text-xs text-neutral-400">Error ID: {error.digest}</p>}
       </PageMessage>
     </PageShell>

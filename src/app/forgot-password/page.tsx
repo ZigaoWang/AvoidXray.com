@@ -4,7 +4,7 @@ import ForgotPasswordForm, { ForgotPasswordFooter } from '@/components/auth/Forg
 import { getAuthShowcase } from '@/lib/authShowcase'
 
 export const metadata: Metadata = {
-  title: 'Reset your password',
+  title: 'Forgot your password?',
   robots: { index: false, follow: true },
 }
 
@@ -15,8 +15,8 @@ export default async function ForgotPasswordPage() {
 
   return (
     <AuthShell
-      title="Reset your password"
-      subtitle="Tell us the address on your account and we will send you a link."
+      title="Forgot your password?"
+      subtitle="We will email you a link to set a new one."
       showcase={showcase}
       footer={<ForgotPasswordFooter />}
     >

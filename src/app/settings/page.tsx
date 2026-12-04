@@ -1,25 +1,40 @@
 'use client'
-import { useState, useEffect, useRef, useId } from 'react'
+import { useState, useEffect, useRef, useId, useCallback } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import ClientHeader from '@/components/ClientHeader'
-import PageHeader, { eyebrowClass } from '@/components/ui/PageHeader'
+import PageHeader from '@/components/ui/PageHeader'
+import SectionHeader from '@/components/ui/SectionHeader'
 import BlockedAccounts from '@/components/BlockedAccounts'
 import { useToast } from '@/components/ui/Toast'
 import { apiErrorMessage } from '@/lib/apiError'
-import FieldLabel from '@/components/ui/FieldLabel'
-import { PasswordInput, FieldError, FieldHint, fieldClass, fieldClassMultiline } from '@/components/ui/Field'
-import Button from '@/components/ui/Button'
+import FieldLabel, { FieldCaption } from '@/components/ui/FieldLabel'
+import { PasswordInput, FieldError, FieldHint, FieldInput, FieldTextarea, fieldClass } from '@/components/ui/Field'
+import Button, { buttonClass } from '@/components/ui/Button'
 import TextLink from '@/components/ui/TextLink'
+import Alert from '@/components/ui/Alert'
+import SectionError from '@/components/ui/SectionError'
+import { touchHeight, touchLink } from '@/components/ui/touch'
 import { MIN_PASSWORD_LENGTH, passwordProblem } from '@/lib/password'
 import { IMAGE_FILE_ACCEPT, VALIDATION_LIMITS } from '@/lib/validation'
 import { createPreviewUrl } from '@/lib/previewImage'
 import { loginHrefHere } from '@/lib/loginHref'
 import Avatar from '@/components/ui/Avatar'
-import PageMessage from '@/components/ui/PageMessage'
 import { SettingsSkeleton, PageSkeleton } from '@/components/ui/Skeleton'
 import PageShell from '@/components/PageShell'
 import PageMain from '@/components/PageMain'
+import { useLeaveGuard } from '@/components/useLeaveGuard'
+
+const OFFLINE = 'Could not reach the server. Nothing has been changed.'
+
+/** sanitizeHandle's limit in lib/validation. */
+const HANDLE_MAX = 30
+
+type Profile = { name: string; bio: string; website: string; instagram: string; twitter: string }
+type ProfileField = keyof Profile | 'avatar'
+type PasswordField = 'currentPassword' | 'newPassword' | 'confirm'
+
+const EMPTY: Profile = { name: '', bio: '', website: '', instagram: '', twitter: '' }
 
 export default function SettingsPage() {
   // One prefix for the page's field ids, so every label points at its own
@@ -29,15 +44,18 @@ export default function SettingsPage() {
   const router = useRouter()
   const { toast } = useToast()
 
-  const [name, setName] = useState('')
-  const [bio, setBio] = useState('')
-  const [website, setWebsite] = useState('')
-  const [instagram, setInstagram] = useState('')
-  const [twitter, setTwitter] = useState('')
+  const [profile, setProfile] = useState<Profile>(EMPTY)
+  // What the server holds, to tell whether anything changed.
+  const [saved, setSaved] = useState<Profile>(EMPTY)
   const [email, setEmail] = useState('')
-  const [avatar, setAvatar] = useState<string | null>(null)
+  const [username, setUsername] = useState('')
+  const [storedAvatar, setStoredAvatar] = useState<string | null>(null)
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null)
+  const [avatarRemoved, setAvatarRemoved] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [profileErrors, setProfileErrors] = useState<Partial<Record<ProfileField, string>>>({})
+  const [profileFormError, setProfileFormError] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
 
@@ -45,114 +63,142 @@ export default function SettingsPage() {
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [savingPassword, setSavingPassword] = useState(false)
-  const [newPasswordError, setNewPasswordError] = useState<string | null>(null)
-  const [confirmError, setConfirmError] = useState<string | null>(null)
-
-  const [username, setUsername] = useState('')
+  const [passwordErrors, setPasswordErrors] = useState<Partial<Record<PasswordField, string>>>({})
+  const [passwordFormError, setPasswordFormError] = useState('')
 
   // Unchecked, a failed load handed `{ error: '…' }` to this and every field
-  // fell back to '' — a form showing an empty name, empty bio and no avatar,
-  // which is indistinguishable from a profile that has none. Saving it would
-  // then have written those blanks over the real values.
-  useEffect(() => {
-    if (status !== 'authenticated') return
+  // fell back to '', a form indistinguishable from an empty profile that a
+  // Save would then have written over the real one.
+  const load = useCallback(() => {
     let canceled = false
-
     fetch('/api/user')
       .then(r => (r.ok ? r.json() : Promise.reject(new Error())))
       .then(user => {
         if (canceled) return
-        setName(user.name || '')
-        setBio(user.bio || '')
-        setWebsite(user.website || '')
-        setInstagram(user.instagram || '')
-        setTwitter(user.twitter || '')
+        const next: Profile = {
+          name: user.name || '',
+          bio: user.bio || '',
+          website: user.website || '',
+          instagram: user.instagram || '',
+          twitter: user.twitter || '',
+        }
+        setProfile(next)
+        setSaved(next)
         setEmail(user.email || '')
-        setAvatar(user.avatar || null)
+        setStoredAvatar(user.avatar || null)
         setUsername(user.username || '')
         setLoaded(true)
       })
       .catch(() => { if (!canceled) setLoadFailed(true) })
-
     return () => { canceled = true }
-  }, [status])
+  }, [])
+
+  useEffect(() => {
+    if (status !== 'authenticated') return
+    return load()
+  }, [status, load])
 
   /**
    * The preview is an object URL, which holds the file in memory until it is
-   * released. Choosing a different picture, or leaving the page, used to leak
-   * the previous one; `avatar` itself cannot be tested for this, because it
-   * holds a remote URL until the moment a file is picked.
+   * released. Choosing a different picture, or leaving the page, leaked the
+   * previous one.
    */
   const previewUrl = useRef<string | null>(null)
-
   useEffect(() => () => {
     if (previewUrl.current) URL.revokeObjectURL(previewUrl.current)
   }, [])
 
-  // Redirecting from the render body is a side effect during render, which
-  // React is free to run more than once or discard; an effect is where a
-  // navigation belongs. The page's shape meanwhile, rather than the
-  // signed-out form or a blank screen.
+  // A navigation belongs in an effect, not the render body.
   useEffect(() => {
     if (status === 'unauthenticated') router.replace(loginHrefHere())
   }, [status, router])
 
-  if (status === 'loading' || status === 'unauthenticated') return (
+  const dirty = loaded && (
+    avatarFile !== null || avatarRemoved ||
+    (Object.keys(profile) as (keyof Profile)[]).some(k => profile[k] !== saved[k])
+  )
+  const leaveGuard = useLeaveGuard(dirty)
+
+  // The skeleton stays until the profile is here: the form with empty,
+  // disabled fields looked like a profile with nothing in it.
+  if (status !== 'authenticated' || (!loaded && !loadFailed)) return (
     <PageSkeleton header={<ClientHeader />}><SettingsSkeleton /></PageSkeleton>
   )
 
-  // Shown instead of the form, rather than beside it: a Save button over
-  // fields that were never filled is an invitation to overwrite a profile
-  // with blanks.
   if (loadFailed) return (
     <PageShell header={<ClientHeader />}>
-      <PageMessage
-        title="Your settings could not be loaded"
-        actions={<Button onClick={() => window.location.reload()}>Try again</Button>}
-      >
-        Nothing has been changed.
-      </PageMessage>
+      <PageMain width="form">
+        <PageHeader title="Settings" />
+        {/* In place of the form: a Save over fields that were never filled
+            would overwrite a profile with blanks. */}
+        <SectionError
+          message="Your settings could not be loaded. Nothing has been changed."
+          onRetry={() => { setLoadFailed(false); load() }}
+          className="py-12"
+        />
+      </PageMain>
     </PageShell>
   )
 
+  const setField = (field: keyof Profile, value: string) => {
+    setProfile(p => ({ ...p, [field]: value }))
+    setProfileErrors(e => ({ ...e, [field]: undefined }))
+  }
+
+  const avatar = avatarRemoved ? null : avatarPreview ?? storedAvatar
+
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
+    e.target.value = ''
     if (!file) return
+    setProfileErrors(er => ({ ...er, avatar: undefined }))
     // Refused here rather than after the whole file has gone up.
     if (file.size > VALIDATION_LIMITS.MAX_IMAGE_SIZE_MB * 1024 * 1024) {
-      toast(`Please choose an image under ${VALIDATION_LIMITS.MAX_IMAGE_SIZE_MB}MB.`, 'error')
-      e.target.value = ''
+      setProfileErrors(er => ({ ...er, avatar: `Choose an image under ${VALIDATION_LIMITS.MAX_IMAGE_SIZE_MB}MB.` }))
       return
     }
-    // The upload page's preview, which converts HEIC. A raw object URL of an
-    // iPhone photo painted as a broken image everywhere but Safari.
-    const url = await createPreviewUrl(file)
+    // The upload page's preview, which converts HEIC.
+    let url: string
+    try {
+      url = await createPreviewUrl(file)
+    } catch {
+      setProfileErrors(er => ({ ...er, avatar: 'Could not read that image. Try a JPEG or PNG.' }))
+      return
+    }
     if (previewUrl.current) URL.revokeObjectURL(previewUrl.current)
     previewUrl.current = url
     setAvatarFile(file)
-    setAvatar(url)
+    setAvatarPreview(url)
+    setAvatarRemoved(false)
+  }
+
+  const removeAvatar = () => {
+    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current)
+    previewUrl.current = null
+    setAvatarFile(null)
+    setAvatarPreview(null)
+    // Only a stored picture needs a save to remove; a chosen one just goes.
+    setAvatarRemoved(storedAvatar !== null)
+    setProfileErrors(er => ({ ...er, avatar: undefined }))
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setSaving(true)
-    // Left undefined unless a new picture was actually chosen, and omitted from
-    // the body in that case so the server leaves the stored one alone. It used
-    // to be seeded from the session token, which is per-device: signing in on
-    // one device and setting an avatar on another meant the first device sent a
-    // stale URL, or none, and saving an unrelated bio edit there reverted or
-    // erased the picture.
-    let avatarPath: string | undefined
+    setProfileErrors({})
+    setProfileFormError('')
+    // Left undefined unless the picture changed, and then omitted from the
+    // body so the server leaves the stored one alone. Null removes it.
+    let avatarPath: string | null | undefined = avatarRemoved ? null : undefined
     try {
       if (avatarFile) {
         const formData = new FormData()
         formData.append('file', avatarFile)
         const uploadRes = await fetch('/api/avatar', { method: 'POST', body: formData })
-        // A rejected avatar used to be ignored: the save carried on with the
-        // old one and still reported "Settings saved", so the picture silently
-        // never changed. Stopping here keeps the rest of the form as typed.
+        // Stopping here keeps the rest of the form as typed.
         if (!uploadRes.ok) {
-          toast(await apiErrorMessage(uploadRes, 'Could not upload that image'), 'error')
+          setProfileErrors({ avatar: await apiErrorMessage(uploadRes, 'Could not upload that image') })
+          setSaving(false)
           return
         }
         avatarPath = (await uploadRes.json()).path
@@ -161,162 +207,218 @@ export default function SettingsPage() {
       const res = await fetch('/api/user', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name, bio, website, instagram, twitter,
-          ...(avatarPath === undefined ? {} : { avatar: avatarPath }),
-        })
+        body: JSON.stringify({ ...profile, ...(avatarPath === undefined ? {} : { avatar: avatarPath }) }),
       })
-      if (res.ok) {
-        // Cleared once saved. It stayed set, so every later save of a bio
-        // edit uploaded the same picture again as a new file.
-        setAvatarFile(null)
-        await update({ name, ...(avatarPath === undefined ? {} : { avatar: avatarPath }) })
-        router.refresh()
-        toast('Settings saved', 'success')
-      } else {
-        // The server explains why, an unusable website URL for instance.
-        toast(await apiErrorMessage(res, 'Could not save your settings'), 'error')
+      if (!res.ok) {
+        const data = await res.clone().json().catch(() => null)
+        const message = await apiErrorMessage(res, 'Could not save your settings')
+        const field = data?.field as ProfileField | undefined
+        if (field && field in EMPTY) {
+          setProfileErrors({ [field]: message })
+          document.getElementById(`${fid}-${field}`)?.focus()
+        } else {
+          setProfileFormError(message)
+        }
+        setSaving(false)
+        return
       }
+      // The server tidies what it stores (a website gains its https://), so
+      // the form shows what was kept.
+      const { user } = await res.json().catch(() => ({ user: null }))
+      const next: Profile = user
+        ? { name: user.name || '', bio: user.bio || '', website: user.website || '', instagram: user.instagram || '', twitter: user.twitter || '' }
+        : profile
+      setProfile(next)
+      setSaved(next)
+      if (avatarPath !== undefined) setStoredAvatar(avatarPath)
+      setAvatarFile(null)
+      setAvatarPreview(null)
+      setAvatarRemoved(false)
+      await update({ name: next.name, ...(avatarPath === undefined ? {} : { avatar: avatarPath }) })
+      router.refresh()
+      toast('Settings saved', 'success')
     } catch {
-      // Covers the avatar upload as well: a dropped connection mid-upload left
-      // the button on "Saving..." with nothing said.
-      toast('Could not reach the server. Nothing has been changed.', 'error')
-    } finally {
-      setSaving(false)
+      // Covers the avatar upload as well.
+      setProfileFormError(OFFLINE)
     }
+    setSaving(false)
   }
 
   const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault()
-    // Under the field it is about, rather than in a toast that is gone before
-    // anyone has found which of the three boxes was wrong.
-    //
-    // The shared rule rather than a local "at least 8". This form's own copy
-    // knew nothing about the 72-byte bcrypt ceiling, so a long passphrase
-    // passed here and was refused by the server with a different message.
+    // The shared rule, which knows the 72-byte bcrypt ceiling.
     const problem = passwordProblem(newPassword)
-    setNewPasswordError(problem)
-    const mismatch = !problem && newPassword !== confirmPassword
-    setConfirmError(mismatch ? 'Passwords do not match' : null)
-    if (problem || mismatch) return
+    const found: Partial<Record<PasswordField, string>> = {
+      currentPassword: currentPassword ? undefined : 'Enter your current password',
+      newPassword: problem ?? undefined,
+      confirm: !problem && newPassword !== confirmPassword ? 'Passwords do not match' : undefined,
+    }
+    setPasswordErrors(found)
+    setPasswordFormError('')
+    const first = (Object.keys(found) as PasswordField[]).find(k => found[k])
+    if (first) {
+      document.getElementById(`${fid}-${first}`)?.focus()
+      return
+    }
 
     setSavingPassword(true)
     try {
       const res = await fetch('/api/user/password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ currentPassword, newPassword })
+        body: JSON.stringify({ currentPassword, newPassword }),
       })
       if (res.ok) {
         toast('Password changed. Your other devices are signed out.', 'success')
         setCurrentPassword(''); setNewPassword(''); setConfirmPassword('')
       } else {
-        toast(await apiErrorMessage(res, 'Could not change your password'), 'error')
+        const data = await res.clone().json().catch(() => null)
+        const message = await apiErrorMessage(res, 'Could not change your password')
+        const field = data?.field as PasswordField | undefined
+        if (field === 'currentPassword' || field === 'newPassword') {
+          setPasswordErrors({ [field]: message })
+          document.getElementById(`${fid}-${field}`)?.focus()
+        } else {
+          setPasswordFormError(message)
+        }
       }
     } catch {
-      // Unhandled, this rejected with savingPassword still true and left the
-      // button reading "Saving…" with nothing said about why.
-      toast('Could not reach the server. Check your connection and try again.', 'error')
-    } finally {
-      setSavingPassword(false)
+      setPasswordFormError('Could not reach the server. Check your connection and try again.')
     }
+    setSavingPassword(false)
   }
 
+  /** aria wiring for a field that may carry an error, and maybe a hint. */
+  const describe = (id: string, error: string | undefined, hint = false) => ({
+    'aria-invalid': error ? true : undefined,
+    'aria-describedby': error ? `${id}-error` : hint ? `${id}-hint` : undefined,
+  })
+  const p = profileErrors
+  const pw = passwordErrors
 
   return (
     <PageShell header={<ClientHeader />}>
-
       <PageMain width="form">
         <PageHeader title="Settings" />
 
-        {/* Profile Section */}
         <section className="mb-12">
-          <h2 className={`${eyebrowClass} mb-6 pb-2 border-b border-neutral-800`}>Profile</h2>
-          <form onSubmit={handleSubmit}>
-            {/* Disabled until the profile arrives. Typing into the empty
-                fields before then was overwritten by the load, and saving
-                them would have blanked the profile. */}
-            <fieldset disabled={!loaded} className="min-w-0 space-y-5">
+          <SectionHeader title="Profile" />
+          <form onSubmit={handleSubmit} noValidate>
+            <fieldset disabled={saving} className="min-w-0 space-y-5">
               <div>
-                <p className="block text-xs font-medium text-neutral-400 mb-2">Avatar</p>
-                <div className="flex items-center gap-4">
-                  <Avatar src={avatar} name={name || username} size={80} alt="Your avatar" />
-                  {/* sr-only rather than `hidden`, so the input keeps its place
-                      in the tab order. See the upload page: display:none leaves
-                      no keyboard route to the file dialog at all. */}
-                  <label className="cursor-pointer bg-neutral-800 text-white px-4 py-2 text-sm hover:bg-neutral-700 transition-colors font-medium
-                                    focus-within:outline focus-within:outline-1 focus-within:outline-offset-2 focus-within:outline-brand">
-                    Change avatar
-                    <input type="file" accept={IMAGE_FILE_ACCEPT} onChange={handleAvatarChange} className="sr-only" />
-                  </label>
+                <FieldCaption>Avatar</FieldCaption>
+                <div className="flex flex-wrap items-center gap-4">
+                  <Avatar src={avatar} name={profile.name || username} size={80} alt="Your avatar" />
+                  {/* The two buttons are one group, so on a narrow screen they
+                      wrap together under the avatar instead of leaving Remove
+                      alone on a line of its own. */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* sr-only rather than `hidden`, so the input keeps its place
+                        in the tab order. */}
+                    <label className={`cursor-pointer focus-within:outline focus-within:outline-1 focus-within:outline-offset-2 focus-within:outline-brand ${buttonClass('secondary', 'md')}`}>
+                      Change avatar
+                      <input
+                        id={`${fid}-avatar`}
+                        type="file"
+                        accept={IMAGE_FILE_ACCEPT}
+                        onChange={handleAvatarChange}
+                        className="sr-only"
+                        {...describe(`${fid}-avatar`, p.avatar)}
+                      />
+                    </label>
+                    {avatar && (
+                      <Button type="button" variant="ghost" onClick={removeAvatar}>
+                        Remove
+                      </Button>
+                    )}
+                  </div>
                 </div>
-                {/* The preview changes at once, which reads as done. It is not
-                    kept until the form is saved, and people left before that. */}
-                {avatarFile && <FieldHint>Not saved yet. Press Save changes below to keep it.</FieldHint>}
+                {p.avatar
+                  ? <FieldError id={`${fid}-avatar-error`}>{p.avatar}</FieldError>
+                  // The preview changes at once, which reads as done.
+                  : (avatarFile || avatarRemoved) && <FieldHint>Not saved yet. Press Save changes to keep it.</FieldHint>}
               </div>
 
               <div>
                 <FieldLabel htmlFor={`${fid}-username`}>Username</FieldLabel>
-                <input id={`${fid}-username`} type="text" value={username} disabled className={fieldClass} />
-                <FieldHint>Your username cannot be changed. It is part of every link to your photos.</FieldHint>
+                <input id={`${fid}-username`} type="text" value={username} disabled className={fieldClass} aria-describedby={`${fid}-username-hint`} />
+                <FieldHint id={`${fid}-username-hint`}>Your username cannot be changed. It is part of every link to your photos.</FieldHint>
               </div>
 
               <div>
                 <FieldLabel htmlFor={`${fid}-email`}>Email</FieldLabel>
-                <input id={`${fid}-email`} type="email" value={email} disabled className={fieldClass} />
-                {/* A disabled field beside an editable one reads as broken unless
-                    it says why. There is no self-serve route for this — changing
-                    the address behind an account is a support job — so the hint
-                    points at the one place that can do it. */}
-                <FieldHint>
-                  This is the address you sign in with, so it cannot be changed here.{' '}
-                  <TextLink href="/feedback">Ask us to change it</TextLink>.
+                <input id={`${fid}-email`} type="email" value={email} disabled className={fieldClass} aria-describedby={`${fid}-email-hint`} />
+                {/* A disabled field reads as broken unless it says why. */}
+                <FieldHint id={`${fid}-email-hint`}>
+                  You sign in with this address, so it cannot be changed here.
                 </FieldHint>
+                {/* On its own line rather than inside the hint, so it can be a
+                    full-size target under a finger. */}
+                <p className="mt-1.5 text-xs">
+                  <TextLink href="/feedback" className={touchLink}>Ask us to change it</TextLink>
+                </p>
               </div>
 
               <div>
                 <FieldLabel htmlFor={`${fid}-name`}>Display name</FieldLabel>
-                <input id={`${fid}-name`} type="text" value={name} onChange={e => setName(e.target.value)} className={fieldClass} placeholder="Your name" />
+                <FieldInput
+                  id={`${fid}-name`}
+                  type="text"
+                  autoComplete="name"
+                  autoCapitalize="words"
+                  maxLength={VALIDATION_LIMITS.MAX_NAME_LENGTH}
+                  counter
+                  value={profile.name}
+                  onChange={e => setField('name', e.target.value)}
+                  {...describe(`${fid}-name`, p.name)}
+                />
+                {p.name && <FieldError id={`${fid}-name-error`}>{p.name}</FieldError>}
               </div>
 
               <div>
                 <FieldLabel htmlFor={`${fid}-bio`}>Bio</FieldLabel>
-                <textarea id={`${fid}-bio`} value={bio} onChange={e => setBio(e.target.value)} rows={3} placeholder="Tell us about yourself…" className={`${fieldClassMultiline} resize-none`} />
+                <FieldTextarea
+                  id={`${fid}-bio`}
+                  rows={3}
+                  autoCapitalize="sentences"
+                  maxLength={VALIDATION_LIMITS.MAX_BIO_LENGTH}
+                  counter
+                  value={profile.bio}
+                  onChange={e => setField('bio', e.target.value)}
+                  className="resize-none"
+                  {...describe(`${fid}-bio`, p.bio)}
+                />
+                {p.bio && <FieldError id={`${fid}-bio-error`}>{p.bio}</FieldError>}
               </div>
 
               <div>
                 <FieldLabel htmlFor={`${fid}-website`}>Website</FieldLabel>
-                <input id={`${fid}-website`} type="url" value={website} onChange={e => setWebsite(e.target.value)} placeholder="https://yourwebsite.com" className={fieldClass} />
+                {/* Text, not type="url": the browser refused "mysite.com" with
+                    its own message. The server adds the https://. */}
+                <FieldInput
+                  id={`${fid}-website`}
+                  type="text"
+                  inputMode="url"
+                  autoComplete="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  maxLength={2048}
+                  placeholder="example.com"
+                  value={profile.website}
+                  onChange={e => setField('website', e.target.value)}
+                  {...describe(`${fid}-website`, p.website)}
+                />
+                {p.website && <FieldError id={`${fid}-website-error`}>{p.website}</FieldError>}
               </div>
 
-              <div>
-                <FieldLabel htmlFor={`${fid}-instagram`}>Instagram</FieldLabel>
-                <div className="flex">
-                  {/* h-10, the same fixed height the field itself carries.
-                      Matching the padding is not enough and was the bug: the
-                      field is `h-10` and this was as tall as its own padding and
-                      line-height made it, 42px, so the two halves of one control
-                      stood two pixels apart at the join. */}
-                  <span className="flex h-10 items-center bg-neutral-800 px-3 text-sm text-neutral-500 border border-r-0 border-neutral-700">@</span>
-                  <input id={`${fid}-instagram`} type="text" value={instagram} onChange={e => setInstagram(e.target.value)} placeholder="username" className={`${fieldClass} flex-1`} />
-                </div>
-              </div>
+              <HandleField id={`${fid}-instagram`} label="Instagram" value={profile.instagram} error={p.instagram} onChange={v => setField('instagram', v)} />
+              <HandleField id={`${fid}-twitter`} label="Twitter / X" value={profile.twitter} error={p.twitter} onChange={v => setField('twitter', v)} />
 
-              <div>
-                <FieldLabel htmlFor={`${fid}-twitter`}>Twitter / X</FieldLabel>
-                <div className="flex">
-                  {/* h-10, the same fixed height the field itself carries.
-                      Matching the padding is not enough and was the bug: the
-                      field is `h-10` and this was as tall as its own padding and
-                      line-height made it, 42px, so the two halves of one control
-                      stood two pixels apart at the join. */}
-                  <span className="flex h-10 items-center bg-neutral-800 px-3 text-sm text-neutral-500 border border-r-0 border-neutral-700">@</span>
-                  <input id={`${fid}-twitter`} type="text" value={twitter} onChange={e => setTwitter(e.target.value)} placeholder="username" className={`${fieldClass} flex-1`} />
-                </div>
-              </div>
+              {profileFormError && <Alert>{profileFormError}</Alert>}
 
               <div className="pt-2">
-                <Button type="submit" disabled={saving || !loaded} size="md">
+                <Button type="submit" disabled={!dirty || saving} size="md" fullWidth="phone">
                   {saving ? 'Saving…' : 'Save changes'}
                 </Button>
               </div>
@@ -324,62 +426,101 @@ export default function SettingsPage() {
           </form>
         </section>
 
-        {/* Password Section */}
-        <section>
-          <h2 className={`${eyebrowClass} mb-6 pb-2 border-b border-neutral-800`}>Change password</h2>
-          <form onSubmit={handlePasswordChange} className="space-y-5">
+        <section className="mb-12">
+          <SectionHeader title="Change password" />
+          <form onSubmit={handlePasswordChange} noValidate className="space-y-5">
             <div>
-              <FieldLabel htmlFor={`${fid}-current-password`}>Current password</FieldLabel>
-              <PasswordInput id={`${fid}-current-password`} autoComplete="current-password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} required />
+              <div className="flex items-baseline justify-between gap-4">
+                <FieldLabel htmlFor={`${fid}-currentPassword`} required>Current password</FieldLabel>
+                {/* The way out for someone who no longer knows it. */}
+                <TextLink href="/forgot-password" className={`mb-2 text-xs ${touchLink}`}>Forgot your password?</TextLink>
+              </div>
+              <PasswordInput
+                id={`${fid}-currentPassword`}
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={e => { setCurrentPassword(e.target.value); setPasswordErrors(er => ({ ...er, currentPassword: undefined })) }}
+                {...describe(`${fid}-currentPassword`, pw.currentPassword)}
+              />
+              {pw.currentPassword && <FieldError id={`${fid}-currentPassword-error`}>{pw.currentPassword}</FieldError>}
             </div>
             <div>
-              <FieldLabel htmlFor={`${fid}-new-password`}>New password</FieldLabel>
+              <FieldLabel htmlFor={`${fid}-newPassword`} required>New password</FieldLabel>
               <PasswordInput
-                id={`${fid}-new-password`}
+                id={`${fid}-newPassword`}
                 autoComplete="new-password"
                 value={newPassword}
-                onChange={e => { setNewPassword(e.target.value); setNewPasswordError(null) }}
-                required
-                minLength={MIN_PASSWORD_LENGTH}
-                aria-invalid={newPasswordError ? true : undefined}
-                aria-describedby="new-password-hint"
+                onChange={e => { setNewPassword(e.target.value); setPasswordErrors(er => ({ ...er, newPassword: undefined })) }}
+                {...describe(`${fid}-newPassword`, pw.newPassword, true)}
               />
-              {newPasswordError
-                ? <FieldError id="new-password-hint">{newPasswordError}</FieldError>
-                : <FieldHint id="new-password-hint">At least {MIN_PASSWORD_LENGTH} characters.</FieldHint>}
+              {pw.newPassword
+                ? <FieldError id={`${fid}-newPassword-error`}>{pw.newPassword}</FieldError>
+                : <FieldHint id={`${fid}-newPassword-hint`}>At least {MIN_PASSWORD_LENGTH} characters.</FieldHint>}
             </div>
             <div>
-              <FieldLabel htmlFor={`${fid}-confirm-password`}>Confirm new password</FieldLabel>
+              <FieldLabel htmlFor={`${fid}-confirm`} required>Confirm new password</FieldLabel>
               <PasswordInput
-                id={`${fid}-confirm-password`}
+                id={`${fid}-confirm`}
                 autoComplete="new-password"
                 value={confirmPassword}
-                onChange={e => { setConfirmPassword(e.target.value); setConfirmError(null) }}
-                required
-                aria-invalid={confirmError ? true : undefined}
-                aria-describedby={confirmError ? 'confirm-password-error' : undefined}
+                onChange={e => { setConfirmPassword(e.target.value); setPasswordErrors(er => ({ ...er, confirm: undefined })) }}
+                {...describe(`${fid}-confirm`, pw.confirm)}
               />
-              {confirmError && <FieldError id="confirm-password-error">{confirmError}</FieldError>}
+              {pw.confirm && <FieldError id={`${fid}-confirm-error`}>{pw.confirm}</FieldError>}
             </div>
+
+            {passwordFormError && <Alert>{passwordFormError}</Alert>}
+
             <div className="pt-2">
-              {/* The shared component, like every other submit on the site.
-                  This was the last hand-rolled one: a different height, a
-                  different weight, sentence case, and its own disabled
-                  opacity, sitting directly below Save Changes which is none of
-                  those things. */}
-              <Button type="submit" disabled={savingPassword} size="md" variant="secondary">
+              <Button type="submit" disabled={savingPassword} size="md" variant="secondary" fullWidth="phone">
                 {savingPassword ? 'Saving…' : 'Change password'}
               </Button>
             </div>
           </form>
         </section>
 
-        <section className="mt-12">
-          <h2 className={`${eyebrowClass} mb-6 pb-2 border-b border-neutral-800`}>Blocked accounts</h2>
+        <section>
+          <SectionHeader title="Blocked accounts" />
           <BlockedAccounts />
         </section>
       </PageMain>
-
+      {leaveGuard}
     </PageShell>
+  )
+}
+
+/** A social handle: a field with the @ drawn in front of it. */
+function HandleField({ id, label, value, error, onChange }: {
+  id: string
+  label: string
+  value: string
+  error?: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <div>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <div className="flex">
+        {/* The field's own fixed height, at both pointer sizes, so the two
+            halves of one control meet without a step. */}
+        <span aria-hidden className={`flex h-10 ${touchHeight} items-center border border-r-0 border-neutral-700 bg-neutral-800 px-3 text-sm text-neutral-500`}>@</span>
+        <FieldInput
+          id={id}
+          type="text"
+          autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          maxLength={HANDLE_MAX}
+          placeholder="username"
+          value={value}
+          onChange={e => onChange(e.target.value)}
+          className="flex-1"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+        />
+      </div>
+      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
+    </div>
   )
 }

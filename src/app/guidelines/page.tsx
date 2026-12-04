@@ -7,13 +7,14 @@ import { breadcrumbJsonLd } from '@/lib/seo/jsonld'
 import { OG_BASE, OG_DEFAULT_IMAGE, SITE_URL } from '@/lib/seo/site'
 import { textLinkClass } from '@/components/ui/TextLink'
 import Breadcrumb from '@/components/ui/Breadcrumb'
-import { pageTitleClass, sectionHeadingClass } from '@/components/ui/PageHeader'
+import PageHeader from '@/components/ui/PageHeader'
+import SectionHeader from '@/components/ui/SectionHeader'
 import PageShell from '@/components/PageShell'
 import PageMain from '@/components/PageMain'
 
 const DESCRIPTION =
-  'AvoidXray is for photographs shot on film. What to post, what not to, and why tagging your film ' +
-  'stock and camera is the whole point.'
+  'AvoidXray is for photographs shot on film. What to post, what not to, and why to tag the film ' +
+  'and camera.'
 
 export const metadata: Metadata = {
   title: 'Guidelines',
@@ -54,15 +55,9 @@ export default function GuidelinesPage() {
       <PageMain width="prose">
         <Breadcrumb trail={[{ href: '/', label: 'Home' }]} current="Guidelines" />
 
-        <h1 className={`${pageTitleClass} mb-4`}>
-          Guidelines
-        </h1>
-        <p className="text-lg text-neutral-300 leading-relaxed mb-14">
-          AvoidXray is for photographs shot on film. If it went through a camera on a roll, it
-          belongs here.
-        </p>
+        <PageHeader title="Guidelines" description="AvoidXray is for photographs shot on film." />
 
-        <h2 className={`${sectionHeadingClass} mb-6`}>What belongs here</h2>
+        <SectionHeader title="What belongs here" />
         <div className="space-y-8">
           {GUIDELINES.map(g => (
             <section key={g.title}>
@@ -83,7 +78,7 @@ export default function GuidelinesPage() {
 
         <hr className="border-neutral-800 my-12" />
 
-        <h2 className={`${sectionHeadingClass} mb-2`}>What doesn&rsquo;t</h2>
+        <SectionHeader title={<>What doesn&rsquo;t</>} />
         <div className="space-y-8">
           {NOT_ALLOWED.map(r => (
             <section key={r.title}>
@@ -103,13 +98,13 @@ export default function GuidelinesPage() {
 
         <hr className="border-neutral-800 my-12" />
 
-        <h2 className={`${sectionHeadingClass} mb-6`}>A few practical things</h2>
+        <SectionHeader title="A few practical things" />
 
         <section className="mb-8">
-          <h3 className="text-base font-bold text-white mb-1.5">What&rsquo;s in the frame</h3>
+          <h3 className="text-base font-bold text-white mb-1.5">What&rsquo;s in the photo</h3>
           <p className="text-neutral-300 leading-relaxed">
             Phone photographs often record where they were taken, which can be your home. We strip
-            those coordinates out of every upload before storing it. Check the frame for other
+            those coordinates out of every upload before storing it. Check the photo for other
             personal details: house numbers, license plates, school uniforms, mail on a table.
           </p>
         </section>
@@ -122,7 +117,7 @@ export default function GuidelinesPage() {
             stop seeing each other.
           </p>
           <p className="text-neutral-300 leading-relaxed mt-3">
-            <span className="text-white font-medium">Report</span> anything that breaks these rules
+            <span className="text-white font-medium">Report</span> anything that breaks these guidelines
             from the <span className="text-white">&hellip;</span> menu on the photo, comment, or
             profile. It reaches us with the link attached, and the person reported is never told who
             reported them. Please don&rsquo;t report someone for disagreeing with you.
@@ -130,10 +125,7 @@ export default function GuidelinesPage() {
         </section>
 
         <section>
-          <h3 className="text-base font-bold text-white mb-1.5">If something breaks the rules</h3>
-          <p className="text-neutral-300 leading-relaxed mb-3">
-            We try to match the response to what happened.
-          </p>
+          <h3 className="text-base font-bold text-white mb-1.5">If something breaks the guidelines</h3>
           <ul className="space-y-2 text-neutral-300 leading-relaxed list-disc pl-6">
             <li>
               <span className="text-white font-medium">Honest mistakes</span> get a note and a
@@ -157,7 +149,7 @@ export default function GuidelinesPage() {
         <hr className="border-neutral-800 my-12" />
 
         <section className="mb-8">
-          <h2 className={`${sectionHeadingClass} mb-2`}>Anything else</h2>
+          <SectionHeader title="Anything else" />
           {/* Reporting is covered above; this is the route for everything
               that is not a report. */}
           <p className="text-neutral-300 leading-relaxed">
@@ -174,7 +166,7 @@ export default function GuidelinesPage() {
         </section>
 
         <section>
-          <h2 className={`${sectionHeadingClass} mb-2`}>The legal side</h2>
+          <SectionHeader title="The legal side" />
           <p className="text-neutral-300 leading-relaxed">
             These guidelines form part of the{' '}
             <Link

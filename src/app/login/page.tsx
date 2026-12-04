@@ -5,7 +5,7 @@ import { getAuthShowcase } from '@/lib/authShowcase'
 
 export const metadata: Metadata = {
   title: 'Sign in',
-  description: 'Sign in to AvoidXray to upload scans, build albums and follow other film photographers.',
+  description: 'Sign in to AvoidXray to upload photos, build albums and follow other film photographers.',
   robots: { index: false, follow: true },
 }
 

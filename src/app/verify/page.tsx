@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import AuthShell from '@/components/auth/AuthShell'
-import Button from '@/components/ui/Button'
+import ConfirmButton from '@/components/auth/ConfirmButton'
 import { textLinkClass } from '@/components/ui/TextLink'
 import { getAuthShowcase } from '@/lib/authShowcase'
 import { prisma } from '@/lib/db'
@@ -70,9 +70,7 @@ export default async function VerifyPage({ searchParams }: { searchParams: Promi
       {token ? (
         <form action={confirm}>
           <input type="hidden" name="token" value={token} />
-          <Button type="submit" size="lg" fullWidth>
-            Confirm email
-          </Button>
+          <ConfirmButton />
         </form>
       ) : (
         <p className="text-sm text-neutral-400">

@@ -16,16 +16,26 @@ export default function GlobalError({ error, retry }: { error: Error & { digest?
         <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: '1.5rem', textAlign: 'center' }}>
           <div>
             <h1 style={{ fontSize: '1.75rem', margin: '0 0 0.75rem' }}>Something went wrong</h1>
-            <p style={{ color: '#737373', margin: '0 0 1.5rem' }}>The site failed to start rendering.</p>
-            <button
-              onClick={retry}
-              style={{
-                background: BRAND_RED, color: '#fff', border: 0, padding: '0.6rem 1.25rem',
-                textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 700, cursor: 'pointer',
-              }}
-            >
-              Try again
-            </button>
+            {/* #858585, the site's neutral-500: Tailwind's default gray fails
+                contrast on this background. */}
+            <p style={{ color: '#858585', margin: '0 0 1.5rem' }}>Something went wrong on our side. Try again in a moment.</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', alignItems: 'center', justifyContent: 'center' }}>
+              <button
+                onClick={retry}
+                style={{
+                  background: BRAND_RED, color: '#fff', border: 0, padding: '0 1.25rem', minHeight: 44,
+                  textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 700, cursor: 'pointer',
+                }}
+              >
+                Try again
+              </button>
+              {/* A plain link and a full load: the root layout failed, so the
+                  client router is the last thing to trust here. */}
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+              <a href="/" style={{ color: '#fff', textDecoration: 'underline', textUnderlineOffset: 2, padding: '0.75rem 0' }}>
+                Go home
+              </a>
+            </div>
             {error.digest && (
               <p style={{ marginTop: '2rem', fontSize: 11, color: '#a3a3a3', fontFamily: 'monospace' }}>
                 Error ID: {error.digest}
