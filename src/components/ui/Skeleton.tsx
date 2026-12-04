@@ -425,7 +425,8 @@ export function ProfileSkeleton() {
           </div>
           <div className="col-span-2 min-w-0 space-y-4 sm:col-span-1 sm:col-start-2">
             <Bar className="h-5 w-80 max-w-full" delay={320} />
-            <div className="flex gap-6">
+            {/* The counts: one 44px row on a phone, under a 4px gap. */}
+            <div className="flex gap-6 max-sm:h-12 max-sm:items-end">
               <Bar className="h-6 w-20" delay={160} />
               <Bar className="h-6 w-24" delay={320} />
               <Bar className="h-6 w-20" delay={480} />

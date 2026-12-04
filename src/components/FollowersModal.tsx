@@ -5,6 +5,7 @@ import Modal from './ui/Modal'
 import PeopleList from './PeopleList'
 import { focusRing } from './ui/focus'
 import { touchLink } from './ui/touch'
+import { profileCountClass, profileCountWordClass } from './ui/Stat'
 
 interface Props {
   username: string
@@ -23,10 +24,10 @@ export default function FollowersModal({ username, type, count }: Props) {
         aria-haspopup="dialog"
         // Underlined at rest, so it reads as something to press beside the
         // plain counts next to it, on a screen with no hover too.
-        className={`group text-left ${touchLink} ${focusRing}`}
+        className={`group text-left ${touchLink} ${focusRing} ${profileCountClass}`}
       >
         <span className="text-white font-bold">{count.toLocaleString('en-US')}</span>
-        <span className="ml-1 text-sm text-neutral-500 underline decoration-neutral-700 underline-offset-4 transition-colors group-hover:text-white group-hover:decoration-white">
+        <span className={`${profileCountWordClass} underline decoration-neutral-700 underline-offset-4 transition-colors group-hover:text-white group-hover:decoration-white`}>
           {type === 'followers' ? (count === 1 ? 'follower' : 'followers') : 'following'}
         </span>
       </button>

@@ -31,3 +31,19 @@ export default function Stat({ label, value, href, children }: {
     ? <Link href={href} className={`${panel} transition-colors hover:border-neutral-600 ${focusRing}`}>{body}</Link>
     : <div className={panel}>{body}</div>
 }
+
+/**
+ * One of the counts under a profile's name ("12 photos", "3 followers"), the
+ * plain numbers and the Followers and Following buttons alike.
+ *
+ * On a phone the counts share one row in equal columns, the number over its
+ * word, each 44px tall. As a wrapping line of "12 photos" pairs, two of them
+ * 44px tap targets, five counts broke over two lines 50px apart with one or
+ * two left on the second.
+ */
+export const profileCountsClass =
+  'flex flex-wrap items-center gap-x-6 gap-y-2 max-sm:grid max-sm:auto-cols-fr max-sm:grid-flow-col max-sm:gap-x-2'
+export const profileCountClass =
+  'max-sm:flex max-sm:min-h-11 max-sm:min-w-0 max-sm:flex-col max-sm:items-center max-sm:justify-center max-sm:text-center'
+/** The word under a count's number on a phone, beside it from sm. */
+export const profileCountWordClass = 'ml-1 text-sm text-neutral-500 max-sm:ml-0 max-sm:text-xs'

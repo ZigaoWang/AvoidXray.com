@@ -12,6 +12,7 @@ import FollowButton from '@/components/FollowButton'
 import ItemActions from '@/components/ItemActions'
 import { ButtonLink, iconButtonClass } from '@/components/ui/Button'
 import FollowersModal from '@/components/FollowersModal'
+import { profileCountClass, profileCountWordClass, profileCountsClass } from '@/components/ui/Stat'
 import ProfileTabs from '@/components/ProfileTabs'
 import EmptyState from '@/components/ui/EmptyState'
 import { getServerSession } from 'next-auth'
@@ -549,24 +550,25 @@ export default async function UserPage({
               )}
 
               {/* Counts. Followers and following open a list, and are
-                  underlined to say so; the rest are plain numbers. */}
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1">
-                <div>
+                  underlined to say so; the rest are plain numbers. One row of
+                  equal columns on a phone (see profileCountsClass). */}
+              <div className={`${profileCountsClass} pt-1`}>
+                <div className={profileCountClass}>
                   <span className="text-white font-bold">{photoCount.toLocaleString('en-US')}</span>
-                  <span className="text-neutral-500 text-sm ml-1">{photoCount === 1 ? 'photo' : 'photos'}</span>
+                  <span className={profileCountWordClass}>{photoCount === 1 ? 'photo' : 'photos'}</span>
                 </div>
                 {/* Only once there are any: "0 rolls" would say nothing. */}
                 {rolls.length > 0 && (
-                  <div>
+                  <div className={profileCountClass}>
                     <span className="text-white font-bold">{rolls.length.toLocaleString('en-US')}</span>
-                    <span className="text-neutral-500 text-sm ml-1">{rolls.length === 1 ? 'roll' : 'rolls'}</span>
+                    <span className={profileCountWordClass}>{rolls.length === 1 ? 'roll' : 'rolls'}</span>
                   </div>
                 )}
                 <FollowersModal username={username} type="followers" count={followerCount} />
                 <FollowersModal username={username} type="following" count={followingCount} />
-                <div>
+                <div className={profileCountClass}>
                   <span className="text-white font-bold">{totalLikes.toLocaleString('en-US')}</span>
-                  <span className="text-neutral-500 text-sm ml-1">{totalLikes === 1 ? 'like' : 'likes'}</span>
+                  <span className={profileCountWordClass}>{totalLikes === 1 ? 'like' : 'likes'}</span>
                 </div>
               </div>
 
