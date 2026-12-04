@@ -1,15 +1,17 @@
 'use client'
 
+import Link from 'next/link'
 import { useDismiss } from '@/components/ui/useDismiss'
 import { useEffect, useRef, useState } from 'react'
 import { focusRingInset } from './focus'
-import { buttonClass } from './Button'
+import { buttonClass, iconButtonClass } from './Button'
 
-export interface MenuItem {
+export type MenuItem = {
   label: string
-  onSelect: () => void
   /** Red, for actions that remove something or act against someone. */
   destructive?: boolean
+  /** A way out rather than an action, such as Sign out: dimmer at rest. */
+  quiet?: boolean
   disabled?: boolean
   /**
    * Draws a divider above this item. Used to set the everyday actions apart
@@ -17,6 +19,171 @@ export interface MenuItem {
    * Copy link.
    */
   startsGroup?: boolean
+} & (
+  /** Something the menu does. Focus goes back to the trigger first. */
+  | { onSelect: () => void; href?: never }
+  /** Somewhere the menu goes: a real link, so it can be opened in a new tab. */
+  | { href: string; onSelect?: never }
+)
+
+/**
+ * What every dropdown menu on the site does, apart from what its trigger
+ * looks like: the open state, the item the arrow keys are on, closing on an
+ * outside press or Escape with focus back on the trigger, and the trigger's
+ * own keys and ARIA.
+ *
+ * The three-dot menu and the account menu each had a copy of this, and the
+ * copies had drifted: one moved a roving tabindex and the other queried the
+ * DOM, and they closed, layered and shadowed differently.
+ *
+ * Spread `trigger` onto the button that opens the menu, and render `MenuList`
+ * with the returned handle while `open` is true.
+ */
+export function useMenu(count: number) {
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(0)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  // Close on an outside click or on Escape, and put focus back where it was.
+  useDismiss(open, () => setOpen(false), [menuRef, triggerRef], triggerRef)
+
+  function openAt(index: number) {
+    setActive(index)
+    setOpen(true)
+  }
+
+  const trigger = {
+    ref: triggerRef,
+    type: 'button' as const,
+    'aria-haspopup': 'menu' as const,
+    'aria-expanded': open,
+    onClick: () => (open ? setOpen(false) : openAt(0)),
+    onKeyDown: (event: React.KeyboardEvent) => {
+      if (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        openAt(0)
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault()
+        openAt(Math.max(0, count - 1))
+      }
+    },
+  }
+
+  return { open, active, setActive, close: () => setOpen(false), trigger, triggerRef, menuRef }
+}
+
+type MenuHandle = ReturnType<typeof useMenu>
+
+const ITEM_TONE = {
+  normal: 'text-neutral-300 hover:bg-neutral-800 hover:text-white focus:bg-neutral-800 focus:text-white',
+  destructive: 'text-brand-light hover:bg-brand/10 focus:bg-brand/10',
+  quiet: 'text-neutral-400 hover:bg-neutral-800 hover:text-brand focus:bg-neutral-800 focus:text-brand',
+}
+
+/**
+ * The open list of a menu: the panel, its items and their keys. Rendered only
+ * while the menu is open. `items` must already have the disabled ones removed,
+ * and be the same list whose length went to `useMenu`.
+ *
+ * Arrow keys, Home and End move a roving tabindex and focus follows, so each
+ * item is read out as you reach it. Tab closes the menu rather than walking
+ * the page behind it. Rows are 36px under a mouse and 44px under a finger.
+ */
+export function MenuList({
+  menu,
+  items,
+  label,
+  header,
+  className,
+}: {
+  menu: MenuHandle
+  items: MenuItem[]
+  label: string
+  /** Set above the items inside the panel, such as whose account this is. */
+  header?: React.ReactNode
+  /** Where the panel sits against its trigger, its width, layer and shadow. */
+  className: string
+}) {
+  const { active, setActive, close, triggerRef, menuRef } = menu
+  const itemRefs = useRef<(HTMLElement | null)[]>([])
+
+  // Focus follows the active item, so arrow keys read out as you move.
+  useEffect(() => {
+    itemRefs.current[active]?.focus()
+  }, [active])
+
+  function onKeyDown(event: React.KeyboardEvent) {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      setActive(i => (i + 1) % items.length)
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      setActive(i => (i - 1 + items.length) % items.length)
+    } else if (event.key === 'Home') {
+      event.preventDefault()
+      setActive(0)
+    } else if (event.key === 'End') {
+      event.preventDefault()
+      setActive(items.length - 1)
+    } else if (event.key === 'Tab') {
+      // Tabbing out of a menu closes it rather than walking the page behind.
+      close()
+    }
+  }
+
+  return (
+    <div
+      ref={menuRef}
+      role="menu"
+      aria-label={label}
+      onKeyDown={onKeyDown}
+      className={`absolute border border-neutral-800 bg-neutral-900 ${className}`}
+    >
+      {header}
+      <div className="py-1">
+        {items.map((item, index) => {
+          const shared = {
+            ref: (el: HTMLElement | null) => {
+              itemRefs.current[index] = el
+            },
+            role: 'menuitem',
+            tabIndex: index === active ? 0 : -1,
+            onMouseEnter: () => setActive(index),
+            className: `block w-full px-4 py-2 pointer-coarse:py-3 text-left text-sm transition-colors ${focusRingInset} ${
+              ITEM_TONE[item.destructive ? 'destructive' : item.quiet ? 'quiet' : 'normal']
+            }`,
+          }
+          return (
+            <div key={item.label}>
+              {/* Never above the first item, where it would read as a stray
+                  line under the trigger. */}
+              {item.startsGroup && index > 0 && (
+                <div role="separator" className="my-1 border-t border-neutral-800" />
+              )}
+              {item.href !== undefined ? (
+                <Link {...shared} href={item.href} onClick={close}>
+                  {item.label}
+                </Link>
+              ) : (
+                <button
+                  {...shared}
+                  type="button"
+                  onClick={() => {
+                    close()
+                    triggerRef.current?.focus()
+                    item.onSelect()
+                  }}
+                >
+                  {item.label}
+                </button>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
 }
 
 /**
@@ -52,82 +219,24 @@ export default function OverflowMenu({
   /** A worded trigger that fills its cell, as in the phone's selection bar. */
   fullWidth?: boolean
 }) {
-  const [open, setOpen] = useState(false)
-  const [active, setActive] = useState(0)
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
-  const itemRefs = useRef<(HTMLButtonElement | null)[]>([])
-
   const enabled = items.filter((i) => !i.disabled)
-
-  // Close on an outside click or on Escape, and put focus back where it was.
-  useDismiss(open, () => setOpen(false), [menuRef, triggerRef], triggerRef)
-
-  // Focus follows the active item, so arrow keys read out as you move.
-  useEffect(() => {
-    if (open) itemRefs.current[active]?.focus()
-  }, [open, active])
-
-  function openAt(index: number) {
-    setActive(index)
-    setOpen(true)
-  }
-
-  function onTriggerKeyDown(event: React.KeyboardEvent) {
-    if (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault()
-      openAt(0)
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      openAt(Math.max(0, enabled.length - 1))
-    }
-  }
-
-  function onMenuKeyDown(event: React.KeyboardEvent) {
-    if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      setActive((i) => (i + 1) % enabled.length)
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      setActive((i) => (i - 1 + enabled.length) % enabled.length)
-    } else if (event.key === 'Home') {
-      event.preventDefault()
-      setActive(0)
-    } else if (event.key === 'End') {
-      event.preventDefault()
-      setActive(enabled.length - 1)
-    } else if (event.key === 'Tab') {
-      // Tabbing out of a menu closes it rather than walking the page behind.
-      setOpen(false)
-    }
-  }
-
-  function choose(item: MenuItem) {
-    setOpen(false)
-    triggerRef.current?.focus()
-    item.onSelect()
-  }
+  const menu = useMenu(enabled.length)
 
   if (enabled.length === 0) return null
 
   return (
     <div className={`relative ${fullWidth ? 'flex w-full' : 'inline-flex'}`}>
       <button
-        ref={triggerRef}
-        type="button"
-        onClick={() => (open ? setOpen(false) : openAt(0))}
-        onKeyDown={onTriggerKeyDown}
-        aria-haspopup="menu"
-        aria-expanded={open}
+        {...menu.trigger}
         aria-label={text ? undefined : label}
-        // 36px rather than 32: this menu is now the only route to Delete and
-        // Report on a phone, so the target has to be comfortable to hit. Also
-        // keeps a visible focus ring, since a menu is harder to find by
-        // keyboard than the plain buttons it replaced.
-        className={text ? `${buttonClass('outline', 'sm')} ${fullWidth ? 'w-full' : ''} ${open ? 'border-neutral-600 text-white' : ''}` : `inline-flex h-9 w-9 items-center justify-center transition-colors
-                    focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand ${
-          open ? 'text-white bg-neutral-800' : 'text-neutral-500 hover:text-white hover:bg-neutral-800'
-        }`}
+        // The dots are the shared icon button: a 44px target with the site's
+        // focus ring. This menu is the only route to Delete and Report on a
+        // phone, so the target has to be comfortable to hit. Under a mouse it
+        // is pulled in by 4px a side, so it takes the 36px of room it always
+        // has and nothing around it moves.
+        className={text
+          ? `${buttonClass('outline', 'sm')} ${fullWidth ? 'w-full' : ''} ${menu.open ? 'border-neutral-600 text-white' : ''}`
+          : `${iconButtonClass} pointer-fine:-m-1 aria-expanded:text-white`}
       >
         {text ?? (
           // Three dots, drawn rather than typed: the character renders at
@@ -140,43 +249,15 @@ export default function OverflowMenu({
         )}
       </button>
 
-      {open && (
-        <div
-          ref={menuRef}
-          role="menu"
-          aria-label={label}
-          onKeyDown={onMenuKeyDown}
-          className={`absolute ${up ? 'bottom-full mb-1' : 'top-full mt-1'} z-40 min-w-[11rem] border border-neutral-800 bg-neutral-900 py-1 shadow-lg shadow-black/50 ${
+      {menu.open && (
+        <MenuList
+          menu={menu}
+          items={enabled}
+          label={label}
+          className={`${up ? 'bottom-full mb-1' : 'top-full mt-1'} z-40 min-w-[11rem] shadow-lg shadow-black/50 ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}
-        >
-          {enabled.map((item, index) => (
-            <div key={item.label}>
-              {/* Never above the first item, where it would read as a stray
-                  line under the trigger. */}
-              {item.startsGroup && index > 0 && (
-                <div role="separator" className="my-1 border-t border-neutral-800" />
-              )}
-              <button
-                ref={(el) => {
-                  itemRefs.current[index] = el
-                }}
-                type="button"
-                role="menuitem"
-                tabIndex={index === active ? 0 : -1}
-                onClick={() => choose(item)}
-                onMouseEnter={() => setActive(index)}
-                className={`block w-full px-4 py-2 pointer-coarse:py-3 text-left text-sm transition-colors ${focusRingInset} ${
-                  item.destructive
-                    ? 'text-brand-light hover:bg-brand/10 focus:bg-brand/10'
-                    : 'text-neutral-300 hover:bg-neutral-800 hover:text-white focus:bg-neutral-800 focus:text-white'
-                }`}
-              >
-                {item.label}
-              </button>
-            </div>
-          ))}
-        </div>
+        />
       )}
     </div>
   )

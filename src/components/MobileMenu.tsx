@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { signOut } from 'next-auth/react'
 import { PRIMARY_NAV, isCurrentSection } from '@/lib/nav'
-import { ButtonLink } from '@/components/ui/Button'
+import { ButtonLink, iconButtonClass } from '@/components/ui/Button'
 import { focusRing } from '@/components/ui/focus'
 import { useDialogBehavior } from '@/components/ui/dialog'
 import { loginHref } from '@/lib/loginHref'
@@ -63,8 +63,7 @@ export default function MobileMenu({ isLoggedIn, username, name, avatar }: Mobil
     <div ref={wrapperRef} className="md:hidden">
       <button
         onClick={() => setOpenAt(open ? null : pathname)}
-        className={`relative z-50 -mr-2 grid h-11 w-11 place-items-center text-neutral-400
-                    transition-colors hover:text-white ${focusRing}`}
+        className={`relative z-50 -mr-2 ${iconButtonClass}`}
         aria-label={open ? 'Close menu' : 'Open menu'}
         aria-expanded={open}
         aria-controls="mobile-menu"

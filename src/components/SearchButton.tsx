@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { focusRing } from '@/components/ui/focus'
+import { iconButtonClass } from '@/components/ui/Button'
 
 /**
  * The header's search: a bar that opens over the header with the keyboard up.
@@ -49,7 +50,7 @@ export default function SearchButton({ variant }: { variant: 'icon' | 'text' }) 
           onClick={show}
           aria-label="Search"
           aria-expanded={open}
-          className={`grid h-11 w-11 place-items-center text-neutral-400 transition-colors hover:text-white ${focusRing}`}
+          className={iconButtonClass}
         >
           <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />

@@ -1,9 +1,8 @@
 'use client'
-import { useState, useRef, useEffect } from 'react'
-import Link from 'next/link'
+
 import { signOut } from 'next-auth/react'
-import { focusRing, focusRingInset } from '@/components/ui/focus'
-import { useDismiss } from '@/components/ui/useDismiss'
+import { focusRing } from '@/components/ui/focus'
+import { MenuList, useMenu, type MenuItem } from '@/components/ui/OverflowMenu'
 import Avatar from '@/components/ui/Avatar'
 
 type UserMenuProps = {
@@ -12,11 +11,6 @@ type UserMenuProps = {
   avatar?: string | null
 }
 
-const ITEMS = [
-  { href: '/manage', label: 'Your photos' },
-  { href: '/albums', label: 'Your albums' },
-  { href: '/settings', label: 'Settings' },
-] as const
 
 /**
  * The account menu in the header.
@@ -26,36 +20,24 @@ const ITEMS = [
  * of focus — so opening it by keyboard left you tabbing into a panel with no
  * way out but Tab, and a screen reader announced it only as "button".
  *
- * The overflow menu on photos and comments already does all of this properly;
- * this is the same behavior on the one menu every signed-in reader uses on
- * every page.
+ * The overflow menu on photos and comments already does all of this properly,
+ * so this is that menu's list and keyboard handling (`useMenu`, `MenuList`)
+ * under a different trigger: the avatar, with whose account it is at the top.
  */
 export default function UserMenu({ username, name, avatar }: UserMenuProps) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const firstItemRef = useRef<HTMLAnchorElement>(null)
-
-  useDismiss(open, () => setOpen(false), [ref], triggerRef)
-
-  // Focus moves into the panel on open, so the first thing after pressing
-  // Enter on the avatar is the first item rather than the page behind it.
-  useEffect(() => {
-    if (open) firstItemRef.current?.focus()
-  }, [open])
-
-  const itemClass =
-    'block px-4 py-2 text-sm text-neutral-300 transition-colors hover:bg-neutral-800 hover:text-white ' +
-    `focus:bg-neutral-800 focus:text-white ${focusRingInset}`
+  const items: MenuItem[] = [
+    { href: `/${username}`, label: 'Profile' },
+    { href: '/manage', label: 'Your photos' },
+    { href: '/albums', label: 'Your albums' },
+    { href: '/settings', label: 'Settings' },
+    { label: 'Sign out', quiet: true, startsGroup: true, onSelect: () => signOut({ callbackUrl: '/' }) },
+  ]
+  const menu = useMenu(items.length)
 
   return (
-    <div ref={ref} className="relative">
+    <div className="relative">
       <button
-        ref={triggerRef}
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-haspopup="menu"
-        aria-expanded={open}
+        {...menu.trigger}
         aria-label={`Account menu for ${name || username}`}
         className={`flex h-8 w-8 items-center justify-center overflow-hidden bg-neutral-800 text-sm font-bold
                     text-white transition-colors hover:bg-neutral-700 ${focusRing}`}
@@ -63,70 +45,19 @@ export default function UserMenu({ username, name, avatar }: UserMenuProps) {
         <Avatar src={avatar} name={name || username} size={32} className="bg-transparent" />
       </button>
 
-      {open && (
-        <div
-          role="menu"
-          aria-label="Account"
-          className="absolute right-0 z-50 mt-2 w-48 border border-neutral-800 bg-neutral-900 shadow-xl"
-          // Tabbing out closes it rather than leaving an open panel hanging
-          // over the page behind. Same rule as the overflow menu.
-          //
-          // The arrows, Home and End move between items, which is what a
-          // screen reader announcing "menu" tells its user to press.
-          onKeyDown={e => {
-            if (e.key === 'Tab') { setOpen(false); return }
-            const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'))
-            const at = items.indexOf(document.activeElement as HTMLElement)
-            const target =
-              e.key === 'ArrowDown' ? items[(at + 1) % items.length]
-              : e.key === 'ArrowUp' ? items[at <= 0 ? items.length - 1 : at - 1]
-              : e.key === 'Home' ? items[0]
-              : e.key === 'End' ? items[items.length - 1]
-              : null
-            if (!target) return
-            e.preventDefault()
-            target.focus()
-          }}
-        >
-          <div className="border-b border-neutral-800 px-4 py-3">
-            <p className="truncate text-sm font-medium text-white">{name || username}</p>
-            <p className="truncate text-xs text-neutral-500">@{username}</p>
-          </div>
-          <div className="py-1">
-            <Link
-              ref={firstItemRef}
-              href={`/${username}`}
-              role="menuitem"
-              onClick={() => setOpen(false)}
-              className={itemClass}
-            >
-              Profile
-            </Link>
-            {ITEMS.map(item => (
-              <Link
-                key={item.href}
-                href={item.href}
-                role="menuitem"
-                onClick={() => setOpen(false)}
-                className={itemClass}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </div>
-          <div className="border-t border-neutral-800 py-1">
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => signOut({ callbackUrl: '/' })}
-              className={`block w-full px-4 py-2 text-left text-sm text-neutral-400 transition-colors
-                         hover:bg-neutral-800 hover:text-brand
-                         focus:bg-neutral-800 focus:text-brand ${focusRingInset}`}
-            >
-              Sign out
-            </button>
-          </div>
-        </div>
+      {menu.open && (
+        <MenuList
+          menu={menu}
+          items={items}
+          label="Account"
+          className="right-0 z-50 mt-2 w-48 shadow-xl"
+          header={
+            <div className="border-b border-neutral-800 px-4 py-3">
+              <p className="truncate text-sm font-medium text-white">{name || username}</p>
+              <p className="truncate text-xs text-neutral-500">@{username}</p>
+            </div>
+          }
+        />
       )}
     </div>
   )

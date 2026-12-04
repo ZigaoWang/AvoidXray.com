@@ -1,10 +1,16 @@
 import { FieldCaption } from './FieldLabel'
 import { FieldHint } from './Field'
+import SegmentedButtons from './SegmentedButtons'
 
 /**
  * Who can see a photo. The same control on the upload page, the edit page and
  * the photo itself, so the setting looks and behaves the same wherever it is
  * changed.
+ *
+ * Drawn by SegmentedButtons, so it has the border, height and type of every
+ * other exclusive choice on the site. Which option is on is the neutral fill
+ * and the lock beside the word. Private used to fill brand red, which is kept
+ * for the action a screen wants.
  *
  * Controlled on purpose: the upload form holds it in local state until publish,
  * while the photo page saves it immediately. Persistence is the caller's job.
@@ -68,36 +74,22 @@ export default function VisibilityToggle({
           text rather than a label pointing at no single control. */}
       {label && <FieldCaption>{label}</FieldCaption>}
 
-      <div className="flex border border-neutral-700" role="group" aria-label={label ?? 'Visibility'}>
-        {options.map((option) => {
-          const active = value === option.value
-          return (
-            <button
-              key={option.value || 'inherit'}
-              type="button"
-              onClick={() => onChange(option.value)}
-              disabled={disabled}
-              aria-pressed={active}
-              // h-8 is the shared small-button height, rather than a fourth
-              // ad-hoc one: on the photo page this sits in a stack of
-              // full-width controls, and each of them had invented its own.
-              className={`flex-1 flex h-8 items-center justify-center gap-1.5 px-3 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-                active
-                  ? option.value === 'PRIVATE'
-                    ? 'bg-brand text-white'
-                    : 'bg-neutral-700 text-white'
-                  : 'text-neutral-400 hover:text-white'
-              }`}
-            >
-              {option.value !== '' && (
-                <LockIcon open={option.value === 'PUBLIC'} className="w-3.5 h-3.5" />
-              )}
+      <SegmentedButtons
+        label={label ?? 'Who can see this'}
+        fullWidth
+        disabled={disabled}
+        active={value}
+        onChange={onChange}
+        options={options.map(option => ({
+          value: option.value,
+          label: (
+            <>
+              {option.value !== '' && <LockIcon open={option.value === 'PUBLIC'} className="h-3.5 w-3.5" />}
               {option.text}
-            </button>
-          )
-        })}
-      </div>
-
+            </>
+          ),
+        }))}
+      />
       {/* The shared hint slot, so this sits at the same distance below its
           control as every other field's note on the forms that render it. */}
       <FieldHint>
