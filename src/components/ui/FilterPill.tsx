@@ -29,9 +29,20 @@ import { focusRing, focusRingInset } from './focus'
  * everywhere instead". `inset` draws the focus ring inside, for chips in a row
  * that scrolls, where an outside ring is clipped.
  */
-export function filterPillClass(pressed: boolean, { inset = false }: { inset?: boolean } = {}) {
+export function filterPillClass(
+  pressed: boolean,
+  { inset = false, toolbar = false }: {
+    inset?: boolean
+    /**
+     * Sits in GridToolbar's row beside the sort, which is a select on a phone
+     * and so 16px there (see toolbarFieldClass). At 12px beside it the Filters
+     * button read as a smaller, lesser control in the same row.
+     */
+    toolbar?: boolean
+  } = {},
+) {
   return [
-    'inline-flex h-8 pointer-coarse:h-11 shrink-0 items-center gap-1.5 border px-3 text-xs transition-colors',
+    `inline-flex h-8 pointer-coarse:h-11 shrink-0 items-center gap-1.5 border px-3 transition-colors ${toolbar ? 'text-base sm:text-xs' : 'text-xs'}`,
     inset ? focusRingInset : focusRing,
     pressed
       ? 'border-neutral-500 bg-neutral-800 text-white'

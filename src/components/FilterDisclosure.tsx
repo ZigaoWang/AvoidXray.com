@@ -32,7 +32,7 @@ export function FiltersButton({
       aria-expanded={open}
       aria-controls={panelId}
       onClick={onToggle}
-      className={filterPillClass(open || applied > 0)}
+      className={filterPillClass(open || applied > 0, { toolbar: true })}
     >
       <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3.5 w-3.5">
         <path d="M2 4h12M4.5 8h7M7 12h2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />

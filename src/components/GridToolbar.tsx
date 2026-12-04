@@ -67,9 +67,9 @@ export interface ToolbarSort {
  *
  * Phone: at most two rows. The search takes the first, full width, with
  * `trailing` beside it. The count, the sort and Filters share the second. The
- * page column is 342px at 390, and Filters (102px) plus a count plus three sort
- * labels in one border (216 to 236px) do not fit, so under `sm` the sort is a
- * native select: about 130px whatever the labels say, and the phone's own
+ * page column is 342px at 390, and Filters (about 115px, in the select's
+ * 16px type) plus a count plus three sort labels in one border (216 to 236px)
+ * do not fit, so under `sm` the sort is a native select: about 130px whatever the labels say, and the phone's own
  * picker when opened. A sort that scrolled sideways inside its box would have
  * hidden its third option behind an edge nobody knows to swipe.
  *
