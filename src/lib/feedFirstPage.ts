@@ -24,8 +24,8 @@ export type SampleOrder = (typeof SAMPLE_ORDERS)[number]
 
 export const SAMPLE_ORDER_LABELS: Record<SampleOrder, string> = {
   random: 'Random',
-  recent: 'Recent',
-  popular: 'Popular',
+  recent: 'Newest',
+  popular: 'Most liked',
 }
 
 /**

@@ -1,12 +1,12 @@
 import ResourceTable from '../ResourceTable'
 
 /**
- * Drafts and private frames are invisible everywhere else on the site, so the
- * one place an admin can see them offers them as presets rather than making
- * someone guess a query.
+ * Unfinished uploads and private photos are invisible everywhere else on the
+ * site, so the one place an admin can see them offers them as presets rather
+ * than making someone guess a query. The overview links to each.
  */
 const FILTERS = [
-  { value: 'unpublished', label: 'Drafts' },
+  { value: 'unpublished', label: 'Not finished' },
   { value: 'private', label: 'Private' },
 ] as const
 

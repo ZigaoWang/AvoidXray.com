@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
   const hasShotWith = await userHasShotWith(userId, targetType, targetId)
   if (!hasShotWith) {
     return NextResponse.json(
-      { error: `Upload a photo shot with this ${targetType === 'camera' ? 'camera' : 'film stock'} first` },
+      { error: `Upload a photo shot with this ${targetType === 'camera' ? 'camera' : 'film'} first` },
       { status: 403 }
     )
   }

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { prisma } from '@/lib/db'
 import { listOSSObjects, deleteFromOSS } from '@/lib/oss'
 import { extractKeyFromUrl } from '@/lib/ossUtils'
@@ -118,6 +119,16 @@ export async function surveyBucket(): Promise<Survey> {
     unknownKeys: unreferenced.filter((o) => !isSweepable(o.key)).map((o) => o.key),
     tooRecentKeys: recent.filter((o) => isSweepable(o.key)).map((o) => o.key),
   }
+}
+
+/**
+ * Names one exact set of orphans. The delete compares a fresh survey's against
+ * the one the admin checked, so it acts on what was shown or not at all.
+ */
+export function surveyFingerprint(survey: Survey): string {
+  const hash = createHash('sha256')
+  for (const key of [...survey.orphanedKeys].sort()) hash.update(key).update('\n')
+  return hash.digest('hex')
 }
 
 /** Deletes the survey's orphans; returns how many went and the keys that would not. */

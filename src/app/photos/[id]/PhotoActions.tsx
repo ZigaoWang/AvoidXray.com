@@ -83,21 +83,22 @@ export default function PhotoActions({
         block={canBlock ? { username: ownerUsername, initiallyBlocked } : undefined}
       />
 
-      {/* Spells out that this is not the same as making it private, because
-          people reached for delete wanting "hide this" and lost the photo. */}
+      {/* Deleting is permanent, with no trash to restore from. Says so, and
+          offers Private instead, because people reached for delete wanting
+          "hide this" and lost the photo. */}
       <ConfirmDialog
         open={confirmingDelete}
-        title="Delete this photo?"
-        confirmLabel="Delete"
+        title="Delete this photo for good?"
+        confirmLabel="Delete photo"
         busyLabel="Deleting…"
         onConfirm={deletePhoto}
         onClose={() => setConfirmingDelete(false)}
       >
         <p className="mb-3">
-          It will be removed from AvoidXray entirely, including every album, your profile and
-          explore. This cannot be undone.
+          The photo and its file are deleted permanently, from your profile, every album and the
+          rest of the site. You cannot get it back.
         </p>
-        <p>To take it out of public view instead, close this and set it to Private.</p>
+        <p>To hide it instead, set it to Private.</p>
       </ConfirmDialog>
     </>
   )

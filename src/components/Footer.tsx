@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { focusRing } from '@/components/ui/focus'
+import { touchLink } from '@/components/ui/touch'
 import { LabsFooterLink } from './SiteFacts'
 
 // 28px under a mouse. Under a finger each link is a 44px row, and the columns
@@ -15,8 +16,10 @@ export default function Footer() {
           {/* Brand */}
           <div>
             {/* py-1 for the same reason as the nav links below: the logo is
-                24px tall, so the link around it was a 22px target. */}
-            <Link href="/" className={`inline-block mb-3 py-1 pointer-coarse:py-2.5 ${focusRing}`}>
+                24px tall, so the link around it was a 22px target. Under a
+                finger the shared touch class makes it 44; padding alone came
+                to 42 once the image sat on its line. */}
+            <Link href="/" className={`inline-block mb-3 py-1 ${touchLink} ${focusRing}`}>
               <Image src="/logo.svg" alt="AvoidXray" width={120} height={24} />
             </Link>
             <p className="text-neutral-500 text-xs">
@@ -36,8 +39,10 @@ export default function Footer() {
                 href="https://zigao.wang"
                 target="_blank"
                 rel="noopener noreferrer"
+                // A credit standing on its own line rather than a link inside
+                // running text, so it gets the 44px a finger needs.
                 className={`font-medium text-white underline decoration-brand decoration-2 underline-offset-4
-                           hover:text-brand-light transition-colors ${focusRing}`}
+                           hover:text-brand-light transition-colors ${touchLink} ${focusRing}`}
               >
                 Zigao Wang
                 <span className="sr-only"> (opens in a new tab)</span>
@@ -52,13 +57,15 @@ export default function Footer() {
                 homepage read h1 then h4, skipping two levels. Somebody moving
                 through a page by heading lands on gaps. The size is a class,
                 not the tag. */}
-            <h2 className="text-white text-xs font-bold uppercase tracking-wider mb-4">Explore</h2>
+            {/* "Browse", as the phone menu heads the same list, and not the
+                name of the first link under it. */}
+            <h2 className="text-white text-xs font-bold uppercase tracking-wider mb-4">Browse</h2>
             {/* py-1 on the links, and the gap tightened to pay for it.
                 Measured on a phone these were 20px tall, under the 24px WCAG
                 2.5.8 asks of a target that is not a word inside a sentence.
                 The padding takes them to 28 and the smaller gap keeps the
                 column the height it already was. */}
-            <nav aria-label="Explore" className="flex flex-col gap-1 pointer-coarse:gap-0">
+            <nav aria-label="Browse" className="flex flex-col gap-1 pointer-coarse:gap-0">
               <Link href="/explore" className={footerLinkClass}>
                 Explore
               </Link>

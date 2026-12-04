@@ -35,6 +35,18 @@ import { useEffect, useRef } from 'react'
  */
 const openPanels: HTMLElement[] = []
 
+/**
+ * Whether any dialog is open.
+ *
+ * For page-level key handlers (Escape clears a selection, the arrows step
+ * between photos) that must stand aside while a dialog has the keyboard.
+ * They used to look for `[role="dialog"]` in the document, and the header's
+ * search panel is always in the document, so they stood aside for good.
+ */
+export function isDialogOpen(): boolean {
+  return openPanels.length > 0
+}
+
 export function useDialogBehavior({
   open,
   onClose,

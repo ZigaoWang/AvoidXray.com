@@ -1,11 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import Button from '@/components/ui/Button'
 import type { CatalogRecord } from '@/lib/catalogForm'
 import dynamic from 'next/dynamic'
 
 // Loaded when first opened. Most visitors never do, and it was in every page's first download.
+// Rendered inside its own Suspense boundary so loading it never suspends the page around it.
 const SuggestEditModal = dynamic(() => import('./SuggestEditModal'))
 
 type SuggestEditButtonProps = {
@@ -37,19 +38,24 @@ export default function SuggestEditButton({
 
   return (
     <>
-      <Button onClick={() => setShowModal(true)} variant="secondary" fullWidth>
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+      {/* A small outline button, the same on all three pages. It was a
+          full-width filled bar on two of them, the loudest thing in the panel
+          for an action few visitors take. */}
+      <Button onClick={() => setShowModal(true)} variant="outline" size="sm">
+        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
         </svg>
         Suggest edit
       </Button>
       {showModal && (
-        <SuggestEditModal
-          type={type}
-          record={record}
-          currentImage={currentImage}
-          onClose={() => setShowModal(false)}
-        />
+        <Suspense fallback={null}>
+          <SuggestEditModal
+            type={type}
+            record={record}
+            currentImage={currentImage}
+            onClose={() => setShowModal(false)}
+          />
+        </Suspense>
       )}
     </>
   )

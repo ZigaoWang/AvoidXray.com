@@ -3,7 +3,8 @@ import Image from 'next/image'
 /**
  * Box and initial size for each avatar size the site uses, in CSS pixels.
  *
- * The profile's is the one responsive size: 112px on a phone, 144px above.
+ * The profile's is the one responsive size: 80px on a phone, where it sits
+ * beside the name, and 144px above.
  */
 const SIZES = {
   20: 'h-5 w-5 text-[10px]',
@@ -14,7 +15,7 @@ const SIZES = {
   48: 'h-12 w-12 text-base',
   56: 'h-14 w-14 text-xl',
   80: 'h-20 w-20 text-2xl',
-  144: 'h-28 w-28 sm:h-36 sm:w-36 text-4xl',
+  144: 'h-20 w-20 sm:h-36 sm:w-36 text-2xl sm:text-4xl',
 } as const
 
 /**

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { focusRing } from '@/components/ui/focus'
 
 /**
  * A film or camera description that folds after its first paragraph on a
@@ -19,14 +20,15 @@ export default function CollapsibleProse({ paragraphs }: { paragraphs: string[] 
       {paragraphs.map((para, i) => (
         <p key={i} className={i > 0 && !open ? 'hidden md:block' : undefined}>{para}</p>
       ))}
-      {paragraphs.length > 1 && !open && (
+      {paragraphs.length > 1 && (
         <button
           type="button"
-          onClick={() => setOpen(true)}
+          onClick={() => setOpen(o => !o)}
+          aria-expanded={open}
           // Phone only, so always a 44px target.
-          className="md:hidden inline-flex min-h-11 items-center text-sm font-medium text-white underline decoration-neutral-600 underline-offset-4 hover:decoration-white"
+          className={`md:hidden inline-flex min-h-11 items-center text-sm font-medium text-white underline decoration-neutral-600 underline-offset-4 hover:decoration-white ${focusRing}`}
         >
-          Read more
+          {open ? 'Show less' : 'Read more'}
         </button>
       )}
     </div>

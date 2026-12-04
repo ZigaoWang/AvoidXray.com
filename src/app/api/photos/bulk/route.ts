@@ -86,7 +86,7 @@ export async function PATCH(req: NextRequest) {
   if (filmStockId !== undefined) {
     if (filmStockId) {
       const exists = await prisma.filmStock.findUnique({ where: { id: filmStockId }, select: { id: true } })
-      if (!exists) return NextResponse.json({ error: 'That film stock no longer exists' }, { status: 400 })
+      if (!exists) return NextResponse.json({ error: 'That film no longer exists' }, { status: 400 })
       data.filmStockId = filmStockId
     } else {
       data.filmStockId = null

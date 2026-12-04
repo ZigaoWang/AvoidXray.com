@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useSyncExternalStore } from 'react'
+import { Suspense, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import { REPORT_TARGET_NOUNS, type ReportTarget } from '@/lib/reportTypes'
 import { apiErrorMessage } from '@/lib/apiError'
@@ -10,10 +10,12 @@ import { useToast } from './ui/Toast'
 import dynamic from 'next/dynamic'
 
 // Loaded when first opened. Most visitors never do, and it was in every page's first download.
+// Rendered inside its own Suspense boundary so loading it never suspends the page around it.
 const ReportDialog = dynamic(() => import('./ReportDialog'))
 
 /**
- * Every action that belongs to one item, behind one three-dot menu.
+ * Every action that belongs to one item, behind one three-dot menu, or as a
+ * plain button when there is only one.
  *
  * These used to be loose text links placed by whichever component happened to
  * own them: Report and Block sitting beside a name on a profile, Report on
@@ -25,6 +27,28 @@ const ReportDialog = dynamic(() => import('./ReportDialog'))
  * new action is added in one place rather than four.
  */
 const subscribeNever = () => () => {}
+
+/**
+ * Shown only when an action is the menu's only one and stands as a button
+ * (see OverflowMenu), so a lone "Copy link" or "Report" reads at a glance.
+ */
+function LinkGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5" />
+      <path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5" />
+    </svg>
+  )
+}
+
+function FlagGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4 21V4" />
+      <path d="M4 4h12l-2 4 2 4H4" />
+    </svg>
+  )
+}
 
 export default function ItemActions({
   label,
@@ -120,7 +144,7 @@ export default function ItemActions({
   }
 
   const menuItems: MenuItem[] = [
-    ...(copyLink ? [{ label: hasShareSheet && !copyLinkPrivate ? 'Share' : 'Copy link', onSelect: copy }] : []),
+    ...(copyLink ? [{ label: hasShareSheet && !copyLinkPrivate ? 'Share' : 'Copy link', onSelect: copy, icon: <LinkGlyph /> }] : []),
     ...items,
     // Report and Block open the group of actions aimed at someone rather than
     // at the thing, so they sit below a divider.
@@ -130,6 +154,7 @@ export default function ItemActions({
             label: `Report ${REPORT_TARGET_NOUNS[report.targetType]}`,
             onSelect: () => setReporting(true),
             startsGroup: true,
+            icon: <FlagGlyph />,
           },
         ]
       : []),
@@ -157,12 +182,14 @@ export default function ItemActions({
       <OverflowMenu items={menuItems} label={label} align={align} />
 
       {report && reporting && (
-        <ReportDialog
-          targetType={report.targetType}
-          targetId={report.targetId}
-          open={reporting}
-          onClose={() => setReporting(false)}
-        />
+        <Suspense fallback={null}>
+          <ReportDialog
+            targetType={report.targetType}
+            targetId={report.targetId}
+            open={reporting}
+            onClose={() => setReporting(false)}
+          />
+        </Suspense>
       )}
 
       {block && (

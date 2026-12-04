@@ -36,7 +36,11 @@ function useMediaQuery(query: string): boolean {
 
 /**
  * The signed-in reader's latest notifications, polled while `shownWhen`
- * matches: the bell's list and the phone tab bar's unread count.
+ * matches.
+ *
+ * `status` tells the first load apart from a failed one and from an empty
+ * list: all three used to read "No notifications yet". A failed poll after a
+ * good one keeps the list it has and stays quiet; the next poll catches up.
  */
 export function useNotificationFeed(shownWhen: string) {
   const { data: session } = useSession()
@@ -44,6 +48,9 @@ export function useNotificationFeed(shownWhen: string) {
   const [notifications, setNotifications] = useState<Notification[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
   const [more, setMore] = useState(false)
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
+  // Bumped by retry() to run the effect again.
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (!session || !shown) return
@@ -53,13 +60,15 @@ export function useNotificationFeed(shownWhen: string) {
     const fetchNotifications = async () => {
       try {
         const res = await fetch('/api/notifications', { signal: controller.signal })
-        if (!res.ok) return
+        if (!res.ok) throw new Error(String(res.status))
         const data = await res.json()
         setNotifications(data.notifications)
         setMore(data.more)
         setUnreadCount(data.unreadCount)
+        setStatus('ready')
       } catch {
-        // A failed poll is not worth reporting; the next one will catch up.
+        if (controller.signal.aborted) return
+        setStatus(current => (current === 'ready' ? current : 'failed'))
       }
     }
 
@@ -97,7 +106,12 @@ export function useNotificationFeed(shownWhen: string) {
       stopPolling()
       document.removeEventListener('visibilitychange', handleVisibility)
     }
-  }, [session, shown])
+  }, [session, shown, attempt])
 
-  return { signedIn: Boolean(session), notifications, setNotifications, unreadCount, setUnreadCount, more }
+  const retry = () => {
+    setStatus('loading')
+    setAttempt(n => n + 1)
+  }
+
+  return { signedIn: Boolean(session), notifications, setNotifications, unreadCount, setUnreadCount, more, status, retry }
 }

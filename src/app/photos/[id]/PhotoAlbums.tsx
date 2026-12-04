@@ -12,6 +12,7 @@ import { eyebrowClass } from '@/components/ui/PageHeader'
 import { apiErrorMessage } from '@/lib/apiError'
 import type { PhotoAlbum } from '@/lib/photoAlbums'
 import AddToAlbumDialog from '@/components/AddToAlbumDialog'
+import { plural } from '@/lib/plural'
 
 /**
  * Which albums hold this photograph, and — for the photographer — the way out
@@ -113,7 +114,7 @@ export default function PhotoAlbums({
                   {!album.public && <Badge>Private</Badge>}
                 </span>
                 <span className="block text-neutral-500 text-xs mt-0.5">
-                  {album.photoCount} {album.photoCount === 1 ? 'photo' : 'photos'}
+                  {plural(album.photoCount, 'photo')}
                 </span>
               </span>
               {/* The owner's row ends in the remove button instead, which
@@ -148,7 +149,7 @@ export default function PhotoAlbums({
       {isOwner && (
         <div className={albums.length > 0 ? 'mt-3' : 'mt-4'}>
           <Button variant="outline" size="sm" fullWidth onClick={() => setAdding(true)}>
-            + Add to album
+            Add to album
           </Button>
         </div>
       )}

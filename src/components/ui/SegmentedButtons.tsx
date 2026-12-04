@@ -19,6 +19,9 @@ import { focusRingInset } from './focus'
  * and the toolbar search. `md` is the field height, for a choice that sits in
  * a form beside inputs and a medium Button. Both are 44px under a finger.
  */
+/** The line around a segmented row, shared with SegmentedLinks. */
+export const SEGMENT_FRAME = 'outline outline-1 -outline-offset-1 outline-neutral-800'
+
 const SIZES = {
   sm: 'h-8 pointer-coarse:h-11 text-xs',
   md: 'h-10 pointer-coarse:h-11 text-sm',
@@ -49,13 +52,16 @@ export default function SegmentedButtons<T extends string | number | boolean>({
   className?: string
 }) {
   return (
-    // The height includes the border, so the control lines up with whatever
-    // shares its row.
+    // The frame is an inset outline, not a border. A border sat inside the
+    // group's height, so each button was two pixels short of it: 42px under a
+    // finger. The outline takes no room, so the buttons are the full 32px (44
+    // under a finger) and the control still lines up with whatever shares its
+    // row.
     <div
       role="group"
       aria-label={label}
       aria-labelledby={labelledBy}
-      className={`${fullWidth ? 'flex w-full' : 'inline-flex'} ${SIZES[size]} border border-neutral-800 ${className}`.trim()}
+      className={`${fullWidth ? 'flex w-full' : 'inline-flex'} ${SIZES[size]} ${SEGMENT_FRAME} ${className}`.trim()}
     >
       {options.map(option => {
         const isActive = option.value === active

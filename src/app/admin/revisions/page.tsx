@@ -4,7 +4,7 @@ import PageHeader from '@/components/ui/PageHeader'
 export default function Page() {
   return (
     <div>
-      <PageHeader title="Proposed changes" description="Contributor suggestions and anything generated wait here. Your own edits apply as you make them and are recorded rather than queued. Accept each field or refuse it with a reason." />
+      <PageHeader title="Proposed changes" description="Edits to cameras, films and labs from contributors and automated passes. Your own edits apply at once." />
       <RevisionQueue />
     </div>
   )

@@ -179,6 +179,13 @@ jobs:
         env:
           ALLOW_DB_TEST: '1'
 
+      # One published upload becoming one roll: which photos join, that they
+      # keep their camera and film, and that asking twice moves nothing twice.
+      - name: An upload becomes one roll
+        run: npx tsx scripts/test/rollFromBatch.test.ts
+        env:
+          ALLOW_DB_TEST: '1'
+
       # The build itself runs this through postbuild. Repeated here so a change
       # that puts the database client in the browser fails the pull request
       # rather than only the deploy.

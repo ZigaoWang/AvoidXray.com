@@ -3,7 +3,7 @@ import { prisma } from '@/lib/db'
 import { notFound } from 'next/navigation'
 import Header from '@/components/Header'
 import MasonryGrid from '@/components/MasonryGrid'
-import { photographersPhrase } from '@/lib/seo/hubCopy'
+import { photographersPhrase, sampleCountSentence } from '@/lib/seo/hubCopy'
 import SamplePhotosHeader from '@/components/SamplePhotosHeader'
 import GearCard from '@/components/GearCard'
 import JsonLd from '@/components/JsonLd'
@@ -12,9 +12,9 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { lookupFilm, lookupCamera, canonicalCameraPath, canonicalFilmPath } from '@/lib/seo/resolve'
 import { MIN_PAIR_PHOTOS } from '@/lib/seo/pairs'
-import { sampleCountSentence } from '@/lib/seo/hubCopy'
 import { breadcrumbJsonLd, collectionJsonLd } from '@/lib/seo/jsonld'
-import { displayName, article } from '@/lib/seo/alt'
+import { displayName } from '@/lib/seo/alt'
+import { plural } from '@/lib/plural'
 import { OG_DEFAULT_IMAGE, SITE_URL, comboUrl } from '@/lib/seo/site'
 import { feedScopeQuery } from '@/lib/photoFeed'
 import { scopedFirstPage, toSampleOrder } from '@/lib/feedFirstPage'
@@ -98,7 +98,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const filmName = displayName(film) ?? film.name
   const cameraName = displayName(camera) ?? camera.name
 
-  const title = `${filmName} on ${cameraName}: Sample Photos`
+  const title = `${filmName} on ${cameraName}: sample photos`
   const description = sampleCountSentence(`${filmName} on ${cameraName}`, count, photographers) ?? undefined
 
   const canonical = `${SITE_URL}${path}`
@@ -200,6 +200,9 @@ export default async function ComboPage({
 
   const filmName = displayName(film) ?? film.name
   const cameraName = displayName(camera) ?? camera.name
+  // One name for the pairing, in the title, the breadcrumb, the heading and
+  // the structured data.
+  const pairing = `${filmName} on ${cameraName}`
 
   const gridPhotos = firstPage.photos
 
@@ -235,13 +238,13 @@ export default async function ComboPage({
         data={[
           breadcrumbJsonLd([
             { name: 'Home', path: '/' },
-            { name: 'Film stocks', path: '/films' },
+            { name: 'Films', path: '/films' },
             { name: filmName, path: canonicalFilmPath(film) },
-            { name: `Shot with ${cameraName}`, path },
+            { name: pairing, path },
           ]),
           collectionJsonLd({
-            name: `${filmName} shot on ${article(cameraName)} ${cameraName}`,
-            description: `${count} film photographs shot on ${filmName} with ${article(cameraName)} ${cameraName}.`,
+            name: pairing,
+            description: `${plural(count, 'photo')} of ${pairing}.`,
             path,
             photos: gridPhotos,
             totalPhotos: count,
@@ -257,16 +260,14 @@ export default async function ComboPage({
         <Breadcrumb
           trail={[
             { href: '/', label: 'Home' },
-            { href: '/films', label: 'Film stocks' },
+            { href: '/films', label: 'Films' },
             { href: canonicalFilmPath(film), label: filmName },
           ]}
-          current={`Shot with ${article(cameraName)} ${cameraName}`}
+          current={pairing}
         />
 
         <header className="mb-8">
-          <h1 className={`${pageTitleClass} mb-3`}>
-            {filmName} shot on {article(cameraName)} {cameraName}
-          </h1>
+          <h1 className={`${pageTitleClass} mb-3`}>{pairing}</h1>
           {/* The count is the sample header's, a few rows down; this line
               says only what that one does not. */}
           {oldest && (
@@ -288,22 +289,17 @@ export default async function ComboPage({
             infinite grid they were out of reach: scrolling only loaded more. */}
         <div className="mb-10">
           <GearLinks heading={`${filmName} on other cameras`} items={otherCameraLinks} />
-          <GearLinks heading={`Other film in the ${cameraName}`} items={otherFilmLinks} />
+          <GearLinks heading={`Other films on ${cameraName}`} items={otherFilmLinks} />
         </div>
 
         <div>
           <SamplePhotosHeader
             title="Sample photos"
-            summary={
-              <>
-                {visibleCount} {visibleCount === 1 ? 'photo' : 'photos'} from{' '}
-                {photographersPhrase(contributors.length)}
-              </>
-            }
+            summary={visibleCount > 0 && `From ${photographersPhrase(contributors.length)}`}
             search={visibleCount > 0 && <ScopedSearch scope={{ film: film.id, camera: camera.id, type: 'photos' }} placeholder="Search these photos" />}
+            count={visibleCount}
             order={order}
             basePath={path}
-            total={visibleCount}
           />
 
           <MasonryGrid
@@ -312,10 +308,10 @@ export default async function ComboPage({
             tab={order}
             seed={order === 'random' ? seed : undefined}
             scopeQuery={feedScopeQuery({ filmStockId: film.id, cameraId: camera.id })}
-            emptyMessage={`No photos of ${filmName} shot on ${article(cameraName)} ${cameraName} yet`}
+            emptyMessage={`No photos of ${pairing} yet`}
             emptyLink={{
               href: `/upload?film=${film.id}&camera=${camera.id}`,
-              text: 'Be the first to upload one',
+              text: 'Upload photos',
             }}
           />
         </div>

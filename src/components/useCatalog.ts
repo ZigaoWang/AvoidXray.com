@@ -33,23 +33,43 @@ let catalogPromise: Promise<Catalog> | null = null
  * The catalog, loaded when first needed, and a way to put a newly added item
  * in it. Every picker that asks gets the same lists, so a camera added in one
  * dialog is there in the next.
+ *
+ * The third value is true when the lists could not be loaded. A failure used
+ * to come back as three empty lists, which a picker shows as a catalog with
+ * nothing in it; a caller should show SectionError with `retry` instead. A
+ * failed load is not kept, so the retry, or the next picker, asks again.
  */
-export function useCatalog(enabled = true): [Catalog | null, (type: CatalogType, item: CatalogItem) => void] {
+export function useCatalog(enabled = true): [Catalog | null, (type: CatalogType, item: CatalogItem) => void, boolean, () => void] {
   const [catalog, setCatalog] = useState<Catalog | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     if (!enabled) return
-    const get = (url: string) => fetch(url).then(r => (r.ok ? r.json() : [])).then(d => (Array.isArray(d) ? d : [])).catch(() => [])
-    catalogPromise ??= Promise.all([get('/api/filmstocks'), get('/api/cameras'), get('/api/labs')])
+    const get = async (url: string) => {
+      const res = await fetch(url)
+      if (!res.ok) throw new Error(url)
+      const data = await res.json()
+      if (!Array.isArray(data)) throw new Error(url)
+      return data
+    }
+    const loading = catalogPromise ??= Promise.all([get('/api/filmstocks'), get('/api/cameras'), get('/api/labs')])
       .then(([films, cameras, labs]) => ({ films, cameras, labs }))
     let live = true
-    void catalogPromise.then(c => { if (live) setCatalog(c) })
+    loading.then(
+      c => { if (live) { setFailed(false); setCatalog(c) } },
+      () => {
+        if (catalogPromise === loading) catalogPromise = null
+        if (live) setFailed(true)
+      },
+    )
     return () => { live = false }
-  }, [enabled])
+  }, [enabled, attempt])
   const add = (type: CatalogType, item: CatalogItem) => {
     catalogPromise = catalogPromise?.then(c => withCatalogItem(c, type, item)) ?? null
     setCatalog(c => (c ? withCatalogItem(c, type, item) : c))
   }
-  return [catalog, add]
+  const retry = () => { setFailed(false); setAttempt(n => n + 1) }
+  return [catalog, add, failed, retry]
 }
 
 /**

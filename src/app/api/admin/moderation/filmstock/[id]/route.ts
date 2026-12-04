@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import { currentUserId, requireAdmin } from '@/lib/admin/auth'
 import { Prisma } from '@prisma/client'
 import { discardStoredImage } from '@/lib/oss'
 import { ownedOssKey } from '@/lib/ossUtils'
@@ -15,21 +14,10 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user) {
-      return NextResponse.json({ error: 'Sign in to do that' }, { status: 401 })
-    }
-
-    const userId = (session.user as { id: string }).id
-
-    // Check if user is admin
-    const user = await prisma.user.findUnique({
-      where: { id: userId }
-    })
-
-    if (!user?.isAdmin) {
-      return NextResponse.json({ error: 'Admin access required' }, { status: 403 })
-    }
+    const denied = await requireAdmin()
+    if (denied) return denied
+    const userId = await currentUserId()
+    if (!userId) return NextResponse.json({ error: 'Sign in to do that' }, { status: 401 })
 
     const { id: submissionId } = await params
     const body = await readJsonObject(req)
@@ -148,7 +136,7 @@ export async function POST(
       }
 
       return NextResponse.json({
-        message: 'Film stock edit approved and changes applied'
+        message: 'Approved'
       })
     } else {
       // The original data is untouched; only the proposal goes away.
@@ -168,15 +156,15 @@ export async function POST(
       await discardStoredImage(submission.proposedImage)
 
       return NextResponse.json({
-        message: 'Film stock edit rejected. Original data preserved.'
+        message: 'Rejected'
       })
     }
   } catch (error) {
     if (isRecordNotFound(error)) {
-      return NextResponse.json({ error: 'That film stock no longer exists' }, { status: 404 })
+      return NextResponse.json({ error: 'That film no longer exists' }, { status: 404 })
     }
     if (isUniqueViolation(error)) {
-      return NextResponse.json({ error: 'Another film stock already has that value' }, { status: 409 })
+      return NextResponse.json({ error: 'Another film already has that value' }, { status: 409 })
     }
     console.error('Film stock moderation error:', error)
     return NextResponse.json(

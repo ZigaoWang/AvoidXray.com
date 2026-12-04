@@ -1,89 +1,89 @@
 'use client'
-import { useState, useEffect, useId, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import ClientHeader from '@/components/ClientHeader'
-import AlbumPhotoPicker from '@/components/AlbumPhotoPicker'
-import FieldLabel from '@/components/ui/FieldLabel'
-import { FieldError, fieldClass, fieldClassMultiline } from '@/components/ui/Field'
-import Button, { ButtonLink } from '@/components/ui/Button'
 import { AlbumFormSkeleton, PageSkeleton } from '@/components/ui/Skeleton'
-import VisibilityToggle from '@/components/ui/VisibilityToggle'
+import Breadcrumb from '@/components/ui/Breadcrumb'
 import { useToast } from '@/components/ui/Toast'
-import { apiErrorMessage } from '@/lib/apiError'
-import PageHeader, { sectionHeadingClass } from '@/components/ui/PageHeader'
+import PageHeader from '@/components/ui/PageHeader'
 import { loginHrefHere } from '@/lib/loginHref'
-import AlbumSaveBar from '@/components/AlbumSaveBar'
 import PageShell from '@/components/PageShell'
 import PageMain from '@/components/PageMain'
+import { useLeaveGuard } from '@/components/useLeaveGuard'
+import AlbumForm, { sameAlbum, type AlbumValues } from '../AlbumForm'
+import { albumChunks, createAlbum, patchAlbum } from '../albumRequests'
+
+const BLANK: AlbumValues = { name: '', description: '', isPublic: false, photoIds: [] }
 
 export default function CreateAlbumPage() {
-  // Prefix for this form's control ids, so a label points at its own field
-  // even when the page renders the form twice.
-  const fid = useId()
-
   const { status } = useSession()
   const router = useRouter()
   const { toast } = useToast()
-  const [selectedPhotoIds, setSelectedPhotoIds] = useState<string[]>([])
-  const [albumName, setAlbumName] = useState('')
+  const [values, setValues] = useState<AlbumValues>(BLANK)
   const [nameError, setNameError] = useState<string | null>(null)
   const nameRef = useRef<HTMLInputElement>(null)
-  const [description, setDescription] = useState('')
-  const [isPublic, setIsPublic] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  /** Set once the album exists, so leaving for its page is not asked about. */
+  const [created, setCreated] = useState(false)
 
   useEffect(() => {
     if (status === 'unauthenticated') router.replace(loginHrefHere())
   }, [status, router])
 
-  const togglePhoto = (photoId: string) => {
-    setSelectedPhotoIds(prev =>
-      prev.includes(photoId)
-        ? prev.filter(id => id !== photoId)
-        : [...prev, photoId]
-    )
+  const leaveGuard = useLeaveGuard(!created && !sameAlbum(values, BLANK), 'This album has not been saved.')
+
+  const change = (part: Partial<AlbumValues>) => {
+    if ('name' in part) setNameError(null)
+    setError(null)
+    setValues(v => ({ ...v, ...part }))
   }
 
   const handleCreate = async () => {
+    if (creating) return
     // Said under the field, which is focused so a phone scrolls back up to it
     // from the save bar at the foot of the screen.
-    if (!albumName.trim()) {
+    if (!values.name.trim()) {
       setNameError('Enter a name for the album')
       nameRef.current?.focus()
       return
     }
 
     setCreating(true)
+    setError(null)
 
+    // One request carries a limited number of photos. The album is created
+    // with the first piece and the rest follow in order.
+    const [first, ...rest] = albumChunks(values.photoIds)
+    let album: { id: string }
     try {
-      const res = await fetch('/api/albums', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: albumName.trim(),
-          description: description.trim() || null,
-          public: isPublic,
-          photoIds: selectedPhotoIds
-        })
+      album = await createAlbum({
+        name: values.name.trim(),
+        description: values.description.trim() || null,
+        public: values.isPublic,
+        photoIds: first,
       })
-
-      if (res.ok) {
-        const album = await res.json()
-        // Left running deliberately: the navigation is in flight and
-        // re-enabling the button invites a second album.
-        router.push(`/albums/${album.id}`)
-        return
-      }
-      toast(await apiErrorMessage(res, 'Could not create the album'), 'error')
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Could not create the album')
       setCreating(false)
-    } catch {
-      toast('Could not reach the server. Your selection is still here.', 'error')
-      setCreating(false)
+      return
     }
+
+    setCreated(true)
+    try {
+      for (const chunk of rest) await patchAlbum(album.id, { addPhotoIds: chunk })
+      toast('Album saved', 'success')
+    } catch (failure) {
+      // The album exists, so the form must not offer to create it again.
+      toast(`The album was created, but not every photo went in. ${failure instanceof Error ? failure.message : ''}`.trim(), 'error')
+    }
+    // Busy stays on: the navigation is in flight, and a second press would
+    // make a second album.
+    router.push(`/albums/${album.id}`)
   }
 
-  if (status === 'loading') {
+  if (status !== 'authenticated') {
     return (
       <PageSkeleton header={<ClientHeader />}><AlbumFormSkeleton /></PageSkeleton>
     )
@@ -91,102 +91,25 @@ export default function CreateAlbumPage() {
 
   return (
     <PageShell header={<ClientHeader />}>
-
       <PageMain>
-        <PageHeader title="Create album" />
+        <Breadcrumb trail={[{ href: '/', label: 'Home' }, { href: '/albums', label: 'Your albums' }]} current="New album" />
+        <PageHeader title="New album" />
 
-        <div className="grid lg:grid-cols-3 gap-8 mb-8">
-          <div className="lg:col-span-1 space-y-5">
-            {/* Clear of the 64px sticky header, as the profile tabs are. At
-                top-6 the form slid underneath it as the photos scrolled, and
-                its name field went with it. */}
-            <div className="bg-neutral-900/50 border border-neutral-800 p-5 space-y-5 lg:sticky lg:top-[calc(4rem+1.5rem+env(safe-area-inset-top))]">
-              <div>
-                <FieldLabel htmlFor={`${fid}-album-name`} required>Album name</FieldLabel>
-                <input
-                  id={`${fid}-album-name`}
-                  type="text"
-                  ref={nameRef}
-                  value={albumName}
-                  onChange={e => { setAlbumName(e.target.value); setNameError(null) }}
-                  placeholder="e.g. Lisbon, or street portraits"
-                  aria-invalid={nameError ? true : undefined}
-                  aria-describedby={nameError ? `${fid}-album-name-error` : undefined}
-                  className={fieldClass}
-                />
-                {nameError && <FieldError id={`${fid}-album-name-error`}>{nameError}</FieldError>}
-              </div>
-
-              <div>
-                <FieldLabel htmlFor={`${fid}-album-description`}>Description</FieldLabel>
-                <textarea
-                  id={`${fid}-album-description`}
-                  value={description}
-                  onChange={e => setDescription(e.target.value)}
-                  placeholder="Optional description…"
-                  rows={3}
-                  className={`${fieldClassMultiline} resize-none`}
-                />
-              </div>
-
-              <div className="pt-3 border-t border-neutral-800">
-                {/* An album is public or private the same way a photo is, so
-                    it uses the same control. The album API stores it as a
-                    boolean, which is the only reason for the mapping. */}
-                <VisibilityToggle
-                  value={isPublic ? 'PUBLIC' : 'PRIVATE'}
-                  onChange={next => setIsPublic(next === 'PUBLIC')}
-                  label="Who can see this album"
-                  hint={isPublic ? 'Anyone can find this album on AvoidXray.' : 'Only you can see this album.'}
-                />
-              </div>
-
-              {/* The same block as the edit page: the action the page
-                  exists for, then a quiet way out. Cancel was a hand-rolled
-                  gray box of the same size and weight as Create. */}
-              <div className="pt-4 border-t border-neutral-800 space-y-3">
-                <p className="text-neutral-500 text-sm">
-                  {selectedPhotoIds.length} photo{selectedPhotoIds.length !== 1 ? 's' : ''} selected
-                </p>
-
-                <Button
-                  onClick={handleCreate}
-                  disabled={creating} size="md" fullWidth>
-                  {creating ? 'Creating…' : 'Create album'}
-                </Button>
-
-                <ButtonLink href="/albums" variant="ghost" fullWidth>
-                  Cancel
-                </ButtonLink>
-              </div>
-            </div>
-          </div>
-
-          <div className="lg:col-span-2">
-            <div className="mb-4">
-              <h2 className={sectionHeadingClass}>Choose photos</h2>
-              <p className="text-neutral-500 text-sm">Click on photos to add them to your album. You can add more photos later.</p>
-            </div>
-
-            {/* The same picker the edit page uses, so a library too big for
-                one screen behaves the same way in both. */}
-            <AlbumPhotoPicker
-              selectedIds={selectedPhotoIds}
-              onToggle={togglePhoto}
-              emptyHint="Upload some photos first to create an album"
-            />
-          </div>
-        </div>
-        <AlbumSaveBar
-          selected={selectedPhotoIds.length}
-          label="Create album"
-          busyLabel="Creating…"
-          busy={creating}
-          disabled={creating}
+        <AlbumForm
+          values={values}
+          onChange={change}
+          startOn="all"
+          saveLabel="Save album"
+          busyLabel="Saving…"
+          saving={creating}
+          nameError={nameError}
+          nameRef={nameRef}
+          error={error}
+          cancelHref="/albums"
           onSave={handleCreate}
         />
       </PageMain>
-
+      {leaveGuard}
     </PageShell>
   )
 }

@@ -17,7 +17,7 @@ export async function GET(
     })
 
     if (!filmStock) {
-      return NextResponse.json({ error: 'Film stock not found' }, { status: 404 })
+      return NextResponse.json({ error: 'Film not found' }, { status: 404 })
     }
 
     // See the camera route: the picture's moderation state gates the picture
@@ -34,7 +34,7 @@ export async function GET(
   } catch (error) {
     console.error('Get film stock error:', error)
     return NextResponse.json(
-      { error: 'Could not load that film stock' },
+      { error: 'Could not load that film' },
       { status: 500 }
     )
   }
@@ -59,7 +59,7 @@ export async function DELETE(
 
     if (!user?.isAdmin) {
       return NextResponse.json(
-        { error: 'Only admins can delete film stocks' },
+        { error: 'Only admins can delete films' },
         { status: 403 }
       )
     }
@@ -71,7 +71,7 @@ export async function DELETE(
     })
 
     if (!filmStock) {
-      return NextResponse.json({ error: 'Film stock not found' }, { status: 404 })
+      return NextResponse.json({ error: 'Film not found' }, { status: 404 })
     }
 
     try {
@@ -85,17 +85,17 @@ export async function DELETE(
       // site being broken rather than a deletion that was refused.
       if (!isForeignKeyViolation(error)) throw error
       return NextResponse.json(
-        { error: 'Another film stock lists this one as its parent. Update it before deleting.' },
+        { error: 'Another film lists this one as its parent. Update it before deleting.' },
         { status: 409 }
       )
     }
     revalidateTag(CATALOG_TAG, 'max')
 
-    return NextResponse.json({ message: 'Film stock deleted successfully' })
+    return NextResponse.json({ message: 'Film deleted' })
   } catch (error) {
     console.error('Delete film stock error:', error)
     return NextResponse.json(
-      { error: 'Could not delete that film stock' },
+      { error: 'Could not delete that film' },
       { status: 500 }
     )
   }

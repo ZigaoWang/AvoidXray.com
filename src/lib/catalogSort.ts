@@ -16,7 +16,8 @@ export const CATALOG_SORTS = ['photos', 'recent', 'name'] as const
 export type CatalogSort = (typeof CATALOG_SORTS)[number]
 
 export const CATALOG_SORT_LABELS: Record<CatalogSort, string> = {
-  photos: 'Most photographed',
+  // Short enough to sit in one row with the other two and the Filters button.
+  photos: 'Most photos',
   // Newly popular gear sat under the long-standing favorites by count alone.
   recent: 'Recently shot',
   name: 'A–Z',

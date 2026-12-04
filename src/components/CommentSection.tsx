@@ -8,7 +8,7 @@ import ItemActions from './ItemActions'
 import ConfirmDialog from './ui/ConfirmDialog'
 import { apiErrorMessage } from '@/lib/apiError'
 import Button from '@/components/ui/Button'
-import { fieldClass } from '@/components/ui/Field'
+import { fieldClass, FieldCounter, FieldError } from '@/components/ui/Field'
 import { focusRing } from '@/components/ui/focus'
 import { VALIDATION_LIMITS } from '@/lib/validation'
 import { textLinkClass } from './ui/TextLink'
@@ -20,6 +20,9 @@ import Avatar from '@/components/ui/Avatar'
 import { ThreadSkeleton } from '@/components/ui/Skeleton'
 import SectionError from '@/components/ui/SectionError'
 import { eyebrowClass } from '@/components/ui/PageHeader'
+import EmptyState from '@/components/ui/EmptyState'
+import Spinner from '@/components/ui/Spinner'
+import { plural } from '@/lib/plural'
 
 interface Comment {
   id: string
@@ -46,6 +49,7 @@ export default function CommentSection({
   const { data: session } = useSession()
   const [comments, setComments] = useState<Comment[]>(initial?.comments ?? [])
   const [content, setContent] = useState('')
+  const [contentError, setContentError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   /** The comment awaiting delete confirmation, if any. */
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -161,7 +165,7 @@ export default function CommentSection({
       // are, and it makes each announcement different from the last, which a
       // live region needs in order to speak again.
       setAnnouncement(
-        `${added.length} more comment${added.length === 1 ? '' : 's'} loaded, ` +
+        `${plural(added.length, 'more comment', 'more comments')} loaded, ` +
           `${comments.length + added.length} of ${total} shown`
       )
     } catch {
@@ -185,7 +189,14 @@ export default function CommentSection({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!content.trim() || loading) return
+    if (loading) return
+    // Post stays enabled and an empty comment is refused here, with the reason
+    // beside the field, rather than a disabled button nobody can explain.
+    if (!content.trim()) {
+      setContentError('Write a comment first.')
+      document.getElementById(`comment-${photoId}`)?.focus()
+      return
+    }
 
     setLoading(true)
     try {
@@ -247,25 +258,33 @@ export default function CommentSection({
       </h2>
 
       {session ? (
-        <form onSubmit={handleSubmit} className="flex gap-2">
-          <label htmlFor={`comment-${photoId}`} className="sr-only">Add a comment</label>
-          <input
-            id={`comment-${photoId}`}
-            type="text"
-            value={content}
-            onChange={e => setContent(e.target.value)}
-            // The server refuses anything longer, and did so only after the
-            // comment had been written and sent.
-            maxLength={VALIDATION_LIMITS.MAX_COMMENT_LENGTH}
-            placeholder="Add a comment…"
-            // The shared field style. This input had its own border color and
-            // padding, so the one place on a photo page you type sat a shade
-            // off every other control on the site.
-            className={`${fieldClass} flex-1`}
-          />
-          <Button type="submit" disabled={loading || !content.trim()} size="md">
-            {loading ? 'Posting…' : 'Post'}
-          </Button>
+        <form onSubmit={handleSubmit} noValidate>
+          <div className="flex gap-2">
+            <label htmlFor={`comment-${photoId}`} className="sr-only">Add a comment</label>
+            <input
+              id={`comment-${photoId}`}
+              type="text"
+              value={content}
+              onChange={e => { setContent(e.target.value); setContentError(null) }}
+              // The server refuses anything longer, and did so only after the
+              // comment had been written and sent.
+              maxLength={VALIDATION_LIMITS.MAX_COMMENT_LENGTH}
+              placeholder="Add a comment…"
+              autoCapitalize="sentences"
+              enterKeyHint="send"
+              // The shared field style. This input had its own border color and
+              // padding, so the one place on a photo page you type sat a shade
+              // off every other control on the site.
+              className={`${fieldClass} flex-1`}
+              aria-invalid={contentError ? true : undefined}
+              aria-describedby={contentError ? `comment-${photoId}-error` : undefined}
+            />
+            <Button type="submit" disabled={loading} size="md">
+              {loading ? 'Posting…' : 'Post'}
+            </Button>
+          </div>
+          {contentError && <FieldError id={`comment-${photoId}-error`}>{contentError}</FieldError>}
+          <FieldCounter length={content.length} max={VALIDATION_LIMITS.MAX_COMMENT_LENGTH} />
         </form>
       ) : (
         // Signed out, the form simply was not rendered and nothing explained
@@ -338,12 +357,12 @@ export default function CommentSection({
                   )}
                 </span>
               </div>
-              <p className="text-sm text-neutral-300 mt-1">{comment.content}</p>
+              <p className="text-sm text-neutral-300 mt-1 [overflow-wrap:anywhere]">{comment.content}</p>
             </div>
           </div>
         ))}
         {status === 'ready' && comments.length === 0 && (
-          <p className="text-sm text-neutral-500">No comments yet</p>
+          <EmptyState size="compact" message="No comments yet" />
         )}
         {/* A real button rather than the grid's scroll sentinel: this list
             sits at the bottom of the photo page above "More like this", and a
@@ -352,7 +371,7 @@ export default function CommentSection({
         {cursor ? (
           <div className="pt-2 text-center">
             <Button variant="outline" size="sm" onClick={loadMore} disabled={loadingMore}>
-              {loadingMore ? 'Loading…' : 'Load more comments'}
+              {loadingMore ? <><Spinner size="sm" />Loading…</> : 'Load more comments'}
             </Button>
           </div>
         ) : atEnd ? (
@@ -360,7 +379,7 @@ export default function CommentSection({
              so the press that loaded it has somewhere to leave focus and the
              button's disappearance is accounted for on screen too. */
           <p ref={endRef} tabIndex={-1} className={`pt-2 text-center text-xs text-neutral-500 ${focusRing}`}>
-            That is the whole thread.
+            No more comments
           </p>
         ) : null}
         {/* Rendered even when empty, so the live region exists before it has
@@ -371,7 +390,7 @@ export default function CommentSection({
       <ConfirmDialog
         open={deletingId !== null}
         title="Delete this comment?"
-        confirmLabel="Delete"
+        confirmLabel="Delete comment"
         busyLabel="Deleting…"
         onConfirm={() => (deletingId ? handleDelete(deletingId) : undefined)}
         onClose={() => setDeletingId(null)}

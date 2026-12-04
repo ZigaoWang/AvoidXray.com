@@ -1,4 +1,4 @@
-import { cache, Fragment } from 'react'
+import { cache } from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
@@ -14,10 +14,15 @@ import JsonLd from '@/components/JsonLd'
 import Avatar from '@/components/ui/Avatar'
 import FollowButton from '@/components/FollowButton'
 import ItemActions from '@/components/ItemActions'
+import SamplePhotosHeader from '@/components/SamplePhotosHeader'
 import { textLinkClass } from '@/components/ui/TextLink'
-import { pageTitleCompactClass, sectionHeadingClass } from '@/components/ui/PageHeader'
-import { PUBLIC_PHOTO } from '@/lib/photoVisibility'
+import { touchLink } from '@/components/ui/touch'
+import { pageTitleClass } from '@/components/ui/PageHeader'
+import Breadcrumb from '@/components/ui/Breadcrumb'
+import Badge from '@/components/ui/Badge'
+import { PUBLIC_PHOTO, visibleToViewer } from '@/lib/photoVisibility'
 import { ALBUM_TAB, FEED_FIRST_PAGE, feedScopeQuery, rollPhotoPage } from '@/lib/photoFeed'
+import { ownerTileBadges } from '@/lib/profileFeed'
 import { withLikeCounts } from '@/lib/counts'
 import { breadcrumbJsonLd, collectionJsonLd } from '@/lib/seo/jsonld'
 import { OG_BASE, OG_DEFAULT_IMAGE, SITE_URL } from '@/lib/seo/site'
@@ -28,9 +33,10 @@ import { shotDates } from '@/lib/rollHeader'
 import { PUBLIC_ROLL_SELECT, publicRollText } from '@/lib/publicRoll'
 
 /**
- * A roll, as anyone sees it: its name, its line and its published frames in
- * the owner's order. A roll with nothing published is a 404, for its owner
- * too, since this is the public page; Your photos lists the rest.
+ * A roll: its name, its line and its photos in the owner's order. Everyone
+ * sees its published photos, and a roll with none is a 404. Its owner sees
+ * the whole roll, with the photos nobody else can see marked, so a roll kept
+ * private is still a page for the person who shot it.
  */
 
 type Params = { params: Promise<{ id: string }> }
@@ -45,8 +51,14 @@ const loadRoll = cache(async (id: string) => {
   })
   if (!roll) return null
   const published = await prisma.photo.count({ where: { ...PUBLIC_PHOTO, rollId: id } })
-  return published > 0 ? { ...roll, published } : null
+  return { ...roll, published }
 })
+
+/** The signed-in viewer's id, or null. */
+async function viewerIdOf(): Promise<string | null> {
+  const session = await getServerSession(authOptions)
+  return session?.user ? (session.user as { id: string }).id : null
+}
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { id } = await params
@@ -54,6 +66,12 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   // status itself comes from src/proxy.ts, which checks before rendering.
   const roll = await loadRoll(id)
   if (!roll) notFound()
+  // Nothing published: only the owner gets a page, and it says nothing to a
+  // crawler or a link preview.
+  if (roll.published === 0) {
+    if ((await viewerIdOf()) !== roll.ownerId) notFound()
+    return { title: publicRollText(roll).name, robots: { index: false, follow: false } }
+  }
 
   const { name, line } = publicRollText(roll)
   const ownerName = roll.owner.name || roll.owner.username
@@ -78,19 +96,20 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function RollPage({ params }: Params) {
   const { id } = await params
-  const session = await getServerSession(authOptions)
-  const userId = session?.user ? (session.user as { id: string }).id : null
+  const userId = await viewerIdOf()
 
   const roll = await loadRoll(id)
   if (!roll) notFound()
 
   const isOwner = userId === roll.ownerId
+  if (!isOwner && roll.published === 0) notFound()
   // A block either way hides the roll, as it hides the owner's photos
   // everywhere else.
   if (!isOwner && (await hiddenUserIds(userId)).includes(roll.ownerId)) notFound()
 
-  const where = { ...PUBLIC_PHOTO, rollId: roll.id }
-  const [photos, followsOwner, userLikes] = await Promise.all([
+  // The owner's rule for the owner, the public one for everyone else.
+  const where = { ...(isOwner ? visibleToViewer(userId) : PUBLIC_PHOTO), rollId: roll.id }
+  const [photos, followsOwner, userLikes, total, tileBadges] = await Promise.all([
     rollPhotoPage(where, { take: FEED_FIRST_PAGE + 1 }),
     userId && !isOwner
       ? prisma.follow.findUnique({
@@ -101,6 +120,8 @@ export default async function RollPage({ params }: Params) {
     userId
       ? prisma.like.findMany({ where: { userId, photo: where }, select: { photoId: true } })
       : [],
+    isOwner ? prisma.photo.count({ where }) : roll.published,
+    isOwner ? ownerTileBadges(roll.ownerId, { rollId: roll.id }) : undefined,
   ])
   const hasMore = photos.length > FEED_FIRST_PAGE
   const firstPage = hasMore ? photos.slice(0, FEED_FIRST_PAGE) : photos
@@ -114,19 +135,19 @@ export default async function RollPage({ params }: Params) {
   // The header line with each catalog entry linked to its page.
   const shot = shotDates(formatRollDate(roll.shotFrom, roll.shotFromPrecision), formatRollDate(roll.shotTo, roll.shotToPrecision))
   const parts: React.ReactNode[] = [
-    shot || null,
+    shot ? <span>{shot}</span> : null,
     roll.filmStock && (
-      <Link href={canonicalFilmPath(roll.filmStock)} className={textLinkClass}>
+      <Link href={canonicalFilmPath(roll.filmStock)} className={`${textLinkClass} ${touchLink}`}>
         {displayName(roll.filmStock) ?? roll.filmStock.name}
       </Link>
     ),
     roll.camera && (
-      <Link href={canonicalCameraPath(roll.camera)} className={textLinkClass}>
+      <Link href={canonicalCameraPath(roll.camera)} className={`${textLinkClass} ${touchLink}`}>
         {displayName(roll.camera) ?? roll.camera.name}
       </Link>
     ),
     roll.lab && (
-      <Link href={`/labs/${roll.lab.slug}`} className={textLinkClass}>{roll.lab.name}</Link>
+      <Link href={`/labs/${roll.lab.slug}`} className={`${textLinkClass} ${touchLink}`}>{roll.lab.name}</Link>
     ),
   ].filter(Boolean)
 
@@ -150,28 +171,46 @@ export default async function RollPage({ params }: Params) {
       />
 
       <PageMain>
-        <Link href={`/${roll.owner.username}?tab=rolls`} className="text-neutral-500 hover:text-white text-sm mb-6 inline-block">
-          &larr; {isOwner ? 'Your rolls' : `@${roll.owner.username}'s rolls`}
-        </Link>
+        <Breadcrumb
+          trail={[
+            { href: '/', label: 'Home' },
+            { href: `/${roll.owner.username}`, label: ownerName },
+            { href: `/${roll.owner.username}?tab=rolls`, label: 'Rolls' },
+          ]}
+          current={name}
+        />
 
         {/* Opened like an album: the name, quiet lines under it, no panel. */}
-        <div className="flex items-start justify-between gap-4 mb-8">
-          <div className="min-w-0">
-            <h1 className={`${pageTitleCompactClass} leading-tight`}>{name}</h1>
+        {/* The title takes the row and the actions wrap under it when the
+            two do not both fit: beside a Share button on a phone the title
+            was squeezed to three lines. */}
+        <div className="mb-8 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+          <div className="min-w-0 flex-1 basis-80">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <h1 className={`${pageTitleClass} break-words leading-tight`}>{name}</h1>
+              {/* Said to the owner of a roll nobody else can open. */}
+              {isOwner && roll.published === 0 && <Badge>Private</Badge>}
+            </div>
 
+            {/* Each part carries the dot before it, and the list is pulled
+                left by one dot's width inside a clipping box, so the dot that
+                starts a wrapped line is cut off instead of leading it. The
+                padding keeps the links' focus rings inside the clip. */}
             {parts.length > 0 && (
-              <p className="mt-3 text-sm text-neutral-300">
-                {parts.map((part, i) => (
-                  <Fragment key={i}>
-                    {i > 0 && <span aria-hidden className="text-neutral-600"> · </span>}
-                    {part}
-                  </Fragment>
-                ))}
-              </p>
+              <div className="-mx-1 mt-2 overflow-hidden p-1">
+                <ul className="-ml-4 flex flex-wrap items-center text-sm text-neutral-300">
+                  {parts.map((part, i) => (
+                    <li key={i} className="flex items-center">
+                      <span aria-hidden className="w-4 shrink-0 text-center text-neutral-600">·</span>
+                      {part}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
 
             <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1">
-              <Link href={`/${roll.owner.username}`} className="group inline-flex items-center gap-2">
+              <Link href={`/${roll.owner.username}`} className={`group inline-flex items-center gap-2 ${touchLink}`}>
                 <Avatar src={roll.owner.avatar} name={ownerName} size={24} />
                 <span className="text-sm text-neutral-300 group-hover:text-white transition-colors">
                   {roll.owner.name || `@${roll.owner.username}`}
@@ -183,18 +222,13 @@ export default async function RollPage({ params }: Params) {
             </div>
           </div>
 
-          <div className="-mr-2 shrink-0">
-            <ItemActions label={`Actions for ${name}`} copyLink={rollPath} />
+          <div className="-mr-2 ml-auto shrink-0">
+            <ItemActions label={`Actions for ${name}`} copyLink={rollPath} copyLinkPrivate={isOwner && roll.published === 0} />
           </div>
         </div>
 
         <div>
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-            <h2 className={sectionHeadingClass}>Photos</h2>
-            <span className="text-neutral-500 text-sm">
-              {roll.published} {roll.published === 1 ? 'photo' : 'photos'}
-            </span>
-          </div>
+          <SamplePhotosHeader title="Photos" count={total} />
 
           {/* The roll is the list being browsed, so a photo's prev/next walk
               it in this order. ALBUM_TAB keeps the grid from writing a date or
@@ -204,7 +238,13 @@ export default async function RollPage({ params }: Params) {
             initialPhotos={initialPhotos}
             initialOffset={hasMore ? FEED_FIRST_PAGE : null}
             tab={ALBUM_TAB}
-            scopeQuery={feedScopeQuery({ rollId: roll.id })}
+            // The owner's pages carry their username too: /api/photos widens a
+            // feed to private photos only for a username scope that is the
+            // viewer's own, and without it the owner's later pages came back
+            // public only.
+            scopeQuery={feedScopeQuery(isOwner ? { rollId: roll.id, username: roll.owner.username } : { rollId: roll.id })}
+            tileBadges={tileBadges}
+            emptyMessage="No photos in this roll"
           />
         </div>
       </PageMain>

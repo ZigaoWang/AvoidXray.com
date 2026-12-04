@@ -97,12 +97,22 @@ export interface RowLink {
   title: string
 }
 
+/**
+ * One column of a section's table: the row field it reads and the header it
+ * shows. Named rather than derived from the field, because `isAdmin` and
+ * `photoCount` split at their capitals read as "Is Admin" and "Photo Count".
+ */
+export interface Column {
+  key: string
+  label: string
+}
+
 export interface ResourceSpec {
   label: string
   /** Plural noun for empty states and counts. */
   plural: string
   /** Columns shown in the table, in order. */
-  columns: readonly string[]
+  columns: readonly Column[]
   /**
    * Fields matched by the search box, all case-insensitive `contains`. The id
    * always matches exactly; a dotted path reaches through a relation.
@@ -164,7 +174,7 @@ export const VALUE_LABELS: Record<string, Record<string, string>> = {
   manufacturerStatus: {
     SAME_AS_BRAND: 'The brand itself', KNOWN: 'Confirmed', ATTRIBUTED: 'Reported', UNKNOWN: 'Not established',
   },
-  visibility: { PUBLIC: 'Published', PRIVATE: 'Private' },
+  visibility: { PUBLIC: 'Public', PRIVATE: 'Private' },
   imageStatus: { none: 'No image', pending: 'Pending review', approved: 'Approved', rejected: 'Rejected' },
   status: { OPEN: 'Open', RESOLVED: 'Resolved', DISMISSED: 'Dismissed' },
   reason: {
@@ -176,7 +186,7 @@ export const VALUE_LABELS: Record<string, Record<string, string>> = {
     OTHER: 'Something else',
   },
   target: { photo: 'Photo', comment: 'Comment', user: 'User', note: 'Community note' },
-  targetType: { camera: 'Camera', filmstock: 'Film stock' },
+  targetType: { camera: 'Camera', filmstock: 'Film' },
 }
 
 /** The readable form of a stored value, or the value itself. */
@@ -207,8 +217,14 @@ export const ADMIN_RESOURCES = {
   users: {
     label: 'User',
     plural: 'Users',
-    description: 'Accounts, their roles and verification state.',
-    columns: ['username', 'name', 'email', 'isAdmin', 'emailVerified', 'photoCount', 'createdAt'],
+    description: 'Accounts, their roles and whether their email is confirmed.',
+    // The email is drawn under the username rather than in a column of its own.
+    columns: [
+      { key: 'username', label: 'Account' },
+      { key: 'isAdmin', label: 'Admin' },
+      { key: 'emailVerified', label: 'Email confirmed' },
+      { key: 'photoCount', label: 'Photos' },
+    ],
     searchFields: ['username', 'name', 'email'],
     orderBy: { createdAt: 'desc' },
     deletable: true,
@@ -220,7 +236,7 @@ export const ADMIN_RESOURCES = {
       instagram: { kind: 'text', label: 'Instagram', maxLength: 30 },
       twitter: { kind: 'text', label: 'X / Twitter', maxLength: 30 },
       isAdmin: { kind: 'boolean', label: 'Administrator' },
-      emailVerified: { kind: 'boolean', label: 'Email verified', help: 'Turn on to let someone in without the email round trip.' },
+      emailVerified: { kind: 'boolean', label: 'Email confirmed', help: 'Turn on to let someone in without confirming their email.' },
     },
     /*
       Uploading into someone else's account.
@@ -243,8 +259,17 @@ export const ADMIN_RESOURCES = {
   photos: {
     label: 'Photo',
     plural: 'Photos',
-    description: 'Every uploaded frame, including unpublished drafts.',
-    columns: ['thumbnail', 'caption', 'owner', 'camera', 'filmStock', 'visibility', 'uploadComplete', 'createdAt'],
+    description: 'Every uploaded photo, including unfinished uploads.',
+    columns: [
+      { key: 'thumbnail', label: 'Photo' },
+      { key: 'caption', label: 'Caption' },
+      { key: 'owner', label: 'Owner' },
+      { key: 'camera', label: 'Camera' },
+      { key: 'filmStock', label: 'Film' },
+      { key: 'visibility', label: 'Who can see this' },
+      { key: 'uploadComplete', label: 'Finished' },
+      { key: 'createdAt', label: 'Uploaded' },
+    ],
     searchFields: ['caption', 'user.username', 'camera.name', 'filmStock.name'],
     orderBy: { createdAt: 'desc' },
     deletable: true,
@@ -254,21 +279,16 @@ export const ADMIN_RESOURCES = {
       // which meant looking one up elsewhere and pasting it in to change a
       // photo's camera.
       cameraId: { kind: 'reference', label: 'Camera', source: 'cameras', help: 'Leave blank to unset.' },
-      filmStockId: { kind: 'reference', label: 'Film stock', source: 'films', help: 'Leave blank to unset.' },
+      filmStockId: { kind: 'reference', label: 'Film', source: 'films', help: 'Leave blank to unset.' },
       takenDate: { kind: 'date', label: 'Date taken' },
-      visibility: { kind: 'enum', label: 'Visibility', options: VISIBILITY },
-      uploadComplete: { kind: 'boolean', label: 'Upload complete', help: 'Unfinished uploads are deleted an hour after upload.' },
+      visibility: { kind: 'enum', label: 'Who can see this', options: VISIBILITY },
+      // uploadComplete is deliberately not editable. The hourly cleanup
+      // deletes every unfinished upload older than an hour with its files, so
+      // unticking it on a published photo was a delete with no confirmation,
+      // and ticking it published someone's upload before they had finished it.
     },
     bulkActions: [
-      { label: 'Mark upload complete', patch: { uploadComplete: true }, tone: 'primary' },
-      {
-        label: 'Mark as draft',
-        patch: { uploadComplete: false },
-        // Worth stopping for: the hourly cleanup deletes unpublished photos and
-        // their files, so this is a delayed delete rather than a hidden state.
-        confirm: 'Drafts are deleted an hour after they were uploaded. Continue?',
-      },
-      { label: 'Publish', patch: { visibility: 'PUBLIC' } },
+      { label: 'Make public', patch: { visibility: 'PUBLIC' } },
       { label: 'Make private', patch: { visibility: 'PRIVATE' } },
     ],
   },
@@ -277,7 +297,13 @@ export const ADMIN_RESOURCES = {
     label: 'Comment',
     plural: 'Comments',
     description: 'Comments left on photos.',
-    columns: ['photoThumb', 'content', 'author', 'photo', 'createdAt'],
+    columns: [
+      { key: 'content', label: 'Comment' },
+      { key: 'author', label: 'Author' },
+      // The thumbnail and the caption in one cell: they name the same thing.
+      { key: 'photo', label: 'On' },
+      { key: 'createdAt', label: 'Posted' },
+    ],
     searchFields: ['content', 'user.username'],
     orderBy: { createdAt: 'desc' },
     deletable: true,
@@ -290,7 +316,15 @@ export const ADMIN_RESOURCES = {
     label: 'Camera',
     plural: 'Cameras',
     description: 'The camera catalog. Edits here apply immediately.',
-    columns: ['name', 'brand', 'bodyType', 'format', 'year', 'photoCount', 'imageStatus'],
+    columns: [
+      { key: 'name', label: 'Name' },
+      { key: 'brand', label: 'Brand' },
+      { key: 'bodyType', label: 'Body type' },
+      { key: 'format', label: 'Format' },
+      { key: 'year', label: 'Year' },
+      { key: 'photoCount', label: 'Photos' },
+      { key: 'imageStatus', label: 'Image' },
+    ],
     searchFields: ['name', 'brand'],
     orderBy: { name: 'asc' },
     deletable: true,
@@ -330,17 +364,26 @@ export const ADMIN_RESOURCES = {
       // Offered by the suggest-edit form, so it has to be writable here: this
       // list is the allowlist every write path checks against, and a field
       // missing from it is discarded without a word.
-      defaultFilmStockId: { kind: 'reference', label: 'Default film stock', source: 'films', help: 'For fixed-stock bodies such as disposables. Leave blank otherwise.' },
+      defaultFilmStockId: { kind: 'reference', label: 'Default film', source: 'films', help: 'For fixed-stock bodies such as disposables. Leave blank otherwise.' },
       description: { kind: 'longtext', label: 'Description', maxLength: 4000 },
       imageStatus: { kind: 'enum', label: 'Image status', options: IMAGE_STATUS },
     },
   },
 
   films: {
-    label: 'Film stock',
-    plural: 'Film stocks',
+    label: 'Film',
+    plural: 'Films',
     description: 'The film catalog. Process is required by the schema.',
-    columns: ['name', 'madeBy', 'iso', 'process', 'colorBalance', 'sources', 'photoCount', 'imageStatus'],
+    columns: [
+      { key: 'name', label: 'Name' },
+      { key: 'madeBy', label: 'Made by' },
+      { key: 'iso', label: 'ISO' },
+      { key: 'process', label: 'Process' },
+      { key: 'colorBalance', label: 'Color balance' },
+      { key: 'sources', label: 'Cited fields' },
+      { key: 'photoCount', label: 'Photos' },
+      { key: 'imageStatus', label: 'Image' },
+    ],
     searchFields: ['name', 'brand', 'manufacturer'],
     orderBy: { name: 'asc' },
     deletable: true,
@@ -392,9 +435,15 @@ export const ADMIN_RESOURCES = {
     label: 'Brand',
     plural: 'Brands',
     description:
-      'The makers a camera or film stock can point at. One list, because a company like Kodak really does make both. ' +
+      'The makers a camera or film can point at. One list, because a company like Kodak really does make both. ' +
       'Films sold is what carries the name on the box; films made is what it coats for somebody else.',
-    columns: ['name', 'aliases', 'cameras', 'filmsSold', 'filmsMade'],
+    columns: [
+      { key: 'name', label: 'Name' },
+      { key: 'aliases', label: 'Also known as' },
+      { key: 'cameras', label: 'Cameras' },
+      { key: 'filmsSold', label: 'Films sold' },
+      { key: 'filmsMade', label: 'Films made' },
+    ],
     searchFields: ['name'],
     orderBy: { name: 'asc' },
     deletable: true,
@@ -410,7 +459,15 @@ export const ADMIN_RESOURCES = {
     label: 'Lab',
     plural: 'Labs',
     description: 'The labs that develop and scan film. Edits here apply immediately and are recorded as revisions.',
-    columns: ['name', 'aliases', 'city', 'country', 'website', 'photoCount', 'rollCount'],
+    columns: [
+      { key: 'name', label: 'Name' },
+      { key: 'aliases', label: 'Also known as' },
+      { key: 'city', label: 'City' },
+      { key: 'country', label: 'Country' },
+      { key: 'website', label: 'Website' },
+      { key: 'photoCount', label: 'Photos' },
+      { key: 'rollCount', label: 'Rolls' },
+    ],
     // Not aliases: an array column cannot take a case-insensitive contains.
     searchFields: ['name', 'city', 'country'],
     orderBy: { name: 'asc' },
@@ -430,8 +487,15 @@ export const ADMIN_RESOURCES = {
   albums: {
     label: 'Album',
     plural: 'Albums',
-    description: 'Collections. Featured albums surface on the home page.',
-    columns: ['name', 'owner', 'public', 'featured', 'photoCount', 'createdAt'],
+    description: 'Albums by everyone. Featured albums surface on the home page.',
+    columns: [
+      { key: 'name', label: 'Name' },
+      { key: 'owner', label: 'Owner' },
+      { key: 'public', label: 'Public' },
+      { key: 'featured', label: 'Featured' },
+      { key: 'photoCount', label: 'Photos' },
+      { key: 'createdAt', label: 'Created' },
+    ],
     searchFields: ['name', 'description', 'user.username'],
     orderBy: { createdAt: 'desc' },
     deletable: true,
@@ -452,8 +516,15 @@ export const ADMIN_RESOURCES = {
   reports: {
     label: 'Report',
     plural: 'Reports',
-    description: 'Content flagged by readers. Resolve or dismiss each one.',
-    columns: ['target', 'reason', 'summary', 'reporter', 'status', 'createdAt'],
+    description: 'Content reported by readers. Resolve or dismiss each one.',
+    columns: [
+      { key: 'target', label: 'Type' },
+      { key: 'reason', label: 'Reason' },
+      { key: 'summary', label: 'Reported' },
+      { key: 'reporter', label: 'Reported by' },
+      { key: 'status', label: 'Status' },
+      { key: 'createdAt', label: 'Filed' },
+    ],
     searchFields: ['detail'],
     orderBy: { createdAt: 'desc' },
     deletable: true,
@@ -476,8 +547,14 @@ export const ADMIN_RESOURCES = {
   notes: {
     label: 'Community note',
     plural: 'Community notes',
-    description: 'Notes left on cameras and film stocks.',
-    columns: ['content', 'author', 'about', 'votes', 'createdAt'],
+    description: 'Notes left on cameras and films.',
+    columns: [
+      { key: 'content', label: 'Note' },
+      { key: 'author', label: 'Author' },
+      { key: 'about', label: 'On' },
+      { key: 'votes', label: 'Votes' },
+      { key: 'createdAt', label: 'Posted' },
+    ],
     searchFields: ['content', 'user.username'],
     orderBy: { createdAt: 'desc' },
     deletable: true,
@@ -541,10 +618,6 @@ export const UNIQUE_FIELDS: Partial<Record<ResourceName, readonly string[]>> = {
 export function isResourceName(value: string): value is ResourceName {
   return Object.prototype.hasOwnProperty.call(ADMIN_RESOURCES, value)
 }
-
-export const RESOURCE_ORDER: readonly ResourceName[] = [
-  'reports', 'photos', 'users', 'comments', 'cameras', 'films', 'brands', 'labs', 'albums', 'notes',
-]
 
 /** The resource behind each catalog record a contributor can edit or add. */
 export const CATALOG_RESOURCE = {

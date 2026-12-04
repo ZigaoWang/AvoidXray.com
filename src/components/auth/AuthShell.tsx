@@ -32,10 +32,11 @@ export default function AuthShell({
   footer,
 }: {
   title: string
-  subtitle: string
+  /** One line on what the page is for. Left out where the form says it. */
+  subtitle?: string
   showcase: AuthShowcase
   children: React.ReactNode
-  /** The line under the form — "No account? Join". */
+  /** The line under the form: "No account? Create account". */
   footer?: React.ReactNode
 }) {
   const { photos } = showcase
@@ -63,41 +64,55 @@ export default function AuthShell({
               more thing to read on a screen that asks for an email address. */}
           <header>
             <Link href="/" className={`inline-block ${focusRing}`} aria-label="AvoidXray home">
-              <Image src="/logo.svg" alt="AvoidXray" width={112} height={22} priority />
+              <Image src="/logo.svg" alt="AvoidXray" width={160} height={32} priority />
             </Link>
           </header>
 
           {/*
-            The photographs, below lg: a short window onto the same packed
-            collage, fading out at the bottom.
+            The photographs, below lg.
 
-            The height is fixed and the columns are fed twelve frames, which
-            overflows it even on a 375px screen holding nothing but panoramas —
-            checked, because an under-filled band is the notch again. Letting the packing decide
-            the height instead left the three columns ending at three different
-            heights, which on six photographs is not a contact sheet, it is a
-            black notch in the corner.
+            On a phone, one row of three, each in the 3:2 box nearly every
+            photograph on the site already is. It was a 96px window onto the
+            packed collage, and at a phone's width a 3:2 frame is about 72px
+            tall, so a sliver of the second row showed under the fade and read
+            as cut off. One whole row cannot be cut, and stays short enough to
+            keep Sign in above the fold on a small phone.
 
-            The fade is what makes the cut deliberate. A hard edge across the
-            middle of a photograph reads as a bug; a fade into the page reads
-            as more of them below.
+            From sm to lg, a taller window onto the same packed collage, fading
+            out at the bottom. The height is fixed and the columns are fed
+            twelve frames, so they always overflow it and never end at three
+            different heights. The fade is what makes that cut deliberate: a
+            hard edge across a photograph reads as a bug, a fade into the page
+            reads as more of them below.
 
-            Aligned to the form's own measure, so its edges line up with the
-            fields under it.
+            Both are aligned to the form's own measure, so their edges line up
+            with the fields under them.
           */}
           {hasPhotos && (
-            <div className="relative mt-8 h-44 overflow-hidden sm:h-52 lg:hidden" aria-hidden>
-              <Collage photos={photos.slice(0, 12)} columns={3} sizes="34vw" fill />
-              <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-page via-page/80 to-transparent" />
-            </div>
+            <>
+              <div className="mt-8 grid grid-cols-3 gap-2 sm:hidden" aria-hidden>
+                {photos.slice(0, 3).map(photo => (
+                  <ShowcaseTile key={photo.id} photo={photo} sizes="34vw" aspect="3 / 2" />
+                ))}
+              </div>
+              <div className="relative mt-8 hidden h-52 overflow-hidden sm:block lg:hidden" aria-hidden>
+                <Collage photos={photos.slice(0, 12)} columns={3} sizes="34vw" fill />
+                <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-page via-page/80 to-transparent" />
+              </div>
+            </>
           )}
 
           <main id="main-content" tabIndex={-1} className="flex flex-1 items-center pt-8 pb-12 outline-none lg:py-12">
-            <div className="w-full lg:max-w-sm">
-              <h1 className={pageTitleClass}>{title}</h1>
-              <p className="mt-3 mb-8 text-neutral-400">{subtitle}</p>
-              {children}
-              {footer && <div className="mt-6 text-sm text-neutral-500">{footer}</div>}
+            {/* The heading is not held to the form's measure: at 384px a
+                four-word title such as "Forgot your password?" broke onto a
+                second line beside a column with room to spare. */}
+            <div className="w-full">
+              <h1 className={`${pageTitleClass} ${subtitle ? '' : 'mb-8'}`}>{title}</h1>
+              <div className="lg:max-w-sm">
+                {subtitle && <p className="mt-3 mb-8 text-neutral-400">{subtitle}</p>}
+                {children}
+                {footer && <div className="mt-6 text-sm text-neutral-500">{footer}</div>}
+              </div>
             </div>
           </main>
         </div>
@@ -162,24 +177,36 @@ function Collage({
       {cols.map((col, i) => (
         <div key={i} className="flex flex-1 flex-col gap-2">
           {col.map(photo => (
-            <div
-              key={photo.id}
-              className="relative w-full flex-shrink-0 overflow-hidden bg-neutral-900"
-              style={{ aspectRatio: `${photo.width} / ${photo.height}` }}
-            >
-              <Image unoptimized
-                src={photo.thumbnailPath}
-                alt=""
-                fill
-                sizes={sizes}
-                className="object-cover"
-                placeholder={photo.blurHash ? 'blur' : 'empty'}
-                blurDataURL={blurHashToDataURL(photo.blurHash)}
-              />
-            </div>
+            <ShowcaseTile key={photo.id} photo={photo} sizes={sizes} aspect={`${photo.width} / ${photo.height}`} />
           ))}
         </div>
       ))}
+    </div>
+  )
+}
+
+/** One photograph of the showcase, in a box sized before it loads. */
+function ShowcaseTile({
+  photo,
+  sizes,
+  aspect,
+}: {
+  photo: AuthShowcase['photos'][number]
+  sizes: string
+  /** The box's CSS aspect ratio: the photograph's own, or the row's. */
+  aspect: string
+}) {
+  return (
+    <div className="relative w-full flex-shrink-0 overflow-hidden bg-neutral-900" style={{ aspectRatio: aspect }}>
+      <Image unoptimized
+        src={photo.thumbnailPath}
+        alt=""
+        fill
+        sizes={sizes}
+        className="object-cover"
+        placeholder={photo.blurHash ? 'blur' : 'empty'}
+        blurDataURL={blurHashToDataURL(photo.blurHash)}
+      />
     </div>
   )
 }

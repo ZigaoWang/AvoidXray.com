@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/db'
 import { Prisma } from '@prisma/client'
 import type { ProfileSort } from '@/lib/profileView'
+import type { TileBadge } from '@/components/MasonryGrid'
 import {
   previewPhotosByGear,
   groupPreviews,
@@ -202,4 +203,48 @@ export async function getProfileFirstPage(
     ORDER BY ${orderBy}
     LIMIT ${take}
   `
+}
+
+/**
+ * The owner's own photos that nobody else can see, keyed by id, with what to
+ * mark on each tile: "Private", "Waiting for review" or "Hidden after review".
+ *
+ * Only ever called for the owner looking at their own work. Read as one list
+ * rather than carried on each photo, because the grid pages in more photos
+ * from /api/photos as the owner scrolls, and every page has to be marked the
+ * same way as the first. Drafts and the trash are left out, as the owner's
+ * grids leave them out.
+ */
+export async function ownerTileBadges(
+  userId: string,
+  where: Prisma.PhotoWhereInput = {}
+): Promise<Record<string, TileBadge>> {
+  const rows = await prisma.photo.findMany({
+    where: {
+      ...where,
+      userId,
+      kind: 'COMMUNITY',
+      uploadComplete: true,
+      deletedAt: null,
+      NOT: { visibility: 'PUBLIC', screening: 'CLEAR' },
+    },
+    select: { id: true, visibility: true, screening: true },
+  })
+  return Object.fromEntries(rows.map(row => [
+    row.id,
+    row.screening === 'REJECTED' ? { label: 'Hidden after review', tone: 'warningSolid' as const }
+    : row.screening !== 'CLEAR' ? { label: 'Waiting for review', tone: 'warningSolid' as const }
+    : { label: 'Private', tone: 'neutral' as const },
+  ]))
+}
+
+/**
+ * `visibleToViewer` as a raw-SQL fragment over unaliased Photo columns, for
+ * the preview strips on cards: public and cleared photos, plus the viewer's
+ * own. With no viewer it is the strictly public rule.
+ */
+export function visibleToViewerSql(viewerId: string | null | undefined): Prisma.Sql {
+  return viewerId
+    ? Prisma.sql`kind = 'community' AND "uploadComplete" AND "deletedAt" IS NULL AND ((visibility = 'public' AND screening = 'clear') OR "userId" = ${viewerId})`
+    : Prisma.sql`kind = 'community' AND "uploadComplete" AND "deletedAt" IS NULL AND visibility = 'public' AND screening = 'clear'`
 }

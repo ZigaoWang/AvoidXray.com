@@ -10,9 +10,11 @@ import type { Metadata } from 'next'
 import { SITE_URL, OG_DEFAULT_IMAGE } from '@/lib/seo/site'
 import { visiblePhotoCountsByAlbum } from '@/lib/counts'
 import { parseIntParam } from '@/lib/validation'
-import EmptyState from '@/components/ui/EmptyState'
+import EmptyState, { AlbumIcon } from '@/components/ui/EmptyState'
 import AlbumCard, { AlbumByline } from '@/components/AlbumCard'
 import Pager from '@/components/ui/Pager'
+import GridToolbar from '@/components/GridToolbar'
+import { plural } from '@/lib/plural'
 import PageShell from '@/components/PageShell'
 import PageMain from '@/components/PageMain'
 
@@ -155,18 +157,15 @@ export default async function DiscoverAlbumsPage({
     <PageShell header={<Header />}>
 
       <PageMain>
-        <PageHeader
-          title="Albums"
-          description="Photo albums put together by the community."
-        />
+        <PageHeader title="Albums" />
+
+        {/* The count the film, camera and lab indexes carry, in the same
+            place. Nothing to sort or filter by yet. */}
+        {totalAlbums > 0 && <GridToolbar count={plural(totalAlbums, 'album')} />}
 
         {albums.length === 0 ? (
           <EmptyState
-            icon={
-              <svg className="h-16 w-16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
-              </svg>
-            }
+            icon={<AlbumIcon />}
             // A page number past the end is reachable by typing one, and by
             // following a link to a page that has since emptied out. Without
             // the way back it is a dead end with no albums and no pager.

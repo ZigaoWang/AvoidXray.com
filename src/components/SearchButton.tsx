@@ -91,14 +91,16 @@ export default function SearchButton({ variant }: { variant: 'icon' | 'text' }) 
         </button>
       )}
 
-      {/* Always in the page, for the reason above; a dialog only while open.
+      {/* Always in the page, for the reason above; a dialog only while open,
+          in its role too: closed and still called a dialog, it made every
+          "is a dialog open" check on the site answer yes.
           pt for the status bar, as the header it covers has: without it the
           field sat under the clock on a notched phone. */}
       <div
         ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Search"
+        role={open ? 'dialog' : undefined}
+        aria-modal={open ? true : undefined}
+        aria-label={open ? 'Search' : undefined}
         aria-hidden={!open}
         className={`fixed inset-x-0 top-0 z-[60] border-b border-neutral-800 bg-page pt-[env(safe-area-inset-top)] transition-opacity ${
           open ? 'opacity-100' : 'pointer-events-none opacity-0'
@@ -126,8 +128,8 @@ export default function SearchButton({ variant }: { variant: 'icon' | 'text' }) 
             tabIndex={open ? 0 : -1}
             enterKeyHint="search"
             autoComplete="off"
-            aria-label="Search photos, people and gear"
-            placeholder="Search photos, people, gear"
+            aria-label="Search photos, people, cameras and films"
+            placeholder="Photos, people, cameras, films"
             // 16px, so iOS does not zoom the page in when the field is focused.
             className="h-11 min-w-0 flex-1 bg-transparent text-base text-white placeholder-neutral-500 outline-none"
           />

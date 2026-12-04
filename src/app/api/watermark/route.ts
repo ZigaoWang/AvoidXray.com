@@ -12,6 +12,7 @@ import { clientIp, enforceLimit } from '@/lib/rateLimit'
 import { LIMITS } from '@/lib/rateLimitPolicy'
 import { asInt } from '@/lib/requestBody'
 import { displayName } from '@/lib/seo/alt'
+import { formatCaptureDate } from '@/lib/formatDate'
 import { filmTypeLabel } from '@/lib/filmFields'
 import {
   renderExport,
@@ -265,7 +266,7 @@ export async function GET(req: NextRequest) {
           ? new Date(photo.takenDate)
           : null
       if (when && !Number.isNaN(when.getTime())) {
-        date = when.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })
+        date = formatCaptureDate(when)
       }
     }
 

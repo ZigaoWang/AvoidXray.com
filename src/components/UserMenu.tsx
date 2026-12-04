@@ -2,6 +2,7 @@
 
 import { signOut } from 'next-auth/react'
 import { focusRing } from '@/components/ui/focus'
+import { touchSquare } from '@/components/ui/touch'
 import { MenuList, useMenu, type MenuItem } from '@/components/ui/OverflowMenu'
 import Avatar from '@/components/ui/Avatar'
 
@@ -39,7 +40,8 @@ export default function UserMenu({ username, name, avatar }: UserMenuProps) {
       <button
         {...menu.trigger}
         aria-label={`Account menu for ${name || username}`}
-        className={`flex h-8 w-8 items-center justify-center overflow-hidden bg-neutral-800 text-sm font-bold
+        // 44px under a finger, for a touch laptop wide enough to show it.
+        className={`flex h-8 w-8 ${touchSquare} items-center justify-center overflow-hidden bg-neutral-800 text-sm font-bold
                     text-white transition-colors hover:bg-neutral-700 ${focusRing}`}
       >
         <Avatar src={avatar} name={name || username} size={32} className="bg-transparent" />

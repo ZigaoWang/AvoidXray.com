@@ -12,6 +12,9 @@ import type { EntityType } from '@prisma/client'
  * on the client would be one request per field; it is assembled here instead.
  */
 
+/** Proposals returned at once, oldest first. */
+const QUEUE_LIMIT = 100
+
 const ENTITY_RESOURCE = { FILM_STOCK: 'films', CAMERA: 'cameras', LAB: 'labs' } as const
 
 /** The record a revision targets, by entity type. */
@@ -39,12 +42,16 @@ export async function GET() {
   const denied = await requireAdmin()
   if (denied) return denied
 
-  const revisions = await prisma.revision.findMany({
-    where: { status: 'PENDING' },
-    orderBy: { submittedAt: 'asc' },
-    include: { submittedBy: { select: { username: true } } },
-    take: 100,
-  })
+  const [revisions, waiting] = await Promise.all([
+    prisma.revision.findMany({
+      where: { status: 'PENDING' },
+      orderBy: { submittedAt: 'asc' },
+      include: { submittedBy: { select: { username: true } } },
+      take: QUEUE_LIMIT,
+    }),
+    // The whole queue, so the screen can say when it is showing only part of it.
+    prisma.revision.count({ where: { status: 'PENDING' } }),
+  ])
 
   // Grouped so one query per entity type serves the whole page, rather than one
   // per revision. A generated batch is dozens of proposals at once and this
@@ -131,5 +138,5 @@ export async function GET() {
     }
   })
 
-  return NextResponse.json({ revisions: rows })
+  return NextResponse.json({ revisions: rows, waiting })
 }

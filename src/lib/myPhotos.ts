@@ -16,7 +16,7 @@ export type MyPhotosSort = 'uploaded' | 'taken' | 'oldest'
 
 export interface MyPhotosQuery {
   search: string
-  /** One of the state pills: drafts, private, untagged, published. */
+  /** One of the state filters: drafts (not finished), private, untagged (no camera or film), published. */
   filter: string
   cameraId: string
   filmStockId: string
@@ -40,10 +40,9 @@ export function parseMyPhotosQuery(params: URLSearchParams): MyPhotosQuery {
 /**
  * What the words in the search box are allowed to match.
  *
- * Captions alone, before this — and 206 of the library's 1076 photographs have
- * one, so for four frames in five the box could not find anything at all. What
- * somebody types on this screen is almost always a camera or a film, because
- * fixing those is what the screen is for.
+ * Captions, cameras and films. Most photos have no caption, and what somebody
+ * types on this screen is usually a camera or a film, because fixing those is
+ * what the screen is for.
  */
 function searchClause(search: string): Prisma.PhotoWhereInput[] {
   if (!search) return []
@@ -77,9 +76,9 @@ function stateClause(filter: string): Prisma.PhotoWhereInput[] {
  * Every narrowing, combined with AND.
  *
  * AND rather than spreading each clause onto one object, because two of them —
- * the search and the "missing gear" pill — are themselves an OR. Spread, the
- * second `OR` key silently replaced the first, so searching while that pill was
- * lit returned everything missing gear whether or not it matched the search.
+ * the search and the "No camera or film" filter — are themselves an OR. Spread,
+ * the second `OR` key silently replaced the first, so searching with that
+ * filter on returned everything it matched whether or not the search did.
  */
 export function myPhotosWhere(userId: string, query: MyPhotosQuery): Prisma.PhotoWhereInput {
   const clauses: Prisma.PhotoWhereInput[] = [
@@ -89,7 +88,6 @@ export function myPhotosWhere(userId: string, query: MyPhotosQuery): Prisma.Phot
     ...(query.cameraId ? [{ cameraId: query.cameraId }] : []),
     ...(query.filmStockId ? [{ filmStockId: query.filmStockId }] : []),
   ]
-  // The Trash is its own page; a trashed photo is not one to edit or file.
   const own = { userId, deletedAt: null }
   return clauses.length ? { ...own, AND: clauses } : own
 }
@@ -98,8 +96,8 @@ export function myPhotosWhere(userId: string, query: MyPhotosQuery): Prisma.Phot
  * The order the grid is in, always ending in the id.
  *
  * A roll is a day rather than an upload batch, so date taken has to be
- * offerable — and it is shared by every frame on that roll and null on three
- * quarters of the library, while createdAt is shared across a bulk upload.
+ * offerable — and it is shared by every photo on that roll and null on most
+ * photos, while createdAt is shared across a bulk upload.
  * Neither is unique, and an order with no unique tiebreak lets paging show one
  * row twice and never show another, which looks like data loss and is not.
  */

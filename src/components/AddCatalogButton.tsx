@@ -5,11 +5,11 @@ import { useRouter } from 'next/navigation'
 import Button from '@/components/ui/Button'
 import { useAddCatalogItem } from '@/components/AddCatalogItem'
 
-const NOUN = { camera: 'camera', film: 'film stock' } as const
+const NOUN = { camera: 'camera', film: 'film' } as const
 const SECTION = { camera: 'cameras', film: 'films' } as const
 
 /**
- * The one primary action on the film stock and camera indexes: add what is
+ * The one primary action on the film and camera indexes: add what is
  * missing, through the same form and review as every other picker, then go to
  * its page. Shown to signed-in visitors only.
  */

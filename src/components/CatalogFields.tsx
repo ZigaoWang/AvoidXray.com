@@ -3,8 +3,10 @@
 import { useEffect, useState } from 'react'
 import Combobox from '@/components/Combobox'
 import FieldLabel, { FieldCaption, fieldLabelClass } from '@/components/ui/FieldLabel'
-import { checkboxClass, FieldError, FieldHint, fieldClass, fieldClassMultiline } from '@/components/ui/Field'
+import { checkboxClass, FieldError, FieldHint, FieldInput, FieldTextarea, fieldClass } from '@/components/ui/Field'
 import { focusRingInset } from '@/components/ui/focus'
+import { touchMinHeight } from '@/components/ui/touch'
+import { plural } from '@/lib/plural'
 import { apiErrorMessage } from '@/lib/apiError'
 import { FORMATS } from '@/lib/constants'
 import {
@@ -120,10 +122,11 @@ function DetailPanel({
   return (
     <details open={defaultOpen} className="group border border-neutral-800 bg-neutral-900/40">
       <summary
-        className={`cursor-pointer list-none px-4 py-3 ${focusRingInset}
+        className={`cursor-pointer list-none px-4 py-3 ${touchMinHeight} ${focusRingInset}
                     hover:bg-neutral-900/60 [&::-webkit-details-marker]:hidden`}
       >
-        <h3 className="inline-flex items-center gap-3 align-middle text-xs font-bold uppercase tracking-wide text-neutral-400">
+        {/* Sentence case: a section title, not the eyebrow over a value. */}
+        <h3 className="inline-flex items-center gap-3 align-middle text-sm font-semibold text-neutral-200">
           <svg
             className="h-4 w-4 flex-shrink-0 text-neutral-500 transition-transform group-open:rotate-90"
             fill="none"
@@ -142,7 +145,7 @@ function DetailPanel({
             this replaces left the number belonging to nothing. */}
         {filled > 0 && (
           <span className="ml-3 align-middle text-xs text-neutral-500">
-            {filled} field{filled === 1 ? '' : 's'} filled
+            {plural(filled, 'field')} filled
           </span>
         )}
       </summary>
@@ -176,6 +179,7 @@ export default function CatalogFields({
   nameRef,
   onIdentityBlur,
   afterIdentity,
+  errors = {},
 }: {
   type: CatalogType
   draft: CatalogDraft
@@ -203,6 +207,8 @@ export default function CatalogFields({
    * filled the form in, by which point it could no longer save them the work.
    */
   afterIdentity?: React.ReactNode
+  /** What a pressed submit found missing, said under the field it is about. */
+  errors?: Partial<Record<'name' | 'maker' | 'process', string>>
 }) {
   const isCamera = type === 'camera'
   const [brands, setBrands] = useState<Array<{ id: string; name: string }>>([])
@@ -251,7 +257,7 @@ export default function CatalogFields({
       )
       setBrandsError(brandRows ? null : 'The brand list could not be loaded. Reload the page to pick a maker.')
       setFilmStocks((stockRows ?? []) as FilmStockOption[])
-      setFilmStocksError(stockRows ? null : 'The film list could not be loaded. Reload the page to pick a stock.')
+      setFilmStocksError(stockRows ? null : 'The film list could not be loaded. Reload the page to pick a film.')
     })
     return () => { canceled = true }
   }, [])
@@ -311,21 +317,29 @@ export default function CatalogFields({
 
   const help = (text: string | undefined) => (text ? <FieldHint>{text}</FieldHint> : null)
 
+  /** The error and invalid state for a field a submit can refuse. */
+  const invalid = (field: 'name' | 'maker' | 'process') =>
+    errors[field]
+      ? { 'aria-invalid': true as const, 'aria-describedby': `${id(field)}-error` }
+      : {}
+  const fieldError = (field: 'name' | 'maker' | 'process') =>
+    errors[field] ? <FieldError id={`${id(field)}-error`}>{errors[field]}</FieldError> : null
+
   /** A line of text, capped where the column is capped. */
   const textField = (field: Column, placeholder?: string) => {
     const spec = editable[field]
     return (
       <div>
         <FieldLabel htmlFor={id(field)}>{spec.label}</FieldLabel>
-        <input
+        <FieldInput
           id={id(field)}
           type="text"
           value={draft[field]}
           onChange={e => setField(field, e.target.value)}
           placeholder={placeholder}
           maxLength={spec.maxLength}
+          counter
           disabled={disabled}
-          className={fieldClass}
         />
         {help(spec.help)}
       </div>
@@ -387,10 +401,10 @@ export default function CatalogFields({
     return (
       <div>
         <FieldLabel htmlFor={id(field)} hint={unit}>{spec.label}</FieldLabel>
-        <input
+        <FieldInput
           id={id(field)}
           type="number"
-          inputMode="decimal"
+          inputMode={spec.decimal ? 'decimal' : 'numeric'}
           value={draft[field]}
           onChange={e => setField(field, e.target.value)}
           placeholder={placeholder}
@@ -398,7 +412,6 @@ export default function CatalogFields({
           max={spec.max}
           step={spec.decimal ? 'any' : 1}
           disabled={disabled}
-          className={fieldClass}
         />
         {help(spec.help)}
       </div>
@@ -479,15 +492,18 @@ export default function CatalogFields({
   // shapes already say. The single select over a list is what let an edit to a
   // stock sold in 35mm and 120 quietly drop one of them.
   const customFormatField = draft.format.split(',').map(f => f.trim()).includes('Other') && (
-    <input
-      type="text"
-      value={draft.customFormat}
-      onChange={e => onChange({ customFormat: e.target.value })}
-      placeholder="e.g. 127"
-      disabled={disabled}
-      aria-label="Custom format"
-      className={`${fieldClass} mt-2`}
-    />
+    <div className="mt-2">
+      <FieldLabel htmlFor={id('customFormat')}>Which format</FieldLabel>
+      <FieldInput
+        id={id('customFormat')}
+        type="text"
+        value={draft.customFormat}
+        onChange={e => onChange({ customFormat: e.target.value })}
+        placeholder="e.g. 127"
+        maxLength={editable.format?.maxLength}
+        disabled={disabled}
+      />
+    </div>
   )
 
   const formatField = isCamera ? (
@@ -514,7 +530,7 @@ export default function CatalogFields({
         draft.format,
         next => onChange({ format: next }),
         option => option,
-        'Every gauge it is sold in. A stock sold in two shows both on its page.',
+        'Every format it is sold in.',
       )}
       {customFormatField}
     </div>
@@ -523,14 +539,14 @@ export default function CatalogFields({
   const aliasField = (
     <div>
       <FieldLabel htmlFor={id('aliases')}>Also known as</FieldLabel>
-      <input
+      <FieldInput
         id={id('aliases')}
         type="text"
         value={draft.aliases}
         onChange={e => onChange({ aliases: e.target.value })}
-        placeholder={isCamera ? 'Sure Shot Z115, Prima Super 115' : '5219, VISION3 500T'}
+        placeholder={isCamera ? 'e.g. Sure Shot Z115, Prima Super 115' : 'e.g. 5219, VISION3 500T'}
+        autoComplete="off"
         disabled={disabled}
-        className={fieldClass}
       />
       <FieldHint>
         {isCamera
@@ -550,7 +566,7 @@ export default function CatalogFields({
               alone is how the catalog came to hold the same idea two ways:
               half the names carried the maker and half did not. A name that
               omits it still works — the maker is composed back on. */}
-          <input
+          <FieldInput
             ref={nameRef}
             id={id('name')}
             type="text"
@@ -558,10 +574,14 @@ export default function CatalogFields({
             onChange={e => changeName(e.target.value)}
             onBlur={onIdentityBlur}
             placeholder={isCamera ? 'e.g. Nikon F4' : 'e.g. Ilford HP5 Plus 400'}
-            maxLength={120}
+            maxLength={editable.name.maxLength}
+            counter
+            autoComplete="off"
+            required
             disabled={disabled}
-            className={fieldClass}
+            {...invalid('name')}
           />
+          {fieldError('name')}
           <FieldHint>
             {showRenameNote
               ? 'Renaming moves this page to a new address. The old one keeps working.'
@@ -576,23 +596,26 @@ export default function CatalogFields({
             and it is asked separately below. */}
         <div>
           <FieldLabel htmlFor={id('maker')} required={!isCamera}>Brand</FieldLabel>
-          <input
+          <FieldInput
             id={id('maker')}
             type="text"
             value={draft.maker}
             onChange={e => onChange({ maker: e.target.value })}
             onBlur={onIdentityBlur}
             placeholder={isCamera ? 'e.g. Canon' : 'e.g. Kentmere'}
-            maxLength={60}
+            maxLength={(isCamera ? editable.brand : editable.manufacturer).maxLength}
+            counter
+            autoComplete="off"
+            required={!isCamera}
             disabled={disabled}
-            className={fieldClass}
+            {...invalid('maker')}
           />
+          {fieldError('maker')}
           <FieldHint>
             {isCamera
               ? 'Who made the body.'
               : 'The name on the box, which is not always who coated the film.'}{' '}
-            Enter it even if the name already includes it. The filters and the
-            catalog group by this field.
+            Enter it even if the name already includes it.
           </FieldHint>
         </div>
       </div>
@@ -601,10 +624,12 @@ export default function CatalogFields({
 
       <div>
         <FieldLabel htmlFor={id('description')}>About this {noun}</FieldLabel>
-        <textarea
+        <FieldTextarea
           id={id('description')}
           value={draft.description}
           onChange={e => onChange({ description: e.target.value })}
+          maxLength={editable.description.maxLength}
+          counter
           placeholder={
             isCamera
               ? 'A 1993 Canon 35mm compact with a 38-115mm zoom.\n\nWhat it is like to use, and the one thing worth knowing about it.'
@@ -612,7 +637,6 @@ export default function CatalogFields({
           }
           rows={5}
           disabled={disabled}
-          className={`${fieldClassMultiline} resize-y`}
         />
         {/* The first line is the summary, so it is worth saying so and then
             showing the result. It used to be a second field that only an
@@ -678,16 +702,16 @@ export default function CatalogFields({
               {!isDisposable && (
                 <div>
                   <FieldLabel htmlFor={id('year')}>Year released</FieldLabel>
-                  <input
+                  <FieldInput
                     id={id('year')}
                     type="number"
+                    inputMode="numeric"
                     value={draft.year}
                     onChange={e => onChange({ year: e.target.value })}
                     placeholder="1993"
                     min={1800}
                     max={new Date().getFullYear()}
                     disabled={disabled}
-                    className={fieldClass}
                   />
                 </div>
               )}
@@ -752,7 +776,7 @@ export default function CatalogFields({
               <div>
                 <FieldLabel htmlFor={id('closeFocus')}>{editable.closeFocusMm.label}</FieldLabel>
                 <div className="flex gap-2">
-                  <input
+                  <FieldInput
                     id={id('closeFocus')}
                     type="number"
                     inputMode="decimal"
@@ -762,7 +786,6 @@ export default function CatalogFields({
                     min={1}
                     step="any"
                     disabled={disabled}
-                    className={fieldClass}
                   />
                   <select
                     value={draft.closeFocusUnit}
@@ -790,28 +813,28 @@ export default function CatalogFields({
                   nobody reads off a camera. */}
               <div>
                 <FieldLabel htmlFor={id('shutterSlowest')}>{editable.shutterSlowestSec.label}</FieldLabel>
-                <input
+                <FieldInput
                   id={id('shutterSlowest')}
                   type="text"
                   value={draft.shutterSlowest}
                   onChange={e => onChange({ shutterSlowest: e.target.value })}
                   placeholder="1/8"
+                  autoComplete="off"
                   disabled={disabled}
-                  className={fieldClass}
                 />
                 <FieldHint>As it is marked: 1/8, or 8s for eight seconds.</FieldHint>
               </div>
 
               <div>
                 <FieldLabel htmlFor={id('shutterFastest')}>{editable.shutterFastestSec.label}</FieldLabel>
-                <input
+                <FieldInput
                   id={id('shutterFastest')}
                   type="text"
                   value={draft.shutterFastest}
                   onChange={e => onChange({ shutterFastest: e.target.value })}
                   placeholder="1/500"
+                  autoComplete="off"
                   disabled={disabled}
-                  className={fieldClass}
                 />
                 <FieldHint>The top speed on the dial.</FieldHint>
               </div>
@@ -849,12 +872,15 @@ export default function CatalogFields({
                   id={id('process')}
                   value={draft.process}
                   onChange={e => changeImplying({ process: e.target.value })}
+                  required
                   disabled={disabled}
                   className={fieldClass}
+                  {...invalid('process')}
                 >
                   <option value="">Select process…</option>
                   {FILM_PROCESSES.map(p => <option key={p} value={p}>{p}</option>)}
                 </select>
+                {fieldError('process')}
                 <FieldHint>{editable.process.help}</FieldHint>
               </div>
 
@@ -882,15 +908,15 @@ export default function CatalogFields({
 
               <div>
                 <FieldLabel htmlFor={id('iso')}>ISO speed</FieldLabel>
-                <input
+                <FieldInput
                   id={id('iso')}
                   type="number"
+                  inputMode="numeric"
                   value={draft.iso}
                   onChange={e => onChange({ iso: e.target.value })}
                   placeholder="400"
                   min={1}
                   disabled={disabled}
-                  className={fieldClass}
                 />
                 <FieldHint>The box speed, not what you rated it at.</FieldHint>
               </div>
@@ -975,14 +1001,14 @@ export default function CatalogFields({
 
             <div>
               <FieldLabel htmlFor={id('respoolNotes')}>{editable.respoolNotes.label}</FieldLabel>
-              <textarea
+              <FieldTextarea
                 id={id('respoolNotes')}
                 value={draft.respoolNotes}
                 onChange={e => onChange({ respoolNotes: e.target.value })}
                 rows={2}
                 maxLength={editable.respoolNotes.maxLength}
+                counter
                 disabled={disabled}
-                className={`${fieldClassMultiline} resize-y`}
               />
               <FieldHint>{editable.respoolNotes.help}</FieldHint>
             </div>
@@ -995,7 +1021,7 @@ export default function CatalogFields({
           the goal. Nothing here blocks the form. */}
       {missing.length > 0 && (
         <p className="text-xs text-neutral-500">
-          Still blank: {missing.join(', ')}. Fill in what you know and leave the rest.
+          Still blank: {missing.join(', ')}.
         </p>
       )}
     </div>

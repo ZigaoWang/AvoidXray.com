@@ -1,12 +1,14 @@
 import Image from 'next/image'
 import { requireAdminPage } from '@/lib/admin/auth'
-import Link from 'next/link'
 import { prisma } from '@/lib/db'
 import { formatDate } from '@/lib/formatDate'
-import { textLinkClass } from '@/components/ui/TextLink'
+import { plural } from '@/lib/plural'
+import { displayValue } from '@/lib/admin/resources'
+import { ButtonLink } from '@/components/ui/Button'
 import Avatar from '@/components/ui/Avatar'
 import EmptyState from '@/components/ui/EmptyState'
 import PageHeader from '@/components/ui/PageHeader'
+import SectionHeader from '@/components/ui/SectionHeader'
 
 /** Name matches shown per kind. An id or exact name is always shown first. */
 const PER_KIND = 5
@@ -100,12 +102,12 @@ export default async function AdminFind({ searchParams }: { searchParams: Promis
         <div className="space-y-6">
           <Group title="Photos" items={photos.map(p => ({
             key: p.id,
-            thumb: <Image unoptimized src={p.thumbnailPath} alt="" width={40} height={40} className="h-10 w-10 object-cover" />,
+            thumb: <Image unoptimized src={p.thumbnailPath} alt="" width={40} height={40} className="h-10 w-10 object-contain" />,
             title: p.caption || 'Untitled photo',
             meta: [
               p.user ? `@${p.user.username}` : 'Archive',
               formatDate(p.createdAt),
-              !p.uploadComplete && 'Draft',
+              !p.uploadComplete && 'Not finished',
               p.visibility === 'PRIVATE' && 'Private',
             ],
             view: `/photos/${p.id}`,
@@ -115,7 +117,7 @@ export default async function AdminFind({ searchParams }: { searchParams: Promis
             key: u.id,
             thumb: <Avatar src={u.avatar} name={u.name || u.username} size={40} />,
             title: u.name ? `${u.name} (@${u.username})` : `@${u.username}`,
-            meta: [u.email, `${u._count.photos.toLocaleString('en-US')} photos`, u.isAdmin && 'Admin'],
+            meta: [u.email, plural(u._count.photos, 'photo'), u.isAdmin && 'Admin'],
             view: `/${u.username}`,
             admin: `/admin/users?q=${u.id}`,
           }))} />
@@ -134,7 +136,7 @@ export default async function AdminFind({ searchParams }: { searchParams: Promis
             view: c.slug ? `/cameras/${c.slug}` : undefined,
             admin: `/admin/cameras?q=${c.id}`,
           }))} />
-          <Group title="Film stocks" items={films.map(f => ({
+          <Group title="Films" items={films.map(f => ({
             key: f.id,
             thumb: f.imageUrl ? <Image src={f.imageUrl} alt="" width={40} height={40} className="h-10 w-10 object-contain" /> : undefined,
             title: f.name,
@@ -151,9 +153,11 @@ export default async function AdminFind({ searchParams }: { searchParams: Promis
           }))} />
           <Group title="Reports" items={reports.map(r => ({
             key: r.id,
-            title: `Report on a ${r.targetType}`,
-            meta: [r.reason.toLowerCase().replace(/_/g, ' '), r.status.toLowerCase()],
-            admin: `/admin/reports?q=${r.id}`,
+            title: `Report on a ${displayValue('target', r.targetType).toLowerCase()}`,
+            meta: [displayValue('reason', r.reason), displayValue('status', r.status)],
+            // All, not the Open preset the reports table starts on, so a
+            // resolved report is still found.
+            admin: `/admin/reports?q=${r.id}&filter=all`,
           }))} />
         </div>
       )}
@@ -180,10 +184,10 @@ function Group({ title, items }: { title: string; items: Item[] }) {
   if (items.length === 0) return null
   return (
     <section>
-      <h2 className="mb-2 text-xs uppercase tracking-wide text-neutral-500">{title}</h2>
+      <SectionHeader title={title} className="mb-3" />
       <ul className="divide-y divide-neutral-800 border border-neutral-800">
         {items.map(item => (
-          <li key={item.key} className="flex items-center gap-3 px-3 py-2">
+          <li key={item.key} className="flex flex-wrap items-center gap-3 px-3 py-2 sm:flex-nowrap">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center bg-neutral-900">{item.thumb}</div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm text-white">{item.title}</p>
@@ -192,9 +196,9 @@ function Group({ title, items }: { title: string; items: Item[] }) {
                 <span className="ml-2 font-mono text-neutral-600">{item.key}</span>
               </p>
             </div>
-            <div className="flex shrink-0 gap-3 text-xs">
-              {item.view && <Link href={item.view} target="_blank" className={textLinkClass}>View</Link>}
-              <Link href={item.admin} className={textLinkClass}>Edit</Link>
+            <div className="ml-auto flex shrink-0 gap-1">
+              {item.view && <ButtonLink href={item.view} target="_blank" variant="ghost" size="sm" className="px-2!">View</ButtonLink>}
+              <ButtonLink href={item.admin} variant="ghost" size="sm" className="px-2!">Edit</ButtonLink>
             </div>
           </li>
         ))}

@@ -6,9 +6,11 @@ import Button from '@/components/ui/Button'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import { apiErrorMessage } from '@/lib/apiError'
+import { plural } from '@/lib/plural'
 
 /**
- * Deletes unpublished photos and their stored files.
+ * Deletes unfinished uploads older than an hour and their stored files, which
+ * the hourly cleanup would do anyway.
  *
  * Used the browser's confirm and alert, which is the one part of the site an
  * administrator sees most and the last place a destructive action should be
@@ -30,14 +32,12 @@ export default function CleanupButton() {
       }
       const data = await res.json()
       toast(
-        data.deleted === 0
-          ? 'Nothing to clean up'
-          : `Deleted ${data.deleted} unpublished photo${data.deleted === 1 ? '' : 's'}`,
+        data.deleted === 0 ? 'Nothing to delete' : `Deleted ${plural(data.deleted, 'unfinished upload')}`,
         'success'
       )
       router.refresh()
     } catch {
-      toast('Could not clean up', 'error')
+      toast('Could not reach the server', 'error')
     } finally {
       setLoading(false)
       setConfirming(false)
@@ -49,19 +49,19 @@ export default function CleanupButton() {
       {/* Was a filled yellow-600 chip, a color used nowhere else and read as
           a warning label rather than a control. */}
       <Button variant="destructive" size="sm" onClick={() => setConfirming(true)} disabled={loading}>
-        {loading ? 'Cleaning…' : 'Clean'}
+        {loading ? 'Deleting…' : 'Delete unfinished uploads'}
       </Button>
 
       <ConfirmDialog
         open={confirming}
-        title="Delete unpublished photos?"
-        confirmLabel="Delete"
+        title="Delete unfinished uploads?"
+        confirmLabel="Delete unfinished uploads"
         busyLabel="Deleting…"
         onConfirm={handleCleanup}
         onClose={() => setConfirming(false)}
       >
-        Every upload left unpublished for over an hour is removed, along with its files in object
-        storage. This cannot be undone.
+        Every upload left unfinished for over an hour is deleted, with its files in storage. This
+        cannot be undone.
       </ConfirmDialog>
     </>
   )

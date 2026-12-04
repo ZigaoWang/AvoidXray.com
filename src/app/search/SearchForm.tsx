@@ -14,7 +14,9 @@ export default function SearchForm({
   user,
   album,
   autoFocus = false,
-  placeholder = 'Photos, people, gear',
+  // An example, not a label: the page title says what the box is for. The
+  // list of everything it searches was cut off at 390px.
+  placeholder = 'Portra 400',
 }: {
   q?: string
   user?: string

@@ -93,19 +93,38 @@ export async function PATCH(req: NextRequest) {
   const tooLong = (value: unknown, max: number) => typeof value === 'string' && value.length > max
   if (tooLong(bio, VALIDATION_LIMITS.MAX_BIO_LENGTH)) {
     return NextResponse.json(
-      { error: `Bio must be ${VALIDATION_LIMITS.MAX_BIO_LENGTH} characters or fewer` }, { status: 400 }
+      { error: `Bio must be ${VALIDATION_LIMITS.MAX_BIO_LENGTH} characters or fewer`, field: 'bio' }, { status: 400 }
     )
   }
   if (tooLong(name, VALIDATION_LIMITS.MAX_NAME_LENGTH)) {
     return NextResponse.json(
-      { error: `Name must be ${VALIDATION_LIMITS.MAX_NAME_LENGTH} characters or fewer` }, { status: 400 }
+      { error: `Name must be ${VALIDATION_LIMITS.MAX_NAME_LENGTH} characters or fewer`, field: 'name' }, { status: 400 }
     )
   }
   if (hasBlockedWords(name ?? '', 'displayName')) {
-    return NextResponse.json({ error: blockedWordsMessage('Name') }, { status: 400 })
+    return NextResponse.json({ error: blockedWordsMessage('Name'), field: 'name' }, { status: 400 })
   }
   if (hasBlockedWords(bio ?? '', 'text')) {
-    return NextResponse.json({ error: blockedWordsMessage('Bio') }, { status: 400 })
+    return NextResponse.json({ error: blockedWordsMessage('Bio'), field: 'bio' }, { status: 400 })
+  }
+
+  // A value that cannot be stored was dropped without a word, so "mysite.com"
+  // saved as no website at all. An address without a scheme is taken as
+  // https, and anything still unusable is refused under its field.
+  const typed = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
+  const websiteValue = typed(website)
+  const websiteUrl = safeHttpUrl(
+    websiteValue && !/^[a-z][a-z0-9+.-]*:/i.test(websiteValue) ? `https://${websiteValue}` : websiteValue
+  )
+  if ('website' in body && websiteValue && !websiteUrl) {
+    return NextResponse.json({ error: 'Enter a web address, like example.com', field: 'website' }, { status: 400 })
+  }
+  for (const field of ['instagram', 'twitter'] as const) {
+    if (field in body && typed(body[field]).replace(/^@+/, '') && !sanitizeHandle(body[field])) {
+      return NextResponse.json(
+        { error: 'Use up to 30 letters, numbers, dots and underscores', field }, { status: 400 }
+      )
+    }
   }
 
   // Read before the write so the replaced avatar is known. POST /api/avatar
@@ -132,7 +151,7 @@ export async function PATCH(req: NextRequest) {
       ...(bio === undefined ? {} : { bio: bio || null }),
       // Normalized here rather than trusted from the form: these three are
       // rendered as links on a public profile.
-      ...('website' in body ? { website: safeHttpUrl(website) } : {}),
+      ...('website' in body ? { website: websiteUrl } : {}),
       ...('instagram' in body ? { instagram: sanitizeHandle(instagram) } : {}),
       ...('twitter' in body ? { twitter: sanitizeHandle(twitter) } : {}),
     }

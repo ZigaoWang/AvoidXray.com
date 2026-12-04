@@ -31,10 +31,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <PageShell header={<Header />}>
       <div className={`flex-1 ${pageColumnClass()} ${pagePaddingClass}`}>
         {/* On every admin page, so an id is one paste from its record. */}
-        <div className="mb-6 lg:ml-56 lg:max-w-md">
+        {/* Lined up with the content column: the nav's w-52 plus the gap-8. */}
+        <div className="mb-6 lg:ml-60 lg:max-w-md">
           <FindBox />
         </div>
-        <div className="flex flex-col lg:flex-row gap-8">
+        <div className="flex flex-col gap-6 lg:flex-row lg:gap-8">
           <AdminNav />
           <main id="main-content" tabIndex={-1} className="flex-1 min-w-0">{children}</main>
         </div>

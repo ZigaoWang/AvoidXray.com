@@ -1,8 +1,9 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { focusRing } from '@/components/ui/focus'
 import { useBottomBar } from '@/components/ui/bottomBar'
+import { isDialogOpen } from '@/components/ui/dialog'
 
 /**
  * Room under a grid for the bar, so the last row can scroll out from under
@@ -19,8 +20,12 @@ export const SELECTION_BAR_ROOM =
  *
  * It names the selection and offers what can be done with it. Editing fields
  * open in a dialog rather than living here, which made the bar taller than a
- * phone's screen. Actions sit two by two on a phone, so four are four equal
- * targets instead of a ragged wrap, and in one row from sm.
+ * phone's screen. Actions sit two by two on a phone and in one row from sm.
+ * A caller with more than two keeps the bar to two rows on a phone by
+ * passing the rest as `more`, a menu that sits on the count's line.
+ *
+ * Escape clears the selection, unless a dialog or a menu is open or the key
+ * was typed into a field, where it already means something else.
  */
 interface SelectionBarProps {
   count: number
@@ -29,6 +34,8 @@ interface SelectionBarProps {
   /** A limit the selection has reached, said after the count. */
   note?: string
   onClear: () => void
+  /** Sits at the end of the count's line: an OverflowMenu of the less-used actions. */
+  more?: ReactNode
   children: ReactNode
 }
 
@@ -38,8 +45,21 @@ export default function SelectionBar(props: SelectionBarProps) {
 }
 
 /** Mounted only while something is selected, so its height is published only then. */
-function Bar({ count, hidden = 0, note, onClear, children }: SelectionBarProps) {
+function Bar({ count, hidden = 0, note, onClear, more, children }: SelectionBarProps) {
   const barRef = useBottomBar()
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (isDialogOpen() || document.querySelector('[role="menu"], [role="listbox"]')) return
+      const target = event.target as HTMLElement | null
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+      onClear()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [onClear])
+
   return (
     <div ref={barRef} className="fixed inset-x-0 bottom-0 z-30 border-t border-neutral-800 bg-page/95 backdrop-blur
                     pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
@@ -55,6 +75,7 @@ function Bar({ count, hidden = 0, note, onClear, children }: SelectionBarProps) 
             Clear
           </button>
         </p>
+        {more && <div className="ml-auto">{more}</div>}
         <div className="grid w-full grid-cols-2 gap-2 sm:ml-auto sm:flex sm:w-auto sm:items-center">
           {children}
         </div>

@@ -8,11 +8,13 @@ import { useToast } from './ui/Toast'
 import { linkify } from '@/lib/linkify'
 import ItemActions from './ItemActions'
 import ConfirmDialog from './ui/ConfirmDialog'
-import Modal from './ui/Modal'
+import Modal, { ModalFooter } from './ui/Modal'
 import FieldLabel from '@/components/ui/FieldLabel'
-import { fieldClassMultiline } from '@/components/ui/Field'
+import { FieldError, FieldHint, FieldTextarea } from '@/components/ui/Field'
 import Button, { ButtonLink } from '@/components/ui/Button'
-import { formatDate } from '@/lib/formatDate'
+import Badge from '@/components/ui/Badge'
+import { plural } from '@/lib/plural'
+import { formatDate, formatDateTime } from '@/lib/formatDate'
 import { apiErrorMessage } from '@/lib/apiError'
 import { ThreadSkeleton } from './ui/Skeleton'
 import SectionError from './ui/SectionError'
@@ -56,8 +58,10 @@ interface Props {
   initial?: NoteList
 }
 
+/** The bounds /api/community-notes enforces. */
 const MIN_LEN = 3
 const MAX_LEN = 2000
+const TOO_SHORT = `Write at least ${MIN_LEN} characters`
 type Sort = 'helpful' | 'newest'
 
 export default function CommunityNotes({ targetType, targetId, targetLabel, initial }: Props) {
@@ -78,6 +82,9 @@ export default function CommunityNotes({ targetType, targetId, targetLabel, init
   const [showComposer, setShowComposer] = useState(false)
   const [content, setContent] = useState('')
   const [posting, setPosting] = useState(false)
+  /** Said under the box on Post, rather than a Post button that will not press. */
+  const [composerError, setComposerError] = useState<string | null>(null)
+  const [editError, setEditError] = useState<string | null>(null)
   const [sort, setSort] = useState<Sort>('helpful')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editContent, setEditContent] = useState('')
@@ -85,6 +92,7 @@ export default function CommunityNotes({ targetType, targetId, targetLabel, init
   const [voting, setVoting] = useState<Set<string>>(new Set())
   const composerRef = useRef<HTMLTextAreaElement>(null)
   const composerId = useId()
+  const editId = useId()
 
   // Fetched only when the server did not send the list.
   const hasInitial = Boolean(initial)
@@ -131,14 +139,17 @@ export default function CommunityNotes({ targetType, targetId, targetLabel, init
     return withVotes.reduce((a, b) => (a.helpfulCount >= b.helpfulCount ? a : b))
   }, [notes])
 
-  const trimmedLen = content.trim().length
-  const remaining = MAX_LEN - trimmedLen
-  const canSubmit = canPost && trimmedLen >= MIN_LEN && trimmedLen <= MAX_LEN
-  const targetKind = targetType === 'camera' ? 'camera' : 'film stock'
+  const targetKind = targetType === 'camera' ? 'camera' : 'film'
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!canSubmit || posting) return
+    if (posting) return
+    if (content.trim().length < MIN_LEN) {
+      setComposerError(TOO_SHORT)
+      composerRef.current?.focus()
+      return
+    }
+    setComposerError(null)
     setPosting(true)
     try {
       const res = await fetch('/api/community-notes', {
@@ -153,12 +164,13 @@ export default function CommunityNotes({ targetType, targetId, targetLabel, init
         setShowComposer(false)
         toast('Note posted', 'success')
       } else {
-        toast(await apiErrorMessage(res, 'Could not post that note'), 'error')
+        // In the dialog, where the note is, rather than in a toast behind it.
+        setComposerError(await apiErrorMessage(res, 'Could not post that note'))
       }
     } catch {
       // `posting` guards re-entry, so without this a dropped request left the
       // composer permanently unable to submit what it was still holding.
-      toast('Could not reach the server. Your note is still here.', 'error')
+      setComposerError('Could not reach the server. Your note is still here.')
     } finally {
       setPosting(false)
     }
@@ -167,11 +179,17 @@ export default function CommunityNotes({ targetType, targetId, targetLabel, init
   const startEdit = (n: Note) => {
     setEditingId(n.id)
     setEditContent(n.content)
+    setEditError(null)
   }
 
   const saveEdit = async (id: string) => {
     const trimmed = editContent.trim()
-    if (trimmed.length < MIN_LEN || trimmed.length > MAX_LEN || savingEdit) return
+    if (savingEdit) return
+    if (trimmed.length < MIN_LEN) {
+      setEditError(TOO_SHORT)
+      return
+    }
+    setEditError(null)
     setSavingEdit(true)
     try {
       const res = await fetch(`/api/community-notes/${id}`, {
@@ -185,10 +203,10 @@ export default function CommunityNotes({ targetType, targetId, targetLabel, init
         setEditingId(null)
         toast('Note updated', 'success')
       } else {
-        toast(await apiErrorMessage(res, 'Could not update that note'), 'error')
+        setEditError(await apiErrorMessage(res, 'Could not update that note'))
       }
     } catch {
-      toast('Could not reach the server. Your edit is still here.', 'error')
+      setEditError('Could not reach the server. Your edit is still here.')
     } finally {
       setSavingEdit(false)
     }
@@ -267,16 +285,13 @@ export default function CommunityNotes({ targetType, targetId, targetLabel, init
 
   const count = notes?.length ?? 0
 
-  // Post-note CTA. One label and title for three states: post it, sign in
-  // first, or go shoot the thing first.
+  // Post-note CTA. One label for three states: post it, sign in first, or go
+  // shoot the thing first. The label says it all, so there is no tooltip.
   let ctaLabel = 'Add note'
-  let ctaTitle = 'Add a note'
   if (authStatus === 'unauthenticated') {
     ctaLabel = 'Sign in to post'
-    ctaTitle = 'Sign in to post a note'
   } else if (authStatus === 'authenticated' && !hasShotWith) {
     ctaLabel = 'Upload a photo to post'
-    ctaTitle = `Post a note once you have uploaded a photo shot with this ${targetKind}`
   }
   const ctaLocked = authStatus === 'authenticated' && !hasShotWith
 
@@ -286,41 +301,35 @@ export default function CommunityNotes({ targetType, targetId, targetLabel, init
   const unlockHref = `/upload?${targetType === 'camera' ? 'camera' : 'film'}=${encodeURIComponent(targetId)}`
 
   const ctaIcon = ctaLocked ? (
-    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
     </svg>
   ) : (
-    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
     </svg>
   )
 
   return (
     <section>
-      {/* Header — matches "Photos Shot On This Film" pattern. Wraps rather
-          than squeezes: on a phone the heading, the count and the button do
-          not fit one row, and squeezed they broke "Community notes", "1 note"
-          and "Sign in to post" each over two lines. The subtitle sits with
-          the heading so a wrapped button follows both rather than parting
-          them. */}
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-        <div>
-          <div className="flex items-baseline gap-3 whitespace-nowrap">
-            <h2 className={sectionHeadingClass}>Community notes</h2>
-            {loaded && count > 0 && (
-              <span className="text-neutral-500 text-sm">{count} {count === 1 ? 'note' : 'notes'}</span>
-            )}
-          </div>
-          <p className="mt-1 text-sm text-neutral-500">
-            Tips and observations from people who have used this {targetKind}.
-          </p>
+      {/* On a phone the button always takes the row under the heading: the
+          heading and "Sign in to post" alone are wider than 342px, and when
+          it wrapped only as needed it sat beside the heading on a film with
+          no notes and under it on a camera with "1 note". From sm it sits at
+          the end of the heading's row. */}
+      <div className="mb-6 flex flex-col items-start gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
+        <div className="flex items-baseline gap-3 whitespace-nowrap">
+          <h2 className={sectionHeadingClass}>Community notes</h2>
+          {loaded && count > 0 && (
+            <span className="text-neutral-500 text-sm">{plural(count, 'note')}</span>
+          )}
         </div>
         {/* Posting is the ask, so it is the section's primary. The locked
             state leads to the upload page instead — a detour on the way here,
             not the thing this section wants — so it stays outlined. The
             tighter gap keeps the small glyph against its label. */}
         {failed ? null : ctaLocked ? (
-          <ButtonLink href={unlockHref} title={ctaTitle} variant="outline" size="sm" className="gap-1.5 whitespace-nowrap">
+          <ButtonLink href={unlockHref} variant="outline" size="sm" className="gap-1.5 whitespace-nowrap">
             {ctaIcon}
             {ctaLabel}
           </ButtonLink>
@@ -330,7 +339,6 @@ export default function CommunityNotes({ targetType, targetId, targetLabel, init
           <Button
             type="button"
             onClick={openComposer}
-            title={ctaTitle}
             variant={authStatus === 'unauthenticated' ? 'outline' : 'primary'}
             size="sm"
             className="gap-1.5 whitespace-nowrap"
@@ -347,7 +355,7 @@ export default function CommunityNotes({ targetType, targetId, targetLabel, init
           <SegmentedButtons
             label="Sort notes"
             options={[
-              { value: 'helpful', label: 'Helpful' },
+              { value: 'helpful', label: 'Most helpful' },
               { value: 'newest', label: 'Newest' },
             ]}
             active={sort}
@@ -383,58 +391,51 @@ export default function CommunityNotes({ targetType, targetId, targetLabel, init
                 key={n.id}
                 className={`flex gap-3 py-4 first:pt-0 animate-fade-in ${isTop ? 'border-l-2 border-brand pl-4 -ml-4' : ''}`}
               >
-                <Link href={`/${n.user.username}`} className="flex-shrink-0 hover:opacity-80 transition-opacity">
+                {/* The name beside it is the same link, so this one stays out
+                    of the tab order and away from screen readers. */}
+                <Link href={`/${n.user.username}`} tabIndex={-1} aria-hidden className="flex-shrink-0 hover:opacity-80 transition-opacity">
                   <Avatar src={n.user.avatar} name={n.user.name || n.user.username} size={36} alt={`${n.user.name || n.user.username} avatar`} />
                 </Link>
 
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap mb-1">
-                    <Link href={`/${n.user.username}`} className="text-sm font-medium text-white hover:underline truncate">
+                    <Link href={`/${n.user.username}`} className={`text-sm font-medium text-white hover:underline truncate ${focusRing}`}>
                       {n.user.name || n.user.username}
                     </Link>
-                    <span className="text-xs text-neutral-600">·</span>
-                    <span className="text-xs text-neutral-500" title={new Date(n.createdAt).toLocaleString()}>
+                    <span className="text-xs text-neutral-600" aria-hidden="true">·</span>
+                    <span className="text-xs text-neutral-500" title={formatDateTime(n.createdAt)}>
                       {/* The date the comments and notifications give, rather
                           than "3d ago" here and "Oct 15, 2026" one section
                           down the same page. */}
                       {formatDate(n.createdAt)}
                     </span>
                     {n.edited && <span className="text-xs text-neutral-500 italic">(edited)</span>}
-                    {isTop && (
-                      // brand-light: brand red as 10px text on this surface
-                      // was under 4.5:1.
-                      <span className="text-xs px-1.5 py-0.5 bg-brand/10 text-brand-light uppercase tracking-widest font-bold">
-                        Top
-                      </span>
-                    )}
+                    {isTop && <Badge tone="info">Most helpful</Badge>}
                   </div>
 
                   {isEditing ? (
                     <div>
-                      <textarea
+                      <FieldLabel htmlFor={editId}>Edit note</FieldLabel>
+                      <FieldTextarea
+                        id={editId}
                         value={editContent}
-                        onChange={e => setEditContent(e.target.value.slice(0, MAX_LEN))}
+                        onChange={e => { setEditContent(e.target.value); setEditError(null) }}
                         rows={3}
-                        className={`${fieldClassMultiline} resize-y`}
+                        maxLength={MAX_LEN}
+                        counter
+                        disabled={savingEdit}
+                        aria-invalid={editError ? true : undefined}
+                        aria-describedby={editError ? `${editId}-error` : undefined}
                       />
+                      {editError && <FieldError id={`${editId}-error`}>{editError}</FieldError>}
                       <div className="flex items-center gap-2 mt-2">
-                        {/* Both on the shared scale, so the pair stays level:
-                            these were h-7, four pixels under the smallest
-                            size, and the Cancel beside it was font-medium
-                            where every other dismissal is bold. */}
-                        <Button
-                          size="sm"
-                          onClick={() => saveEdit(n.id)}
-                          disabled={savingEdit || editContent.trim().length < MIN_LEN}
-                        >
-                          {savingEdit ? 'Saving…' : 'Save'}
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={() => setEditingId(null)}>
+                        {/* Both on the shared scale, so the pair stays level. */}
+                        <Button variant="ghost" size="sm" onClick={() => setEditingId(null)} disabled={savingEdit}>
                           Cancel
                         </Button>
-                        <span className={`ml-auto text-xs ${editContent.trim().length < MIN_LEN ? 'text-warning' : 'text-neutral-500'}`}>
-                          {editContent.trim().length}/{MAX_LEN}
-                        </span>
+                        <Button size="sm" onClick={() => saveEdit(n.id)} disabled={savingEdit}>
+                          {savingEdit ? 'Saving…' : 'Save'}
+                        </Button>
                       </div>
                     </div>
                   ) : (
@@ -445,42 +446,53 @@ export default function CommunityNotes({ targetType, targetId, targetLabel, init
 
                   {!isEditing && (
                     <div className="flex items-center gap-3 mt-2">
-                      <button
-                        onClick={() => toggleVote(n)}
-                        disabled={n.isAuthor || voting.has(n.id)}
-                        aria-pressed={n.votedHelpful}
-                        title={n.isAuthor ? 'You wrote this' : n.votedHelpful ? 'Remove helpful' : 'Mark helpful'}
-                        className={`inline-flex h-8 items-center gap-1.5 text-xs px-3 border transition-colors ${focusRing} ${
-                          n.isAuthor
-                            ? 'border-neutral-800 text-neutral-600 cursor-not-allowed'
-                            : n.votedHelpful
-                              ? 'border-brand text-brand-light bg-brand/5'
-                              : 'border-neutral-800 text-neutral-400 hover:border-neutral-600 hover:text-white'
-                        }`}
-                      >
-                        {/* Every cue for a cast vote was red — the border, the
-                            text, the tint — so the thumb fills in once it is
-                            yours, the way the heart does on a photograph. */}
-                        <svg
-                          viewBox="0 0 20 20"
-                          className="w-3.5 h-3.5"
-                          fill={n.votedHelpful ? 'currentColor' : 'none'}
-                          stroke="currentColor"
-                          strokeWidth={1.5}
-                          strokeLinejoin="round"
-                          aria-hidden
+                      {n.isAuthor ? (
+                        // Nobody votes on their own note, so it is a count
+                        // rather than a control that will not press.
+                        n.helpfulCount > 0 && (
+                          <span className="text-xs text-neutral-500">
+                            {n.helpfulCount === 1 ? '1 person' : `${n.helpfulCount} people`} found this helpful
+                          </span>
+                        )
+                      ) : (
+                        // A ghost Button, as Report note beside it and Edit
+                        // and Delete on your own note are, so the row reads
+                        // as one set of actions. It was a filter chip, which
+                        // on this site only ever narrows a list, and in
+                        // sentence case beside the buttons' uppercase. Every
+                        // Button is uppercase by brand, so the row is too.
+                        // Pressed once it is yours: the thumb fills in, the
+                        // way the heart does on a photo, so the state is not
+                        // color alone. -ml-4 lines its label up with the note.
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-pressed={n.votedHelpful}
+                          onClick={() => toggleVote(n)}
+                          disabled={voting.has(n.id)}
+                          className={`-ml-4 gap-1.5 ${n.votedHelpful ? 'text-white!' : ''}`}
                         >
-                          <path d="M2 10a2 2 0 012-2h1v9H4a2 2 0 01-2-2v-5zM7 17V8l3.5-5a1.5 1.5 0 012.5 1.66L11.5 8H16a2 2 0 012 2v1.5a2 2 0 01-.3 1L15 17H7z" />
-                        </svg>
-                        <span className="font-medium">Helpful</span>
-                        {n.helpfulCount > 0 && <span className="tabular-nums">{n.helpfulCount}</span>}
-                      </button>
+                          <svg
+                            viewBox="0 0 20 20"
+                            className="w-3.5 h-3.5"
+                            fill={n.votedHelpful ? 'currentColor' : 'none'}
+                            stroke="currentColor"
+                            strokeWidth={1.5}
+                            strokeLinejoin="round"
+                            aria-hidden
+                          >
+                            <path d="M2 10a2 2 0 012-2h1v9H4a2 2 0 01-2-2v-5zM7 17V8l3.5-5a1.5 1.5 0 012.5 1.66L11.5 8H16a2 2 0 012 2v1.5a2 2 0 01-.3 1L15 17H7z" />
+                          </svg>
+                          Helpful
+                          {n.helpfulCount > 0 && <span className="tabular-nums text-neutral-500">{n.helpfulCount}</span>}
+                        </Button>
+                      )}
 
                       {n.isAuthor ? (
                         <>
                           {/* The shared button, so these have a focus ring and
-                              a 32px target. They were bare 12px words. */}
-                          <Button variant="ghost" size="sm" onClick={() => startEdit(n)}>
+                              a 44px target on touch. They were bare 12px words. */}
+                          <Button variant="ghost" size="sm" onClick={() => startEdit(n)} className={n.helpfulCount > 0 ? '' : '-ml-4'}>
                             Edit
                           </Button>
                           <Button variant="ghost" size="sm" onClick={() => setDeletingId(n.id)}>
@@ -511,51 +523,44 @@ export default function CommunityNotes({ targetType, targetId, targetLabel, init
         busy={posting}
         initialFocus={composerRef}
       >
-        <form onSubmit={submit} className="p-4 md:p-6">
-          <FieldLabel htmlFor={composerId}>
-            Note
-          </FieldLabel>
-          <textarea
-            id={composerId}
-            ref={composerRef}
-            value={content}
-            onChange={e => setContent(e.target.value.slice(0, MAX_LEN))}
-            placeholder={targetType === 'camera'
-              ? `e.g. Meter tends to overexpose by half a stop. Shoot at box speed +0.5 EV for shadow detail.`
-              : `e.g. This stock is overrated. Shoot at ISO 100, not box speed. Exposure latitude is poor, overexpose by a stop.`}
-            rows={6}
-            className={`${fieldClassMultiline} resize-y min-h-[140px]`}
-          />
-
-          <div className="flex items-center justify-between mt-2 mb-6 gap-2">
-            <span className="text-xs text-neutral-500">
-              Markdown not supported. Line breaks preserved.
-            </span>
-            <span className={`text-xs tabular-nums ${remaining < 0 ? 'text-brand-light' : remaining < 100 ? 'text-warning' : 'text-neutral-500'}`}>
-              {trimmedLen}/{MAX_LEN}
-            </span>
+        <form onSubmit={submit} noValidate>
+          <div className="p-4 md:p-6">
+            <FieldLabel htmlFor={composerId}>Note</FieldLabel>
+            <FieldTextarea
+              id={composerId}
+              ref={composerRef}
+              value={content}
+              onChange={e => { setContent(e.target.value); setComposerError(null) }}
+              placeholder={targetType === 'camera'
+                ? 'e.g. The meter overexposes by half a stop.'
+                : 'e.g. Shoot it at ISO 100 for shadow detail.'}
+              rows={6}
+              maxLength={MAX_LEN}
+              counter
+              disabled={posting}
+              aria-invalid={composerError ? true : undefined}
+              aria-describedby={`${composerId}-note`}
+              className="min-h-[140px]"
+            />
+            {composerError
+              ? <FieldError id={`${composerId}-note`}>{composerError}</FieldError>
+              : <FieldHint id={`${composerId}-note`}>Plain text. Line breaks are kept.</FieldHint>}
           </div>
-
-          <div className="flex items-center justify-end gap-2 pt-4 border-t border-neutral-800">
-            {/* The same pairing as the edit row above: the dismissal on
-                the shared scale so it sits level with what it is beside,
-                and quiet so it does not compete with Post. */}
-            <Button variant="ghost" type="button" onClick={() => setShowComposer(false)}>
+          <ModalFooter>
+            <Button variant="secondary" type="button" onClick={() => setShowComposer(false)} disabled={posting}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={!canSubmit || posting}>
+            <Button type="submit" disabled={posting}>
               {posting ? 'Posting…' : 'Post note'}
             </Button>
-          </div>
+          </ModalFooter>
         </form>
       </Modal>
 
       <ConfirmDialog
         open={deletingId !== null}
         title="Delete this note?"
-        confirmLabel="Delete"
+        confirmLabel="Delete note"
         busyLabel="Deleting…"
         onConfirm={() => (deletingId ? del(deletingId) : undefined)}
         onClose={() => setDeletingId(null)}

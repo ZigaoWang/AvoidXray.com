@@ -51,7 +51,7 @@ export default function CatalogWritingGuide({ type }: { type: CatalogType }) {
   return (
     <details className="mt-2 border border-neutral-800 bg-neutral-900/40">
       <summary
-        className={`cursor-pointer list-none px-3 py-2 text-xs text-neutral-400 transition-colors
+        className={`cursor-pointer list-none px-3 py-2 pointer-coarse:py-3.5 text-xs text-neutral-400 transition-colors
                     hover:text-neutral-200 ${focusRingInset}
                     [&::-webkit-details-marker]:hidden`}
       >

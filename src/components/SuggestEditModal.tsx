@@ -8,8 +8,9 @@ import { useToast } from './ui/Toast'
 import FieldLabel, { FieldCaption } from '@/components/ui/FieldLabel'
 import { FieldHint, FieldInput, FieldTextarea } from '@/components/ui/Field'
 import Button from '@/components/ui/Button'
-import Modal from '@/components/ui/Modal'
+import Modal, { ModalFooter } from '@/components/ui/Modal'
 import Alert from '@/components/ui/Alert'
+import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import CatalogFields from '@/components/CatalogFields'
 import {
   catalogFields,
@@ -21,6 +22,7 @@ import { displayName } from '@/lib/seo/alt'
 import { IMAGE_FILE_ACCEPT } from '@/lib/validation'
 import { loginHrefHere } from '@/lib/loginHref'
 import { ADMIN_RESOURCES, type FieldSpec } from '@/lib/admin/resources'
+import { apiErrorMessage } from '@/lib/apiError'
 
 /**
  * A lab's fields, from the allowlist its edit route and admin both use, so
@@ -63,13 +65,13 @@ export default function SuggestEditModal({
   const kind = type === 'camera' ? 'camera' : 'film'
   const id = record.id
   const name = record.name
-  const { data: session } = useSession()
+  const { data: session, status } = useSession()
   const router = useRouter()
   const { toast } = useToast()
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
-  /** Why the last Submit was refused before it was sent. */
+  /** Why the last Submit was refused, by this form or by the server. */
   const [problem, setProblem] = useState<string | null>(null)
 
   const fieldId = useId()
@@ -91,6 +93,16 @@ export default function SuggestEditModal({
   const labInitial = useMemo(() => labDraft(record), [record])
   const [labValues, setLabValues] = useState(labInitial)
 
+  /**
+   * Closing with changes asks first. Escape or a stray tap on the backdrop
+   * otherwise threw away a description somebody had spent ten minutes on.
+   */
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const dirty = Boolean(imageFile) || (isLab
+    ? JSON.stringify(labValues) !== JSON.stringify(labInitial)
+    : JSON.stringify(draft) !== JSON.stringify(initial))
+  const requestClose = () => (dirty ? setConfirmDiscard(true) : onClose())
+
   // Released when it is replaced and when the dialog closes, as NewItemModal
   // already does. Without it every picture chosen here stayed in memory for
   // the life of the page.
@@ -101,23 +113,20 @@ export default function SuggestEditModal({
   }, [previewUrl])
 
   // The sign-in prompt stands in for the whole form, so only one of these two
-  // dialogs is ever on screen and the other is not mounted at all.
-  if (!session) {
+  // dialogs is ever on screen and the other is not mounted at all. Not while
+  // the session is still loading, when a signed-in reader would see it flash.
+  if (!session && status !== 'loading') {
     return (
-      <Modal open onClose={onClose} size="md" title="Sign in required">
-        <div className="p-6">
-          <p className="text-neutral-400 mb-6">
-            You need to sign in to suggest edits.
+      <Modal open onClose={onClose} size="md" title="Sign in to suggest an edit">
+        <div className="p-4 md:p-6">
+          <p className="text-sm text-neutral-400">
+            Every edit is reviewed before it goes live, so it needs an account.
           </p>
-          <div className="flex gap-3">
-            <Button onClick={() => router.push(loginHrefHere())} fullWidth>
-              Sign in
-            </Button>
-            <Button onClick={onClose} variant="secondary" fullWidth>
-              Cancel
-            </Button>
-          </div>
         </div>
+        <ModalFooter>
+          <Button onClick={onClose} variant="secondary">Cancel</Button>
+          <Button onClick={() => router.push(loginHrefHere())}>Sign in</Button>
+        </ModalFooter>
       </Modal>
     )
   }
@@ -157,16 +166,28 @@ export default function SuggestEditModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(changed),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Could not send your edit')
-      toast(data.message || 'Edit submitted for review', 'success')
-      onClose()
-      router.refresh()
-    } catch (error) {
-      toast(error instanceof Error ? error.message : 'Could not send your edit', 'error')
-    } finally {
+      await finish(res)
+    } catch {
+      setProblem('Could not reach the server. Your edit is still here.')
       setUploading(false)
     }
+  }
+
+  /**
+   * The answer to either submit. The refusal is said in the dialog, above
+   * the button, where the edit still is. Busy stays on through success, so a
+   * second tap cannot send it twice while the dialog closes.
+   */
+  const finish = async (res: Response) => {
+    if (!res.ok) {
+      setProblem(await apiErrorMessage(res, 'Could not send your edit'))
+      setUploading(false)
+      return
+    }
+    const data = (await res.json().catch(() => null)) as { message?: unknown } | null
+    toast(typeof data?.message === 'string' && data.message ? data.message : 'Edit sent for review', 'success')
+    onClose()
+    router.refresh()
   }
 
   const handleSubmit = async () => {
@@ -227,30 +248,24 @@ export default function SuggestEditModal({
         method: 'POST',
         body: formData
       })
-
-      const data = await res.json()
-
-      if (!res.ok) {
-        throw new Error(data.error || 'Could not send your edit')
+      if (res.status === 413) {
+        setProblem('That image is too large. The limit is 10 MB.')
+        setUploading(false)
+        return
       }
-
-      toast(data.message || 'Edit submitted for review', 'success')
-      onClose()
-
-      // Refresh the page data without full reload
-      router.refresh()
-    } catch (error) {
-      console.error('Submit error:', error)
-      toast(error instanceof Error ? error.message : 'Could not send your edit', 'error')
-    } finally {
+      await finish(res)
+    } catch {
+      setProblem('Could not reach the server. Your edit is still here.')
       setUploading(false)
     }
   }
 
   return (
+    <>
     <Modal
       open
-      onClose={onClose}
+      onClose={requestClose}
+      busy={uploading || confirmDiscard}
       size="lg"
       title="Suggest an edit"
       description={displayName({
@@ -270,12 +285,15 @@ export default function SuggestEditModal({
                   setLabValues(v => ({ ...v, [field]: e.target.value })),
                 disabled: uploading,
                 maxLength: spec.maxLength,
+                counter: true,
                 'aria-describedby': spec.help ? `${inputId}-help` : undefined,
               }
               return (
                 <div key={field}>
                   <FieldLabel htmlFor={inputId} required={spec.required}>{spec.label}</FieldLabel>
-                  {spec.kind === 'longtext' ? <FieldTextarea rows={5} {...props} /> : <FieldInput {...props} />}
+                  {spec.kind === 'longtext'
+                    ? <FieldTextarea rows={5} {...props} />
+                    : <FieldInput type={field === 'website' ? 'url' : 'text'} inputMode={field === 'website' ? 'url' : undefined} autoComplete="off" {...props} />}
                   {spec.help && <FieldHint id={`${inputId}-help`}>{spec.help}</FieldHint>}
                 </div>
               )
@@ -298,7 +316,7 @@ export default function SuggestEditModal({
           {!isLab && <>
           <div>
             <FieldLabel htmlFor={`${fieldId}-image`}>
-              {currentImage ? 'Replace the photo' : `Photo of the ${type === 'camera' ? 'camera' : 'film stock'}`}
+              {currentImage ? 'Replace the photo' : `Photo of the ${type === 'camera' ? 'camera' : 'film'}`}
             </FieldLabel>
             <input
               id={`${fieldId}-image`}
@@ -336,29 +354,28 @@ export default function SuggestEditModal({
           </div>
           </>}
 
-          {/* Info */}
-          <div className="bg-neutral-800 border border-neutral-700 p-3 md:p-4">
-            <p className="text-xs md:text-sm text-neutral-400">
-              <strong className="text-white">Note:</strong> Your edit will be reviewed by admins before going live.
-            </p>
-          </div>
-
           {/* Beside the button that raised it, rather than in a toast over a
               dialog that may be scrolled away from the field in question. */}
           {problem && <Alert>{problem}</Alert>}
-
-          {/* Actions */}
-          <div className="flex flex-col sm:flex-row gap-3">
-            <Button
-              onClick={handleSubmit}
-              disabled={uploading} className="flex-1">
-              {uploading ? 'Submitting…' : 'Submit for review'}
-            </Button>
-            <Button onClick={onClose} disabled={uploading} variant="secondary">
-              Cancel
-            </Button>
-          </div>
       </div>
+      <ModalFooter>
+        <Button onClick={requestClose} disabled={uploading} variant="secondary">
+          Cancel
+        </Button>
+        <Button onClick={handleSubmit} disabled={uploading}>
+          {uploading ? 'Sending…' : 'Send for review'}
+        </Button>
+      </ModalFooter>
     </Modal>
+    <ConfirmDialog
+      open={confirmDiscard}
+      title="Discard this edit?"
+      confirmLabel="Discard edit"
+      onConfirm={onClose}
+      onClose={() => setConfirmDiscard(false)}
+    >
+      What you changed here has not been sent.
+    </ConfirmDialog>
+    </>
   )
 }

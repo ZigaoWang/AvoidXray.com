@@ -36,7 +36,8 @@ export const COMMUNITY_PHOTO = { kind: 'COMMUNITY' } as const satisfies Prisma.P
  *
  * `screening` is the automatic nudity check. A new upload is public only once
  * it has passed, so a photo that gets held was never shown in the meantime.
- * A photo in its owner's trash is gone from every surface, theirs included.
+ * A photo with `deletedAt` set, left from the removed Trash and waiting for
+ * the purge in lib/trash.ts, is gone from every surface, its owner's included.
  */
 export const PUBLIC_PHOTO = {
   ...COMMUNITY_PHOTO,
@@ -106,7 +107,7 @@ export function canViewPhoto<P extends ViewablePhoto>(
  * Whether this viewer may open the photo's own page. Wider than canViewPhoto,
  * which still decides everything else about the photo: its owner can open an
  * upload that never finished publishing, and an admin can open any photo, since
- * the admin tables list drafts and private frames and their links led to a 404.
+ * the admin tables list unfinished and private photos and their links led to a 404.
  *
  * A published archive photo is open to everyone: its page is where its
  * provenance is shown.
@@ -118,7 +119,7 @@ export function canOpenPhotoPage(
   if (photo.kind === 'ARCHIVE') return photo.uploadComplete || viewer?.isAdmin === true
   if (canViewPhoto(photo, viewer?.id)) return true
   if (!viewer) return false
-  // From the trash, a photo opens only for its owner, who may restore it, and
-  // for admins handling a report about it.
+  // A photo left in the old Trash opens only for its owner and for admins
+  // handling a report about it, until the purge removes it.
   return viewer.isAdmin || photo.userId === viewer.id
 }

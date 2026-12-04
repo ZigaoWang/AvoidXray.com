@@ -4,7 +4,10 @@ import { useState } from 'react'
 import { FEEDBACK_REPLY_MAX, FEEDBACK_REPLY_MIN } from '@/lib/feedback'
 import { apiErrorMessage } from '@/lib/apiError'
 import Button from './ui/Button'
-import { FieldTextarea } from './ui/Field'
+import Link from 'next/link'
+import { FieldError, FieldTextarea } from './ui/Field'
+import FieldLabel from './ui/FieldLabel'
+import { textLinkClass } from './ui/TextLink'
 import { formatDate } from '@/lib/formatDate'
 import Alert from '@/components/ui/Alert'
 
@@ -42,6 +45,7 @@ export default function FeedbackThread({
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [bodyError, setBodyError] = useState<string | null>(null)
   const [nudgeState, setNudgeState] = useState<'idle' | 'sending' | 'sent' | 'recorded'>('idle')
   const [nudgeError, setNudgeError] = useState<string | null>(null)
 
@@ -67,11 +71,16 @@ export default function FeedbackThread({
   }
 
   const trimmed = body.trim()
-  const canSend = trimmed.length >= FEEDBACK_REPLY_MIN && !busy
 
   async function send(e: React.FormEvent) {
     e.preventDefault()
-    if (!canSend) return
+    if (busy) return
+    // Said under the box on press, rather than a Send that stays disabled.
+    if (trimmed.length < FEEDBACK_REPLY_MIN) {
+      setBodyError('Write a reply first.')
+      document.getElementById('thread-reply')?.focus()
+      return
+    }
     setBusy(true)
     setError(null)
 
@@ -162,34 +171,31 @@ export default function FeedbackThread({
               </p>
             </div>
           )}
-          {nudgeError && (
-            <p role="alert" className="mt-2 text-sm text-brand-light">
-              {nudgeError}
-            </p>
-          )}
+          {nudgeError && <Alert className="mt-3">{nudgeError}</Alert>}
         </div>
       )}
 
       {canReply ? (
-        <form onSubmit={send} className="border-t border-neutral-900 pt-6">
-          <label htmlFor="thread-reply" className="block text-sm text-neutral-400 mb-2">
-            Add a reply
-          </label>
+        <form onSubmit={send} noValidate className="border-t border-neutral-900 pt-6">
+          <FieldLabel htmlFor="thread-reply">Add a reply</FieldLabel>
           <FieldTextarea
             id="thread-reply"
             value={body}
-            onChange={(e) => setBody(e.target.value)}
+            onChange={(e) => { setBody(e.target.value); setBodyError(null) }}
             rows={4}
             maxLength={FEEDBACK_REPLY_MAX}
-            placeholder="Write your reply"
+            counter
+            aria-invalid={bodyError ? true : undefined}
+            aria-describedby={bodyError ? 'thread-reply-error' : undefined}
           />
+          {bodyError && <FieldError id="thread-reply-error">{bodyError}</FieldError>}
 
           {error && (
             <Alert className="mt-3">{error}</Alert>
           )}
 
-          <div className="mt-3 flex items-center gap-4">
-            <Button type="submit" variant="primary" size="md" disabled={!canSend}>
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Button type="submit" variant="primary" size="md" disabled={busy} fullWidth="phone">
               {busy ? 'Sending…' : 'Send reply'}
             </Button>
             <p className="text-xs text-neutral-500">We&apos;ll get an email.</p>
@@ -197,7 +203,8 @@ export default function FeedbackThread({
         </form>
       ) : (
         <p className="border-t border-neutral-900 pt-6 text-sm text-neutral-500">
-          This conversation has reached its length limit. Please start a new message.
+          This conversation has reached its length limit.{' '}
+          <Link href="/feedback" className={textLinkClass}>Send a new message</Link>.
         </p>
       )}
     </div>

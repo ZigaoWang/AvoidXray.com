@@ -2,6 +2,7 @@ import Image from 'next/image'
 import { PRIMARY_NAV } from '@/lib/nav'
 import Footer from '@/components/Footer'
 import HeaderShellControls from './HeaderShellControls'
+import { pageColumnClass, pagePaddingClass } from '@/components/PageMain'
 
 /**
  * The placeholders a route shows while its server component is still running.
@@ -152,22 +153,51 @@ export function TabsSkeleton({
 /**
  * The filter bar the browse pages carry between their title and their grid.
  *
- * One line since the chip rows folded behind a Filters button: the button, then
- * the result count and the sort opposite it. This drew the two rows of chips
- * that bar replaced, so the cards landed higher than their placeholders.
- * Same flex layout and the same widths as the real controls, so on a phone it
- * wraps onto a second line exactly where the bar does.
+ * GridToolbar without a search, as the catalog indexes draw it: the count on
+ * the left, the sort and the Filters button on the right, one row at every
+ * width. Under `sm` the sort is a select of about 128px; from `sm` the
+ * segmented row ("Most photos", "Recently shot", "A–Z").
  */
 export function FilterBarSkeleton() {
   return (
-    <div className="mb-8 flex flex-wrap items-center gap-3" aria-hidden>
-      {/* The Filters button: icon, label and chevron. */}
-      <Bar className="h-8 w-[101px]" />
-      <div className="ml-auto flex items-center gap-4">
-        {/* "25 film stocks", at text-sm. */}
-        <Bar className="h-5 w-[89px]" delay={160} />
-        {/* The sort, "Most photographed" and "A–Z" inside one border. */}
-        <Bar className="h-[34px] w-[185px]" delay={320} />
+    <div className="mb-8 flex items-center gap-3" aria-hidden>
+      {/* "25 films", at text-sm. */}
+      <Bar className="h-5 w-[60px]" />
+      <div className="ml-auto flex items-center gap-3">
+        <Bar className="h-8 w-[128px] pointer-coarse:h-11 sm:w-[228px]" delay={160} />
+        {/* The Filters button: icon, label and chevron. */}
+        <Bar className="h-8 w-[101px] pointer-coarse:h-11" delay={320} />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * SamplePhotosHeader: the heading over a page's photos, an optional line under
+ * it, then the toolbar (search, count, sort) as GridToolbar lays it out. On a
+ * phone the search has the first row and the count and the sort's select the
+ * second; from `sm` it is one row with the search growing.
+ */
+export function PhotosHeaderSkeleton({
+  summary = false,
+  search = false,
+  sort = false,
+}: {
+  summary?: boolean
+  search?: boolean
+  sort?: boolean
+}) {
+  return (
+    <div className="mb-6" aria-hidden>
+      {/* h-7 is the line height of the section heading. */}
+      <Bar className="h-7 w-40 max-w-full" />
+      {summary && <Bar className="mt-1 h-5 w-44" delay={80} />}
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        {search && <Bar className="h-8 w-full pointer-coarse:h-11 sm:w-auto sm:min-w-48 sm:flex-1" delay={80} />}
+        {/* "120 photos", at text-sm. */}
+        <Bar className="h-5 w-20" delay={160} />
+        {/* The select under sm, "Random", "Newest" and "Most liked" from sm. */}
+        {sort && <Bar className="ml-auto h-8 w-[128px] pointer-coarse:h-11 sm:ml-0 sm:w-[190px]" delay={320} />}
       </div>
     </div>
   )
@@ -239,7 +269,7 @@ export function MasonrySkeleton({ count = 12 }: { count?: number }) {
  */
 export function ComboDetailSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-7xl px-6 py-10 md:py-16">
+    <div className={`${pageColumnClass('wide')} ${pagePaddingClass}`}>
       <Bar className="mb-6 h-5 w-72 max-w-full" />
       {/* The heading runs to two lines on a phone, where it is the tallest
           thing above the fold. */}
@@ -264,10 +294,7 @@ export function ComboDetailSkeleton() {
         ))}
       </div>
 
-      <div className="mb-6 flex items-center justify-between">
-        <Bar className="h-8 w-28" />
-        <Bar className="h-5 w-20" delay={160} />
-      </div>
+      <PhotosHeaderSkeleton summary search sort />
       <MasonrySkeleton />
     </div>
   )
@@ -293,6 +320,23 @@ export function GearGridSkeleton({ count = 9 }: { count?: number }) {
           </div>
         </div>
       ))}
+    </div>
+  )
+}
+
+/**
+ * Films, cameras and labs, which are one page with three data sets
+ * (CatalogIndex): the header, the filter bar and the card grid.
+ */
+export function CatalogIndexSkeleton({ action = false }: {
+  /** The header's add button, which labs do not have. */
+  action?: boolean
+}) {
+  return (
+    <div className={`${pageColumnClass('wide')} ${pagePaddingClass}`}>
+      <PageHeaderSkeleton action={action} description={false} />
+      <FilterBarSkeleton />
+      <GearGridSkeleton />
     </div>
   )
 }
@@ -339,7 +383,8 @@ export function AlbumGridSkeleton({ count = 6 }: { count?: number }) {
  */
 export function PhotoSkeleton() {
   return (
-    <div className="mx-auto max-w-7xl px-6 py-6 md:py-8">
+    // PageMain's `viewer` column.
+    <div className={`${pageColumnClass('wide')} py-6 md:py-8`}>
       <div className="flex flex-col gap-6 lg:flex-row md:gap-8">
         <div className="lg:flex-1">
           <div className="border border-neutral-800">
@@ -366,43 +411,43 @@ export function PhotoSkeleton() {
 
 /** A profile: the header block, the tab bar, then the grid. */
 export function ProfileSkeleton() {
+  // The profile's own column and rhythm, as ProfileTabs and the page draw it.
+  const band = `${pageColumnClass('wide')} py-8 md:py-10`
   return (
     <>
       <div className="border-b border-neutral-900">
-        <div className="mx-auto max-w-7xl px-6 py-12">
-          <div className="flex flex-col gap-8 sm:flex-row sm:items-start">
-            <Bar className="h-28 w-28 shrink-0 sm:h-36 sm:w-36" />
-            <div className="min-w-0 flex-1 space-y-4">
-              <Bar className="h-8 w-56" delay={160} />
-              <Bar className="h-4 w-80 max-w-full" delay={320} />
-              <div className="flex gap-6">
-                <Bar className="h-5 w-20" delay={160} />
-                <Bar className="h-5 w-24" delay={320} />
-                <Bar className="h-5 w-20" delay={480} />
-              </div>
+        {/* The avatar beside the name on a phone, beside everything above. */}
+        <div className={`${band} grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-4 sm:gap-x-8`}>
+          <Bar className="h-20 w-20 shrink-0 sm:row-span-2 sm:h-36 sm:w-36" />
+          <div className="min-w-0">
+            <Bar className="h-8 w-48 max-w-full md:h-9" delay={160} />
+            <Bar className="mt-1 h-5 w-28" delay={240} />
+          </div>
+          <div className="col-span-2 min-w-0 space-y-4 sm:col-span-1 sm:col-start-2">
+            <Bar className="h-5 w-80 max-w-full" delay={320} />
+            <div className="flex gap-6">
+              <Bar className="h-6 w-20" delay={160} />
+              <Bar className="h-6 w-24" delay={320} />
+              <Bar className="h-6 w-20" delay={480} />
             </div>
           </div>
         </div>
       </div>
-      {/* ProfileTabs pads its tabs py-3 px-2 over a 2px border, so the row
-          is 50px; two bars with their own margins came out 44px and dropped the
-          grid by six pixels on arrival. */}
-      <div className="border-b border-neutral-800">
-        <div className="mx-auto max-w-7xl px-6" aria-hidden>
-          <div className="-ml-2 flex gap-2">
-            <span className="block border-b-2 border-transparent px-2 py-3.5">
-              <Bar className="h-5 w-14" />
-            </span>
-            <span className="block border-b-2 border-transparent px-2 py-3.5">
-              <Bar className="h-5 w-14" delay={80} />
-            </span>
-            <span className="block border-b-2 border-transparent px-2 py-3.5">
-              <Bar className="h-5 w-10" delay={160} />
-            </span>
+      {/* The tab row, boxed as UnderlineTabs draws it. */}
+      <div className={pageColumnClass('wide')}>
+        <TabsSkeleton widths={['w-12', 'w-10', 'w-10']} />
+      </div>
+      <div className={band}>
+        {/* GridToolbar: the search, then the count, the sort and Filters.
+            Two rows on a phone, one from sm. */}
+        <div className="mb-8 flex flex-wrap items-center gap-3">
+          <Bar className="h-8 w-full pointer-coarse:h-11 sm:w-auto sm:min-w-48 sm:flex-1" />
+          <Bar className="h-5 w-20" delay={160} />
+          <div className="ml-auto flex items-center gap-3">
+            <Bar className="h-8 w-[128px] pointer-coarse:h-11 sm:w-[190px]" delay={240} />
+            <Bar className="h-8 w-[101px] pointer-coarse:h-11" delay={320} />
           </div>
         </div>
-      </div>
-      <div className="mx-auto max-w-7xl px-6 py-8">
         <MasonrySkeleton count={12} />
       </div>
     </>
@@ -410,107 +455,98 @@ export function ProfileSkeleton() {
 }
 
 /**
- * A film stock or camera page: breadcrumb, hero panel, the paired-gear row,
- * Community Notes, then the grid.
+ * A film, camera or lab page: breadcrumb, the GearHero panel, the related
+ * links, Community notes, then the grid.
  *
- * The two middle sections were missing. The photographs came up roughly where
- * the "Shot with" heading belongs and were then pushed down by close to 400px
- * the moment the page answered, which is the largest jump on the site. Both
- * pages carry both sections, in this order, under different headings.
+ * The two middle sections were missing once. The photos came up roughly where
+ * the related links belong and were then pushed down by close to 400px the
+ * moment the page answered, which is the largest jump on the site.
+ *
+ * A lab has no product shot and no notes, so `lab` drops both.
  */
-export function GearDetailSkeleton() {
+export function GearDetailSkeleton({ lab = false }: { lab?: boolean }) {
   return (
-    <div className="mx-auto w-full max-w-7xl px-6 py-10 md:py-16">
+    <div className={`${pageColumnClass('wide')} ${pagePaddingClass}`}>
       {/* h-5: the breadcrumb is text-sm, which is a 20px line. */}
       <Bar className="mb-6 h-5 w-64 max-w-full" />
       <div className="mb-8 border border-neutral-800">
         <div className="flex flex-col md:flex-row">
-          <Bar className="min-h-[200px] w-full md:w-2/5 lg:w-1/3" />
+          {!lab && <Bar className="min-h-[200px] w-full md:w-2/5 lg:w-1/3" />}
           <div className="flex-1 space-y-4 p-6 md:p-8">
             {/* h-9 md:h-10: the name is text-3xl md:text-4xl, as the
                 index that links here sets its own title. */}
             <Bar className="h-9 w-72 max-w-full md:h-10" delay={160} />
-            <Bar className="h-5 w-40" delay={320} />
-            <div className="flex flex-wrap gap-2 pt-2">
-              <Bar className="h-7 w-20" delay={160} />
-              <Bar className="h-7 w-24" delay={320} />
-              <Bar className="h-7 w-16" delay={480} />
+            <div className="flex flex-wrap gap-2">
+              {/* h-[22px] is px-2 py-0.5 around text-xs, plus the border. */}
+              <Bar className="h-[22px] w-20" delay={160} />
+              <Bar className="h-[22px] w-24" delay={320} />
+              <Bar className="h-[22px] w-16" delay={480} />
             </div>
+            {/* The summary sentence. */}
+            <Bar className="h-6 w-full max-w-xl" delay={320} />
+            {/* Suggest edit, a small outline button. */}
+            <Bar className="mt-6 h-8 w-36 pointer-coarse:h-11" delay={480} />
           </div>
         </div>
       </div>
-      {/* The cameras a film has been shot with, or the films a camera has shot.
-          Reserved even though the row is dropped for gear nobody has uploaded
-          for yet: the pages people actually open have photographs, and the
+      {/* The related links: cameras on a film page, films on a camera page.
+          Reserved even though the list is dropped for gear nobody has
+          uploaded for yet: the pages people open have photos, and the
           masonry below makes the same assumption. */}
       <div className="mb-10">
-        {/* h-7 is the line height of the text-lg heading. */}
+        {/* h-7 is the line height of the section heading. */}
         <Bar className="mb-4 h-7 w-28" />
-        <div className="flex flex-wrap gap-2">
+        {/* One per row on a phone, as GearLinks lays them out. */}
+        <div className="flex flex-col gap-y-2 pointer-coarse:gap-y-6 sm:flex-row sm:flex-wrap sm:gap-x-6 sm:pointer-coarse:gap-y-2">
           {/* Fixed, repeating widths rather than random ones: a skeleton must
-              render identically on the server and the client. h-[34px] is
-              px-3 py-1.5 around text-sm, plus the pill's border. */}
+              render identically on the server and the client. */}
           {['w-32', 'w-24', 'w-40', 'w-28', 'w-36'].map((width, i) => (
-            <Bar key={i} className={`h-[34px] ${width}`} delay={i * 160} />
+            <Bar key={i} className={`h-5 ${width}`} delay={i * 160} />
           ))}
         </div>
       </div>
-      {/* Community Notes. It fetches its notes from the browser, so what lands
-          when the server answers is its heading, its standing line and its own
-          two-row placeholder list, and that is what is reproduced here rather
-          than any arrangement of real notes. */}
-      <div className="mb-10">
-        <div className="mb-2 flex items-center justify-between gap-4">
-          {/* h-7 is the line height of the shared section heading; the
-              button beside it is h-8 in every one of its states. */}
-          <Bar className="h-7 w-52" />
-          <Bar className="h-8 w-28" delay={160} />
-        </div>
-        {/* The sentence under the heading is long enough to take a second line
-            below the widest breakpoint, and one bar left the notes twenty
-            pixels high on a phone. */}
-        <div className="mb-6">
-          <Bar className="h-5 w-full max-w-2xl" />
-          <Bar className="h-5 w-1/2 max-w-sm lg:hidden" delay={160} />
-        </div>
-        <div className="space-y-4">
-          {[0, 1].map(i => (
-            <div key={i} className="flex gap-3">
-              {/* A 36px avatar beside three lines of text, as CommunityNotes
-                  draws them while it waits. */}
-              <Bar className="h-9 w-9 flex-shrink-0" delay={i * 160} />
-              <div className="flex-1 space-y-2">
-                <Bar className="h-3 w-32" delay={i * 160} />
-                <Bar className="h-3 w-full" delay={i * 160 + 80} />
-                <Bar className="h-3 w-3/4" delay={i * 160 + 160} />
+      {!lab && (
+        <div className="mb-10">
+          <div className="mb-6 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            {/* The section heading, and the button under it on a phone and
+                beside it from sm, a small Button in every one of its states. */}
+            <Bar className="h-7 w-52" />
+            <Bar className="h-8 w-28 pointer-coarse:h-11" delay={160} />
+          </div>
+          <div className="space-y-4">
+            {[0, 1].map(i => (
+              <div key={i} className="flex gap-3">
+                {/* A 36px avatar beside three lines of text, as
+                    CommunityNotes draws them while it waits. */}
+                <Bar className="h-9 w-9 flex-shrink-0" delay={i * 160} />
+                <div className="flex-1 space-y-2">
+                  <Bar className="h-3 w-32" delay={i * 160} />
+                  <Bar className="h-3 w-full" delay={i * 160 + 80} />
+                  <Bar className="h-3 w-3/4" delay={i * 160 + 160} />
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
-      </div>
-      {/* The "Photos" heading and its count, which the grid sits under. */}
-      <div className="mb-6 flex items-center justify-between">
-        <Bar className="h-7 w-28" />
-        <Bar className="h-5 w-16" delay={160} />
-      </div>
+      )}
+      {/* The photos heading, the photographers and the toolbar. A lab's
+          photos have no search box. */}
+      <PhotosHeaderSkeleton summary search={!lab} sort />
       <MasonrySkeleton count={12} />
     </div>
   )
 }
 
 /**
- * The album form, which is one sticky column of fields beside a grid of your
- * photographs — /albums/create and /albums/[id]/edit.
- *
- * Those two are client components that fetch on mount, so they cannot use a
- * route `loading.tsx` the way the rest of the site does, and both showed a
- * bare 32px spinner centered in an otherwise empty black page instead. Every
- * other route on the site arrives as its own shape; these two blinked.
+ * The album form: a breadcrumb and title, then one column of fields beside
+ * the album's photos. /albums/create and /albums/[id]/edit fetch on mount, so
+ * they draw this themselves as well as through a route `loading.tsx`.
  */
 export function AlbumFormSkeleton() {
   return (
-    <div className="mx-auto max-w-6xl px-6 py-10">
-      {/* Both pages title themselves with PageHeader now. */}
+    <div className={`${pageColumnClass()} ${pagePaddingClass}`}>
+      {/* The breadcrumb is a text-sm line with mb-6. */}
+      <Bar className="mb-6 h-5 w-44" />
       <PageHeaderSkeleton description={false} />
 
       <div className="grid gap-8 lg:grid-cols-3">
@@ -523,14 +559,14 @@ export function AlbumFormSkeleton() {
                 <Bar className={i === 0 ? 'h-11 w-full' : 'h-20 w-full'} delay={i * 160 + 80} />
               </div>
             ))}
-            {/* The visibility pair, its hint, and the photo count. */}
-            <div className="space-y-2 border-t border-neutral-800 pt-3">
+            {/* Who can see it: the caption, the pair and its hint. */}
+            <div className="space-y-2">
               <Bar className="h-4 w-40" />
-              <Bar className="h-11 w-full" delay={160} />
+              <Bar className="h-8 w-full" delay={160} />
               <Bar className="h-4 w-52" delay={320} />
             </div>
-            <div className="space-y-3 border-t border-neutral-800 pt-4">
-              <Bar className="h-5 w-32" />
+            {/* Save and Cancel, in the panel from lg only. */}
+            <div className="hidden space-y-3 border-t border-neutral-800 pt-4 lg:block">
               <Bar className="h-10 w-full" delay={160} />
               <Bar className="h-10 w-full" delay={320} />
             </div>
@@ -538,16 +574,10 @@ export function AlbumFormSkeleton() {
         </div>
 
         <div className="lg:col-span-2">
-          <div className="mb-4 space-y-2">
-            <Bar className="h-6 w-48" />
-            <Bar className="h-5 w-72 max-w-full" delay={160} />
-          </div>
-          {/* The picker's own 3 and 4 column grid, not the 6 of a thumb strip. */}
-          <div className="grid grid-cols-3 gap-3 md:grid-cols-4">
-            {Array.from({ length: 12 }).map((_, i) => (
-              <Bar key={i} className="aspect-square" delay={(i % 5) * 160} />
-            ))}
-          </div>
+          {/* The "Photos" heading, the two views, then the tile grid. */}
+          <Bar className="mb-4 h-7 w-24" />
+          <Bar className="mb-4 h-8 w-64 max-w-full" delay={160} />
+          <ThumbGridSkeleton count={12} />
         </div>
       </div>
     </div>
@@ -565,19 +595,24 @@ export function AlbumFormSkeleton() {
  */
 export function PhotoFormSkeleton() {
   return (
-    <div className="mx-auto max-w-xl px-6 py-12">
-      {/* The "Back to photo" link, then the PageHeader the page titles itself with. */}
-      <Bar className="mb-6 h-5 w-32" />
+    <div className={`${pageColumnClass('form')} ${pagePaddingClass}`}>
+      {/* The breadcrumb, then the PageHeader the page titles itself with. */}
+      <Bar className="mb-6 h-5 w-40" />
       <PageHeaderSkeleton description={false} />
 
+      {/* The photo being edited, in its padded box. */}
+      <Bar className="mb-8 h-48 w-full" />
+
       <div className="space-y-6">
-        {/* Caption and date taken: a label over an h-10 field, twice. */}
-        {[0, 1].map(i => (
-          <div key={i}>
-            <Bar className="mb-2 h-4 w-24" delay={i * 160} />
-            <Bar className="h-10 w-full" delay={i * 160 + 80} />
-          </div>
-        ))}
+        {/* Caption, three rows of textarea, then date taken, an h-10 field. */}
+        <div>
+          <Bar className="mb-2 h-4 w-24" />
+          <Bar className="h-[94px] w-full sm:h-[82px]" delay={80} />
+        </div>
+        <div>
+          <Bar className="mb-2 h-4 w-24" delay={160} />
+          <Bar className="h-10 w-full pointer-coarse:h-11" delay={240} />
+        </div>
         {/* Camera and film stock. A combobox is taller than a plain field:
             h-[50px] is its p-3 around text-base, plus the border. */}
         {[0, 1].map(i => (
@@ -586,11 +621,11 @@ export function PhotoFormSkeleton() {
             <Bar className="h-[50px] w-full" delay={(i + 2) * 160 + 80} />
           </div>
         ))}
-        {/* The visibility pair and the line explaining it. h-[34px] is the
-            toggle's py-2 around text-xs, plus its border. */}
+        {/* The visibility pair and the line explaining it, at the height of
+            the segmented row that draws it. */}
         <div>
           <Bar className="mb-2 h-4 w-32" />
-          <Bar className="h-[34px] w-full" delay={160} />
+          <Bar className="h-8 w-full pointer-coarse:h-11" delay={160} />
           <Bar className="mt-1.5 h-4 w-56 max-w-full" delay={320} />
         </div>
         {/* Save and the quieter way out, both at the h-10 of a medium button. */}
@@ -611,17 +646,17 @@ export function PhotoFormSkeleton() {
  */
 export function SettingsSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-xl px-6 py-10 md:py-16">
+    <div className={`${pageColumnClass('form')} ${pagePaddingClass}`}>
       <PageHeaderSkeleton description={false} />
-      {/* The section label on its rule. */}
-      <Bar className="mb-6 h-4 w-20" />
+      {/* The SectionHeader: a text-xl line. */}
+      <Bar className="mb-6 h-7 w-24" />
       <div className="space-y-5">
         {/* Avatar and its Change button. */}
         <div>
           <Bar className="mb-2 h-4 w-16" />
           <div className="flex items-center gap-4">
             <Bar className="h-20 w-20 rounded-full" delay={80} />
-            <Bar className="h-9 w-32" delay={160} />
+            <Bar className="h-10 w-40 pointer-coarse:h-11" delay={160} />
           </div>
         </div>
         {/* Username, email, display name: a label over an h-10 field. */}
@@ -643,13 +678,14 @@ export function SettingsSkeleton() {
  */
 export function UploadSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-5xl px-6 py-12">
+    <div className={`${pageColumnClass('wide')} ${pagePaddingClass}`}>
       <PageHeaderSkeleton />
-      <div className="grid gap-8 lg:grid-cols-5">
+      <div className="grid gap-x-8 gap-y-6 lg:grid-cols-5">
         <div className="lg:col-span-3">
-          <Bar className="h-64 w-full" delay={80} />
+          <Bar className="h-56 w-full" delay={80} />
         </div>
-        <div className="space-y-4 lg:col-span-2">
+        {/* The details panel, which a phone does not draw until photos are in. */}
+        <div className="hidden space-y-4 lg:col-span-2 lg:block">
           {[0, 1, 2].map(i => (
             <div key={i}>
               <Bar className="mb-2 h-4 w-24" delay={(i + 1) * 160} />

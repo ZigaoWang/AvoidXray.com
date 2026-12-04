@@ -1,11 +1,8 @@
 'use client'
 
 import { useId, useRef } from 'react'
-import Link from 'next/link'
 import { useBackdropDismiss, useDialogBehavior } from './dialog'
-import { focusRingInset } from './focus'
 import { iconButtonClass } from './Button'
-import Avatar from './Avatar'
 
 /**
  * An overlay dialog, with the behavior a dialog has to have.
@@ -22,11 +19,9 @@ import Avatar from './Avatar'
  * inside the viewport. That last one is a phone bug: the panel had no ceiling,
  * so a dialog taller than the screen pushed its own footer past the bottom
  * edge, and because opening a dialog locks the page behind it there was then
- * no way to scroll to the button you came for. Keeping Tab inside
- * is deliberately not attempted here — a correct focus trap is more than a
- * querySelector over `button, [href]`, and a half-trap that misses a control
- * is worse than none. Escape and the returned focus are what actually make
- * these usable.
+ * no way to scroll to the button you came for. Tab stays inside the panel:
+ * the trap, like the focus return and the scroll lock, is useDialogBehavior's
+ * (see ./dialog), shared with every other overlay.
  */
 /**
  * A dialog's heading. Exported for the two dialogs that cannot be this
@@ -165,33 +160,5 @@ export function ModalFooter({ children, stack = false }: { children: React.React
     >
       {children}
     </div>
-  )
-}
-
-/**
- * A person in one of the list dialogs — who liked a photo, who follows whom.
- * The two were separate copies of the same row, differing only in the alt text
- * one of them put on a decorative avatar.
- */
-export function UserRow({
-  user,
-  onNavigate,
-}: {
-  user: { username: string; name: string | null; avatar: string | null }
-  onNavigate: () => void
-}) {
-  return (
-    <Link
-      href={`/${user.username}`}
-      onClick={onNavigate}
-      className={`flex items-center gap-3 px-4 py-3 transition-colors hover:bg-neutral-800
-                 focus-visible:bg-neutral-800 ${focusRingInset}`}
-    >
-      <Avatar src={user.avatar} name={user.name || user.username} size={36} />
-      <div className="min-w-0">
-        <p className="truncate text-sm font-medium text-white">{user.name || user.username}</p>
-        <p className="truncate text-xs text-neutral-500">@{user.username}</p>
-      </div>
-    </Link>
   )
 }

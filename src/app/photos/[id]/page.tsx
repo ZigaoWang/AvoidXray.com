@@ -29,19 +29,22 @@ import { publicUserSelect } from '@/lib/publicUser'
 import { isFeedTab, parseFeedScope, resolveScopeAccess, type FeedTab } from '@/lib/photoFeed'
 import { photoNeighbors, type Neighbors } from '@/lib/photoNeighbors'
 import { commentPage } from '@/lib/comments'
-import { canOpenPhotoPage, PUBLIC_PHOTO } from '@/lib/photoVisibility'
+import { canOpenPhotoPage, canViewPhoto, PUBLIC_PHOTO } from '@/lib/photoVisibility'
 import { PUBLIC_ROLL_SELECT } from '@/lib/publicRoll'
 import PhotoRoll from './PhotoRoll'
 import { blockedFromInteracting, hiddenUserIds } from '@/lib/blocks'
 import { formatCaptureDate, formatDate } from '@/lib/formatDate'
+import { originalDownloadName } from '@/lib/originalDownloadName'
 import { mediumSize } from '@/lib/exportFormats'
 import { albumsForPhoto } from '@/lib/photoAlbums'
 import { relatedPhotos, morePhotosByPhotographer } from '@/lib/relatedPhotos'
-import { ButtonLink } from '@/components/ui/Button'
+import { ButtonLink, buttonClass } from '@/components/ui/Button'
+import { touchLink } from '@/components/ui/touch'
 import Avatar from '@/components/ui/Avatar'
 import PhotoStrip from '@/components/PhotoStrip'
 import ArchivePhotoView, { ARCHIVE_PHOTO_INCLUDE, archiveTitle } from './ArchivePhotoView'
 import PageShell from '@/components/PageShell'
+import PageMain from '@/components/PageMain'
 import { formatBytes } from '@/lib/formatBytes'
 
 
@@ -86,7 +89,7 @@ const loadPhoto = cache(async (id: string) =>
 
 /**
  * The viewer, with whether they are an admin: for the page-level visibility
- * rule, and for the Admin link beside Edit.
+ * rule, and for the Admin link beside Like.
  */
 const loadViewer = cache(async () => {
   const session = await getServerSession(authOptions)
@@ -204,8 +207,8 @@ export default async function PhotoPage({
   // Appended to every onward link. Without it the first step stayed in the
   // album and the one after it went back to walking the whole site, which read
   // as "next jumps to random photos".
-  const navSuffix = navQuery ? `?${navQuery}` : ''
-  const navScope = parseFeedScope(new URLSearchParams(navQuery))
+  let navSuffix = navQuery ? `?${navQuery}` : ''
+  let navScope = parseFeedScope(new URLSearchParams(navQuery))
 
   // One wave, not four. None of these depends on the others, and run in
   // sequence they were four round trips of latency before the page could even
@@ -246,10 +249,37 @@ export default async function PhotoPage({
   if (viewer && !viewer.isAdmin && (await blockedFromInteracting(viewer.id, photo.userId))) notFound()
 
   const navOrderParam = typeof query.order === 'string' ? query.order : undefined
-  const navOrder: FeedTab = isFeedTab(navOrderParam) ? navOrderParam : 'recent'
+  let navOrder: FeedTab = isFeedTab(navOrderParam) ? navOrderParam : 'recent'
   const navSeedParam = Number(query.seed)
-  const navSeed = Number.isFinite(navSeedParam) && navSeedParam > 0 ? Math.floor(navSeedParam) : null
+  let navSeed = Number.isFinite(navSeedParam) && navSeedParam > 0 ? Math.floor(navSeedParam) : null
   const isOwner = userId === photo.userId
+
+  // Prev and next must walk one sequence that holds this photo, or a step
+  // cannot be reversed. A sequence holds what its owner (navAccess.owner) may
+  // see, which leaves out the viewer's own private photo whenever it was
+  // opened without a scope of their own, as from Your photos: Next went to
+  // the next public photo, whose Previous skipped back past this one.
+  //
+  // The owner then steps through their own photos, newest first, and the
+  // scope travels in the links so every page after this one walks the same
+  // sequence. Anyone else who can open a photo outside the sequence (an admin
+  // on a private or held photo) gets no steps rather than one-way ones. Nobody
+  // gains a photo they could not already open: the owner's own photos are the
+  // only ones added.
+  let navOwner = navAccess.owner
+  let navAllowed = navAccess.allowed
+  const inSequenceOf = (sequenceOwner: string | null): boolean => canViewPhoto(photo, sequenceOwner)
+  if (navAllowed && !inSequenceOf(navOwner)) {
+    if (isOwner && inSequenceOf(userId)) {
+      navScope = { username: photo.user.username }
+      navOwner = userId
+      navOrder = 'recent'
+      navSeed = null
+      navSuffix = `?${new URLSearchParams({ username: photo.user.username })}`
+    } else {
+      navAllowed = false
+    }
+  }
 
   // Whether this viewer has already blocked the photographer, so the menu can
   // offer Unblock rather than Block. blockedIds covers both directions; only a
@@ -268,6 +298,22 @@ export default async function PhotoPage({
         ])
       : [null, null]
 
+  // The name Download original saves under. The route names the file when it
+  // hands out a storage address; the link's own `download` covers storage the
+  // site serves itself, where that header is never set.
+  const originalName = isOwner && photo.originalPath
+    ? await prisma.photo
+        .findUnique({ where: { id: photo.id }, select: { originalFilename: true, originalKey: true } })
+        .then(file => originalDownloadName({
+          id: photo.id,
+          username: photo.user.username,
+          originalFilename: file?.originalFilename ?? null,
+          originalKey: file?.originalKey ?? null,
+          takenDate: photo.takenDate,
+          createdAt: photo.createdAt,
+        }))
+    : undefined
+
   // Read from the row rather than issuing a HeadObject against object storage.
   // That call was blocking every render of the site's most-crawled page type and
   // cost roughly 700ms of TTFB purely to print one line in the details panel.
@@ -281,14 +327,14 @@ export default async function PhotoPage({
   // albumId instead would leave nothing to narrow by, and prev/next would go
   // back to walking the whole site — what navSuffix above exists to prevent.
   const [neighbors, related, firstComments, morePhotos, rollPublished] = await Promise.all([
-    navAccess.allowed
+    navAllowed
       ? photoNeighbors({
           photo,
           order: navOrder,
           seed: navSeed,
           scope: navScope,
           hidden: blockedIds,
-          owner: navAccess.owner,
+          owner: navOwner,
           followingIds: navOrder === 'following' && userId
             ? (await prisma.follow.findMany({ where: { followerId: userId }, select: { followingId: true } }))
                 .map(f => f.followingId)
@@ -310,6 +356,7 @@ export default async function PhotoPage({
     : []
 
   const filmName = displayName(photo.filmStock)
+  const notice = accessNotice(photo, isOwner)
 
   const gearCards = (photo.camera || photo.filmStock) ? (
     <>
@@ -334,7 +381,7 @@ export default async function PhotoPage({
           breadcrumbJsonLd([
             { name: 'Home', path: '/' },
             ...(photo.filmStock
-              ? [{ name: 'Film stocks', path: '/films' },
+              ? [{ name: 'Films', path: '/films' },
                  { name: filmName!, path: canonicalFilmPath(photo.filmStock) }]
               : [{ name: 'Explore', path: '/explore' }]),
             { name: photoTitle(photo), path: `/photos/${photo.id}` },
@@ -342,7 +389,9 @@ export default async function PhotoPage({
         ]}
       />
 
-      <main id="main-content" tabIndex={-1} className="flex-1">
+      {/* The viewer column's tighter top. Its bottom padding gives way to the
+          strips below when there are any, which end on their own. */}
+      <PageMain viewer className={related.length > 0 || morePhotos.length > 0 ? 'pb-0 md:pb-0' : ''}>
         {/*
           The heading for the page, which had none: the only heading on a photo
           page was the h2 over "More like this", so a screen reader moving by
@@ -358,281 +407,276 @@ export default async function PhotoPage({
         */}
         <h1 className="sr-only">{photoTitle(photo)}</h1>
 
-        <div className="max-w-7xl mx-auto px-6 py-6 md:py-8">
-          {/* Shown to the owner or an admin on a page nobody else can open. */}
-          {accessNotice(photo, isOwner) && (
-            <p className="mb-4 border-l-2 border-brand pl-3 text-sm text-neutral-300">
-              {accessNotice(photo, isOwner)}
-            </p>
-          )}
-          <div className="flex flex-col lg:flex-row gap-6 md:gap-8">
-            {/* Left - Photo */}
-            <div className="lg:flex-1">
-              <div className="border border-neutral-800">
-                {/* Portrait photos were sized purely off the viewport height
-                    (width = ratio x 80vh) with nothing capping them to the
-                    column, so on a phone every one of them ran off the side: a
-                    2:3 frame came out 450px wide in a 390px window. Width is
-                    the container now, with a max that stops the height passing
-                    80vh, so it fits at any aspect ratio without overflowing. */}
-                <div
-                  className="relative bg-neutral-950 mx-auto w-full"
-                  style={{
-                    aspectRatio: `${photo.width} / ${photo.height}`,
-                    maxWidth: `calc(80vh * ${photo.width} / ${photo.height})`,
-                  }}
-                >
-                  <Image
-                    src={photo.mediumPath}
-                    alt={photoAlt(photo)}
-                    fill
-                    unoptimized
-                    className="object-contain"
-                    priority
-                    placeholder={photo.blurHash ? 'blur' : 'empty'}
-                    blurDataURL={blurHashToDataURL(photo.blurHash)}
-                  sizes="(max-width: 1024px) 100vw, 880px" />
-                  <PhotoKeyNav
-                    prevHref={prevPhoto ? `/photos/${prevPhoto.id}${navSuffix}` : null}
-                    nextHref={nextPhoto ? `/photos/${nextPhoto.id}${navSuffix}` : null}
-                  />
-                  <Lightbox
-                    photoId={photo.id}
-                    src={photo.largePath ?? photo.mediumPath}
-                    mediumSrc={photo.mediumPath}
-                    unoptimized
-                    alt={photoAlt(photo)}
-                    width={photo.width}
-                    height={photo.height}
-                    prevId={prevPhoto?.id}
-                    nextId={nextPhoto?.id}
-                    navSuffix={navSuffix}
-                    blurHash={photo.blurHash}
-                    neighborSrcs={neighborSrcs}
-                  />
-                </div>
-                <div className="flex items-center justify-between px-4 py-3 border-t border-neutral-800 bg-neutral-900">
-                  {/* Link, not <a>. These were plain anchors, so stepping
-                      through a roll threw away and rebuilt the whole app shell
-                      on every frame — while the lightbox sitting on the same
-                      photo navigated client-side. Same two buttons, two
-                      different speeds, depending on which one you reached for. */}
-                  {prevPhoto ? (
-                    <Link href={`/photos/${prevPhoto.id}${navSuffix}`} title="Previous photo (Left arrow)" aria-keyshortcuts="ArrowLeft" className="-my-3 flex items-center gap-2 py-3 text-neutral-400 hover:text-white text-sm transition-colors">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
-                      Previous
-                    </Link>
-                  ) : <span />}
-                  {/* Where this frame sits in the set it was opened from. */}
-                  {neighbors.position && neighbors.position.total > 1 && (
-                    <span className="text-xs text-neutral-500 tabular-nums">
-                      {neighbors.position.index.toLocaleString('en-US')} of {neighbors.position.total.toLocaleString('en-US')}
-                    </span>
-                  )}
-                  {nextPhoto ? (
-                    <Link href={`/photos/${nextPhoto.id}${navSuffix}`} title="Next photo (Right arrow)" aria-keyshortcuts="ArrowRight" className="-my-3 flex items-center gap-2 py-3 text-neutral-400 hover:text-white text-sm transition-colors">
-                      Next
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
-                    </Link>
-                  ) : <span />}
-                </div>
+        {/* Shown to the owner or an admin on a page nobody else can open. */}
+        {notice && (
+          <p className="mb-4 border-l-2 border-brand pl-3 text-sm text-neutral-300">
+            {notice}
+          </p>
+        )}
+        <div className="flex flex-col lg:flex-row gap-6 md:gap-8">
+          {/* Left - Photo */}
+          <div className="lg:flex-1">
+            <div className="border border-neutral-800">
+              {/* Portrait photos were sized purely off the viewport height
+                  (width = ratio x 80vh) with nothing capping them to the
+                  column, so on a phone every one of them ran off the side: a
+                  2:3 frame came out 450px wide in a 390px window. Width is
+                  the container now, with a max that stops the height passing
+                  80vh, so it fits at any aspect ratio without overflowing. */}
+              <div
+                className="relative bg-neutral-950 mx-auto w-full"
+                style={{
+                  aspectRatio: `${photo.width} / ${photo.height}`,
+                  maxWidth: `calc(80vh * ${photo.width} / ${photo.height})`,
+                }}
+              >
+                <Image
+                  src={photo.mediumPath}
+                  alt={photoAlt(photo)}
+                  fill
+                  unoptimized
+                  className="object-contain"
+                  priority
+                  placeholder={photo.blurHash ? 'blur' : 'empty'}
+                  blurDataURL={blurHashToDataURL(photo.blurHash)}
+                sizes="(max-width: 1024px) 100vw, 880px" />
+                <PhotoKeyNav
+                  prevHref={prevPhoto ? `/photos/${prevPhoto.id}${navSuffix}` : null}
+                  nextHref={nextPhoto ? `/photos/${nextPhoto.id}${navSuffix}` : null}
+                />
+                <Lightbox
+                  photoId={photo.id}
+                  src={photo.largePath ?? photo.mediumPath}
+                  mediumSrc={photo.mediumPath}
+                  unoptimized
+                  alt={photoAlt(photo)}
+                  width={photo.width}
+                  height={photo.height}
+                  prevId={prevPhoto?.id}
+                  nextId={nextPhoto?.id}
+                  navSuffix={navSuffix}
+                  blurHash={photo.blurHash}
+                  neighborSrcs={neighborSrcs}
+                />
               </div>
-
-              {/* One card for both, from the shared component. This was two
-                  inline copies differing only in the icon and the label, and a
-                  third had since grown on the film and camera pairing page.
-                  Under the photo on a wide screen only; on a phone it follows
-                  the photographer, below. */}
-              {gearCards && <div className="mt-6 hidden lg:grid grid-cols-2 gap-4">{gearCards}</div>}
-
+              <div className="flex items-center justify-between px-4 py-3 border-t border-neutral-800 bg-neutral-900">
+                {/* Link, not <a>. These were plain anchors, so stepping
+                    through a roll threw away and rebuilt the whole app shell
+                    on every frame — while the lightbox sitting on the same
+                    photo navigated client-side. Same two buttons, two
+                    different speeds, depending on which one you reached for. */}
+                {prevPhoto ? (
+                  <Link href={`/photos/${prevPhoto.id}${navSuffix}`} title="Previous photo (Left arrow)" aria-keyshortcuts="ArrowLeft" className="-my-3 flex items-center gap-2 py-3 text-neutral-400 hover:text-white text-sm transition-colors">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+                    Previous
+                  </Link>
+                ) : <span />}
+                {/* Where this frame sits in the set it was opened from. */}
+                {neighbors.position && neighbors.position.total > 1 && (
+                  <span className="text-xs text-neutral-500 tabular-nums">
+                    {neighbors.position.index.toLocaleString('en-US')} of {neighbors.position.total.toLocaleString('en-US')}
+                  </span>
+                )}
+                {nextPhoto ? (
+                  <Link href={`/photos/${nextPhoto.id}${navSuffix}`} title="Next photo (Right arrow)" aria-keyshortcuts="ArrowRight" className="-my-3 flex items-center gap-2 py-3 text-neutral-400 hover:text-white text-sm transition-colors">
+                    Next
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+                  </Link>
+                ) : <span />}
+              </div>
             </div>
 
-            {/* Right - Info Panel. A flex column rather than space-y so the
-                actions card can move up on a phone: stacked under the photo,
-                Like was four cards down, below the details. */}
-            <div className="lg:w-80 flex flex-col gap-6">
-              {/* Author, with Follow beside the link to their profile, so
-                  following the photographer does not mean leaving the photo.
-                  The caption is theirs, so it sits in the same card: as two
-                  cards, a phone stacked one more box under the photo. */}
-              <div className="bg-neutral-900 border border-neutral-800 p-4">
-                <div className="flex items-center gap-4">
-                  <Link href={`/${photo.user.username}`} className="flex flex-1 min-w-0 items-center gap-3 group">
-                    <Avatar src={photo.user.avatar} name={photo.user.name || photo.user.username} size={48} />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-white font-semibold group-hover:text-brand transition-colors truncate">{photo.user.name || photo.user.username}</p>
-                      <p className="text-neutral-500 text-sm truncate">@{photo.user.username}</p>
-                    </div>
-                  </Link>
-                  {!isOwner && <FollowButton username={photo.user.username} initialFollowing={Boolean(followsAuthor)} />}
+            {/* One card for both, from the shared component. This was two
+                inline copies differing only in the icon and the label, and a
+                third had since grown on the film and camera pairing page.
+                Under the photo on a wide screen only; on a phone it follows
+                the photographer, below. */}
+            {gearCards && <div className="mt-6 hidden lg:grid grid-cols-2 gap-4">{gearCards}</div>}
+
+          </div>
+
+          {/* Right - Info Panel. A flex column rather than space-y so the
+              actions card can move up on a phone: stacked under the photo,
+              Like was four cards down, below the details. */}
+          <div className="lg:w-80 flex flex-col gap-6">
+            {/* Author, with Follow beside the link to their profile, so
+                following the photographer does not mean leaving the photo.
+                The caption is theirs, so it sits in the same card: as two
+                cards, a phone stacked one more box under the photo. */}
+            <div className="bg-neutral-900 border border-neutral-800 p-4">
+              <div className="flex items-center gap-4">
+                <Link href={`/${photo.user.username}`} className="flex flex-1 min-w-0 items-center gap-3 group">
+                  <Avatar src={photo.user.avatar} name={photo.user.name || photo.user.username} size={48} />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-white font-semibold group-hover:text-brand transition-colors truncate">{photo.user.name || photo.user.username}</p>
+                    <p className="text-neutral-500 text-sm truncate">@{photo.user.username}</p>
+                  </div>
+                </Link>
+                {!isOwner && <FollowButton username={photo.user.username} initialFollowing={Boolean(followsAuthor)} />}
+              </div>
+              {photo.caption && (
+                <p className="mt-4 text-neutral-300 leading-relaxed">{photo.caption}</p>
+              )}
+            </div>
+
+            {gearCards && <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:hidden">{gearCards}</div>}
+
+            {/* Where this photograph sits in its photographer's work,
+                which the page could only say when you happened to arrive
+                from an album. A private album appears here for its owner
+                alone, and is labeled, so nobody shares a link believing
+                the set behind it is visible. */}
+            {photo.roll && rollPublished > 0 && <PhotoRoll roll={photo.roll} published={rollPublished} />}
+
+            <PhotoAlbums photoId={photo.id} albums={albums} isOwner={isOwner} />
+
+            {/* Details */}
+            <div className="bg-neutral-900 border border-neutral-800 p-4 space-y-3">
+              <h2 className={`${eyebrowClass} mb-3`}>Details</h2>
+
+              {photo.takenDate && (
+                <div className="flex justify-between items-center">
+                  <span className="text-neutral-500 text-sm">Taken</span>
+                  <span className="text-white text-sm">
+                    {formatCaptureDate(photo.takenDate)}
+                  </span>
                 </div>
-                {photo.caption && (
-                  <p className="mt-4 text-neutral-300 leading-relaxed">{photo.caption}</p>
-                )}
+              )}
+
+              <div className="flex justify-between items-center">
+                <span className="text-neutral-500 text-sm">Uploaded</span>
+                {/* To the rest of that day's uploads on the profile, which
+                    is usually the rest of the roll. Days are UTC there. */}
+                <Link
+                  href={`/${photo.user.username}?day=${photo.createdAt.toISOString().slice(0, 10)}`}
+                  className={`text-white text-sm underline decoration-neutral-600 underline-offset-2 hover:decoration-white ${touchLink}`}
+                >
+                  {formatDate(photo.createdAt)}
+                </Link>
               </div>
 
-              {gearCards && <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:hidden">{gearCards}</div>}
-
-              {/* Where this photograph sits in its photographer's work,
-                  which the page could only say when you happened to arrive
-                  from an album. A private album appears here for its owner
-                  alone, and is labeled, so nobody shares a link believing
-                  the set behind it is visible. */}
-              {photo.roll && rollPublished > 0 && <PhotoRoll roll={photo.roll} published={rollPublished} />}
-
-              <PhotoAlbums photoId={photo.id} albums={albums} isOwner={isOwner} />
-
-              {/* Details */}
-              <div className="bg-neutral-900 border border-neutral-800 p-4 space-y-3">
-                <div className={`${eyebrowClass} mb-3`}>Details</div>
-
-                {photo.takenDate && (
-                  <div className="flex justify-between items-center">
-                    <span className="text-neutral-500 text-sm">Taken</span>
-                    <span className="text-white text-sm">
-                      {formatCaptureDate(photo.takenDate)}
-                    </span>
-                  </div>
-                )}
-
+              {photo.lab && (
                 <div className="flex justify-between items-center">
-                  <span className="text-neutral-500 text-sm">Uploaded</span>
-                  {/* To the rest of that day's uploads on the profile, which
-                      is usually the rest of the roll. Days are UTC there. */}
+                  <span className="text-neutral-500 text-sm">Lab</span>
                   <Link
-                    href={`/${photo.user.username}?day=${photo.createdAt.toISOString().slice(0, 10)}`}
-                    className="text-white text-sm underline decoration-neutral-600 underline-offset-2 hover:decoration-white"
+                    href={`/labs/${photo.lab.slug}`}
+                    className={`text-white text-sm underline decoration-neutral-600 underline-offset-2 hover:decoration-white ${touchLink}`}
                   >
-                    {formatDate(photo.createdAt)}
+                    {photo.lab.name}
                   </Link>
                 </div>
+              )}
 
-                {photo.lab && (
-                  <div className="flex justify-between items-center">
-                    <span className="text-neutral-500 text-sm">Lab</span>
-                    <Link
-                      href={`/labs/${photo.lab.slug}`}
-                      className="text-white text-sm underline decoration-neutral-600 underline-offset-2 hover:decoration-white"
-                    >
-                      {photo.lab.name}
-                    </Link>
-                  </div>
-                )}
-
-                <div className="flex justify-between items-center">
-                  <span className="text-neutral-500 text-sm">Resolution</span>
-                  <span className="text-white text-sm">{photo.width} × {photo.height}</span>
-                </div>
-
-                {fileSize && (
-                  <div className="flex justify-between items-center">
-                    <span className="text-neutral-500 text-sm">Original size</span>
-                    <span className="text-white text-sm">{fileSize}</span>
-                  </div>
-                )}
+              <div className="flex justify-between items-center">
+                <span className="text-neutral-500 text-sm">Resolution</span>
+                <span className="text-white text-sm">{photo.width} × {photo.height}</span>
               </div>
 
-              {/* Actions.
-
-                  Liking comes first. It used to be a 20px gray heart under a
-                  divider below both downloads, while the loudest control in
-                  the card — the only brand red at rest anywhere on the page —
-                  was "Download with Watermark": the screen's visual primary
-                  action was taking a copy of someone else's work away, and the
-                  one thing that gives the photographer something read as a
-                  footnote. Nothing in this card is the page's primary action,
-                  so nothing in it is filled. */}
-              <div className="order-first lg:order-none bg-neutral-900 border border-neutral-800 p-4 space-y-3">
-                <div className="flex items-center gap-4">
-                  <LikeButton photoId={photo.id} initialLiked={!!userLiked} initialCount={photo._count.likes} />
-                  {isOwner && (
-                    <Link href={`/photos/${photo.id}/edit`} className="text-neutral-500 hover:text-white text-sm transition-colors font-medium">
-                      Edit
-                    </Link>
-                  )}
-                  {/* The file exactly as uploaded. Only its owner is ever
-                      given it; everyone else's full size is the large
-                      version, which carries no metadata. */}
-                  {isOwner && (
-                    <a href={photo.originalPath} className="text-neutral-500 hover:text-white text-sm transition-colors font-medium">
-                      Original
-                    </a>
-                  )}
-                  {/* Only an admin sees this. It opens the photo's row in the
-                      admin table, where publishing, visibility and deleting
-                      live, so the page itself stays the same for everyone. */}
-                  {viewer?.isAdmin && (
-                    <Link href={`/admin/photos?q=${photo.id}`} className="text-neutral-500 hover:text-white text-sm transition-colors font-medium">
-                      Admin
-                    </Link>
-                  )}
-                  {/* Beside Like, with the rest of what you can do to this
-                      photo. It sat in the author card, which links to a
-                      profile, so "Report photo" there read as an action on the
-                      person rather than on the picture. */}
-                  <div className="ml-auto -mr-2">
-                    <PhotoActions
-                      photoId={photo.id}
-                      ownerUsername={photo.user.username}
-                      isOwner={isOwner}
-                      isPrivate={photo.visibility === 'PRIVATE'}
-                      canBlock={Boolean(userId) && !isOwner}
-                      initiallyBlocked={Boolean(blockedAuthor)}
-                    />
-                  </div>
+              {fileSize && (
+                <div className="flex justify-between items-center">
+                  <span className="text-neutral-500 text-sm">Original size</span>
+                  <span className="text-white text-sm">{fileSize}</span>
                 </div>
+              )}
+            </div>
 
-                {/* Stacked: "Frame & watermark" is wider than half the
-                    sidebar at every width, and wrapped onto two lines beside
-                    a one-line Full size. */}
-                <div className="grid gap-3 border-t border-neutral-800 pt-3">
-                  {/* rel is not optional on a target="_blank": without noopener
-                      the opened document keeps a handle on this one through
-                      window.opener. The new tab is also announced, because
-                      losing your place is worse when you did not see it
-                      happen. Through the shared button, so it is the same
-                      height and the same words as the one under it. */}
-                  <ButtonLink
-                    href={photo.largePath ?? photo.mediumPath}
-                    variant="outline"
-                    size="md"
-                    fullWidth
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Full size
-                    <span className="sr-only"> (opens in a new tab)</span>
-                  </ButtonLink>
+            {/* Actions.
 
-                  <ExportButton
-                    photos={[{
-                      id: photo.id,
-                      width: photo.width,
-                      height: photo.height,
-                      camera: displayName(photo.camera),
-                      filmStock: displayName(photo.filmStock),
-                      takenDate: photo.takenDate ? photo.takenDate.toISOString() : null,
-                      caption: photo.caption,
-                      filmFormat: Array.isArray(photo.filmStock?.format)
-                        ? photo.filmStock?.format[0]
-                        : photo.filmStock?.format,
-                      thumbnailPath: photo.thumbnailPath,
-                    }]}
+                Liking comes first. It used to be a 20px gray heart under a
+                divider below both downloads, while the loudest control in
+                the card — the only brand red at rest anywhere on the page —
+                was "Download with Watermark": the screen's visual primary
+                action was taking a copy of someone else's work away, and the
+                one thing that gives the photographer something read as a
+                footnote. Nothing in this card is the page's primary action,
+                so nothing in it is filled. */}
+            <div className="order-first lg:order-none bg-neutral-900 border border-neutral-800 p-4 space-y-3">
+              <div className="flex items-center gap-4">
+                <LikeButton photoId={photo.id} initialLiked={!!userLiked} initialCount={photo._count.likes} />
+                {/* Only an admin sees this. It opens the photo's row in the
+                    admin table, where publishing, visibility and deleting
+                    live, so the page itself stays the same for everyone. */}
+                {viewer?.isAdmin && (
+                  <Link href={`/admin/photos?q=${photo.id}`} className={`text-neutral-500 hover:text-white text-sm transition-colors font-medium ${touchLink}`}>
+                    Admin
+                  </Link>
+                )}
+                {/* Beside Like, with the rest of what you can do to this
+                    photo. It sat in the author card, which links to a
+                    profile, so "Report photo" there read as an action on the
+                    person rather than on the picture. */}
+                <div className="ml-auto -mr-2">
+                  <PhotoActions
+                    photoId={photo.id}
+                    ownerUsername={photo.user.username}
+                    isOwner={isOwner}
+                    isPrivate={photo.visibility === 'PRIVATE'}
+                    canBlock={Boolean(userId) && !isOwner}
+                    initiallyBlocked={Boolean(blockedAuthor)}
                   />
                 </div>
-
-                {isOwner && (
-                  <div className="pt-3 border-t border-neutral-800">
-                    <OwnerControls photoId={photo.id} visibility={photo.visibility} screening={photo.screening} />
-                  </div>
-                )}
               </div>
 
-              {/* Comments */}
-              <div className="bg-neutral-900 border border-neutral-800 p-4">
-                <CommentSection photoId={photo.id} isPhotoOwner={isOwner} initial={firstComments} />
+              {/* What only the owner can do, as buttons. Edit was a 20px gray
+                  word beside Like, the quietest thing in the card. Stacked,
+                  as below: each label is wider than half the sidebar. */}
+              {isOwner && (
+                <div className="grid gap-3 border-t border-neutral-800 pt-3">
+                  <ButtonLink href={`/photos/${photo.id}/edit`} variant="outline" size="md" fullWidth>
+                    Edit
+                  </ButtonLink>
+                  {/* The file exactly as uploaded. Only its owner is ever
+                      given it; everyone else gets the large copy, which
+                      carries no metadata. */}
+                  <a href={photo.originalPath} download={originalName} className={`${buttonClass('outline', 'md')} w-full`}>
+                    Download original
+                  </a>
+                </div>
+              )}
 
+              {/* The ways anyone can take the photo away. */}
+              <div className="grid gap-3 border-t border-neutral-800 pt-3">
+                {/* The large copy in a new tab, announced as one. */}
+                <ButtonLink
+                  href={photo.largePath ?? photo.mediumPath}
+                  variant="outline"
+                  size="md"
+                  fullWidth
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  View larger
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </ButtonLink>
+
+                <ExportButton
+                  photos={[{
+                    id: photo.id,
+                    width: photo.width,
+                    height: photo.height,
+                    camera: displayName(photo.camera),
+                    filmStock: displayName(photo.filmStock),
+                    takenDate: photo.takenDate ? photo.takenDate.toISOString() : null,
+                    caption: photo.caption,
+                    filmFormat: Array.isArray(photo.filmStock?.format)
+                      ? photo.filmStock?.format[0]
+                      : photo.filmStock?.format,
+                    thumbnailPath: photo.thumbnailPath,
+                  }]}
+                />
               </div>
+
+              {isOwner && (
+                <div className="pt-3 border-t border-neutral-800">
+                  <OwnerControls photoId={photo.id} visibility={photo.visibility} screening={photo.screening} />
+                </div>
+              )}
+            </div>
+
+            {/* Comments */}
+            <div className="bg-neutral-900 border border-neutral-800 p-4">
+              <CommentSection photoId={photo.id} isPhotoOwner={isOwner} initial={firstComments} />
+
             </div>
           </div>
         </div>
@@ -648,35 +692,30 @@ export default async function PhotoPage({
           because the strip's job is to be a way into other people's work.
         */}
         {related.length > 0 && (
-          <section className="border-t border-neutral-900 mt-8">
-            <div className="max-w-7xl mx-auto px-6 py-12">
-              {/* Ranked by what the photos look like first, so the strip
-                  is no longer all one film and the heading no longer names
-                  one. The film keeps its link beside it. */}
-              <SectionHeader
-                title="More like this"
-                link={relatedOn ? { href: relatedOn.href, label: `More on ${relatedOn.name}` } : undefined}
-              />
+          <section className="border-t border-neutral-900 mt-8 py-12">
+            {/* Ranked by what the photos look like first, so the strip
+                is no longer all one film and the heading no longer names
+                one. The film keeps its link beside it. */}
+            <SectionHeader
+              title="More like this"
+              link={relatedOn ? { href: relatedOn.href, label: `More on ${relatedOn.name}` } : undefined}
+            />
 
-              <PhotoStrip photos={related} />
-            </div>
+            <PhotoStrip photos={related} />
           </section>
         )}
 
         {morePhotos.length > 0 && (
-          <section className={related.length > 0 ? '' : 'border-t border-neutral-900 mt-8'}>
-            <div className={`max-w-7xl mx-auto px-6 ${related.length > 0 ? 'pb-12' : 'py-12'}`}>
-              <SectionHeader
-                title={`More from ${photo.user.name || `@${photo.user.username}`}`}
-                link={{ href: `/${photo.user.username}`, label: 'See all' }}
-              />
-              {/* One photographer, named in the heading, so not under each tile. */}
-              <PhotoStrip photos={morePhotos} showNames={false} />
-            </div>
+          <section className={related.length > 0 ? 'pb-12' : 'border-t border-neutral-900 mt-8 py-12'}>
+            <SectionHeader
+              title={`More from ${photo.user.name || `@${photo.user.username}`}`}
+              link={{ href: `/${photo.user.username}`, label: 'See all' }}
+            />
+            {/* One photographer, named in the heading, so not under each tile. */}
+            <PhotoStrip photos={morePhotos} showNames={false} />
           </section>
         )}
-      </main>
-
+      </PageMain>
     </PageShell>
   )
 }
@@ -691,10 +730,11 @@ function accessNotice(
   photo: { uploadComplete: boolean; visibility: string; screening: string },
   isOwner: boolean
 ): string | null {
-  if (!photo.uploadComplete) return 'Upload not finished, so this photo appears nowhere else on the site.'
-  if (photo.screening === 'PENDING') return 'Being checked. It appears on the site once the automatic check finishes, usually within a minute.'
-  if (photo.screening === 'HELD') return 'Held for review. The automatic check flagged this photo, so only the photographer and admins can see it until an admin reviews it.'
-  if (photo.screening === 'REJECTED') return 'Removed from public view for breaking the guidelines. Only the photographer and admins can see it.'
-  if (photo.visibility === 'PRIVATE' && !isOwner) return 'Private. Only the photographer and admins can open this page.'
+  // Led by the same names the owner's badges use.
+  if (!photo.uploadComplete) return 'Not finished. Nobody else can see this photo until its upload is finished.'
+  if (photo.screening === 'PENDING') return 'Waiting for review. An automatic check runs first, usually within a minute.'
+  if (photo.screening === 'HELD') return 'Waiting for review. Nobody else can see this photo until an admin has looked at it.'
+  if (photo.screening === 'REJECTED') return 'Hidden after review. It breaks the guidelines, so only the photographer and admins can see it.'
+  if (photo.visibility === 'PRIVATE' && !isOwner) return 'Private. Only the photographer and admins can see this photo.'
   return null
 }

@@ -15,7 +15,7 @@ const WAITING_HINT: Record<'PENDING' | 'CLEAR' | 'HELD' | 'REJECTED', string | u
   PENDING: 'Public once the automatic check finishes, usually within a minute.',
   CLEAR: undefined,
   HELD: 'Public if an admin approves it. Until then only you can see it.',
-  REJECTED: 'Removed from public view. Only you can see it.',
+  REJECTED: 'Hidden after review. Only you can see it.',
 }
 
 /**
@@ -66,7 +66,7 @@ export default function OwnerControls({
         toast(
           next === 'PRIVATE'
             ? 'Only you can see this photo now'
-            : 'This photo is public again',
+            : 'This photo is public',
           'success'
         )
         router.refresh()
@@ -87,7 +87,6 @@ export default function OwnerControls({
       value={current}
       onChange={(next) => toggleVisibility(next as Visibility)}
       disabled={saving}
-      label={null}
       hint={current === 'PUBLIC' ? WAITING_HINT[screening] : undefined}
     />
   )

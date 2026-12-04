@@ -36,7 +36,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
 
-  return NextResponse.json(photo)
+  // Whether the edit page may open for this viewer. PATCH lets an admin fix
+  // someone else's details, so the page has to know one is looking.
+  const canEdit = viewerId === photo.userId || (viewerId !== null && (
+    await prisma.user.findUnique({ where: { id: viewerId }, select: { isAdmin: true } })
+  )?.isAdmin === true)
+
+  return NextResponse.json({ ...photo, canEdit })
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -129,7 +135,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       const filmStock = await prisma.filmStock.findUnique({ where: { id: filmStockId } })
       if (!filmStock) {
         console.error(`[Photo PATCH] Film stock not found: ${filmStockId}`)
-        return NextResponse.json({ error: 'Film stock not found' }, { status: 400 })
+        return NextResponse.json({ error: 'Film not found' }, { status: 400 })
       }
     }
 

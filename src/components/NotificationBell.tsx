@@ -5,8 +5,11 @@ import { useEffect, useState, useId, useRef } from 'react'
 import Link from 'next/link'
 import { focusRingInset } from '@/components/ui/focus'
 import { iconButtonClass } from '@/components/ui/Button'
+import { touchMinHeight } from '@/components/ui/touch'
 import NotificationItem from '@/components/NotificationItem'
 import { useNotificationFeed } from '@/components/useNotificationFeed'
+import SectionError from '@/components/ui/SectionError'
+import { Bar } from '@/components/ui/Skeleton'
 
 /** The bell, also drawn inert by the header's loading placeholder. */
 export function BellGlyph() {
@@ -18,7 +21,7 @@ export function BellGlyph() {
 }
 
 export default function NotificationBell({ shownWhen }: { shownWhen: string }) {
-  const { signedIn, notifications, setNotifications, unreadCount, setUnreadCount, more } = useNotificationFeed(shownWhen)
+  const { signedIn, notifications, setNotifications, unreadCount, setUnreadCount, status, retry } = useNotificationFeed(shownWhen)
   const [open, setOpen] = useState(false)
   const [freshIds, setFreshIds] = useState<Set<string>>(() => new Set())
   const ref = useRef<HTMLDivElement>(null)
@@ -146,7 +149,7 @@ export default function NotificationBell({ shownWhen }: { shownWhen: string }) {
                      bg-neutral-900 shadow-xl md:left-auto md:mt-2 md:w-80 md:border"
         >
           <div className="border-b border-neutral-800 px-4 py-3">
-            <h3 className="text-sm font-bold text-white">Notifications</h3>
+            <h2 className="text-sm font-bold text-white">Notifications</h2>
           </div>
           {/* 20rem is the height this has always had; the dvh cap is for the
               short viewport — a phone held sideways is about 375px tall, where
@@ -154,7 +157,23 @@ export default function NotificationBell({ shownWhen }: { shownWhen: string }) {
               with no way to scroll the page to it. overscroll-contain keeps a
               flick at the end of the list from scrolling the page behind. */}
           <div className="max-h-[min(20rem,60dvh)] overflow-y-auto overscroll-contain">
-            {notifications.length === 0 ? (
+            {status === 'loading' && notifications.length === 0 ? (
+              // Three rows shaped like the real ones: avatar and two lines.
+              <div aria-busy="true">
+                <span className="sr-only" role="status">Loading notifications</span>
+                {[0, 1, 2].map(i => (
+                  <div key={i} className="flex items-center gap-3 px-4 py-3" aria-hidden>
+                    <Bar className="h-9 w-9 shrink-0 rounded-full" delay={i * 160} />
+                    <div className="flex-1 space-y-1.5">
+                      <Bar className="h-3.5 w-3/5" delay={i * 160} />
+                      <Bar className="h-3 w-20" delay={i * 160} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : status === 'failed' ? (
+              <SectionError message="Notifications could not load." onRetry={retry} className="px-4 py-8" />
+            ) : notifications.length === 0 ? (
               <div className="px-4 py-8 text-center text-sm text-neutral-500">
                 No notifications yet
               </div>
@@ -171,17 +190,16 @@ export default function NotificationBell({ shownWhen }: { shownWhen: string }) {
               </ul>
             )}
           </div>
-          {/* The bell holds the latest twenty; the page holds the rest. */}
-          {more && (
-            <Link
-              href="/notifications"
-              onClick={() => setOpen(false)}
-              className={`block border-t border-neutral-800 px-4 py-3 text-center text-sm text-neutral-300
-                          transition-colors hover:bg-neutral-800 hover:text-white ${focusRingInset}`}
-            >
-              See all notifications
-            </Link>
-          )}
+          {/* The bell holds the latest twenty; the page holds them all. Always
+              here, so the page can be found before there are more than twenty. */}
+          <Link
+            href="/notifications"
+            onClick={() => setOpen(false)}
+            className={`block border-t border-neutral-800 px-4 py-3 text-center text-sm text-neutral-300
+                        transition-colors hover:bg-neutral-800 hover:text-white ${touchMinHeight} ${focusRingInset}`}
+          >
+            See all notifications
+          </Link>
         </div>
       )}
     </div>

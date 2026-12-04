@@ -38,9 +38,10 @@ export const sectionHeadingClass = 'text-xl font-bold text-white'
 export const pageTitleClass = 'text-3xl font-black tracking-tight text-white md:text-4xl'
 
 /**
- * The name a detail page opens on: an album, a person. A step down from
- * pageTitleClass, because the name sits beside a cover or an avatar and a
- * count, not alone over a grid.
+ * The name a person's profile opens on, and a message page's title. A step
+ * down from pageTitleClass, because the name sits beside an avatar and a
+ * count, not alone over a grid. Albums, rolls and collections use the full
+ * size.
  */
 export const pageTitleCompactClass = 'text-2xl font-black tracking-tight text-white md:text-3xl'
 

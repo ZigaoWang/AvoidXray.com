@@ -8,7 +8,7 @@ import type { FilmStock } from '@prisma/client'
 
 const { POST, DELETE } = createImageRouteHandler<FilmStock>({
   resourceType: 'filmstock',
-  resourceDisplayName: 'Film Stock',
+  resourceDisplayName: 'Film',
 
   findResource: (id: string) =>
     prisma.filmStock.findUnique({ where: { id } }),

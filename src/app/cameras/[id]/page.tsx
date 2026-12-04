@@ -1,9 +1,7 @@
 import { prisma } from '@/lib/db'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import Image from 'next/image'
 import Header from '@/components/Header'
-import SuggestEditButton from '@/components/SuggestEditButton'
 import MasonryGrid from '@/components/MasonryGrid'
 import SamplePhotosHeader from '@/components/SamplePhotosHeader'
 import CommunityNotes from '@/components/CommunityNotes'
@@ -11,16 +9,17 @@ import JsonLd from '@/components/JsonLd'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import type { Metadata } from 'next'
+import type { CameraBodyType } from '@prisma/client'
 import { resolveCameraSlug, lookupCamera, canonicalFilmPath } from '@/lib/seo/resolve'
 import { breadcrumbJsonLd, collectionJsonLd, gearJsonLd } from '@/lib/seo/jsonld'
 import { displayName, gearImageAlt, article } from '@/lib/seo/alt'
-import GearIdentity from '@/components/GearIdentity'
+import GearHero from '@/components/GearHero'
+import { plural } from '@/lib/plural'
 import { MIN_PAIR_PHOTOS } from '@/lib/seo/pairs'
 import { photographersPhrase, sampleCountSentence } from '@/lib/seo/hubCopy'
 import { usefulAliases } from '@/lib/aliases'
 import { textLinkClass } from '@/components/ui/TextLink'
 import { CameraIcon } from '@/components/ui/EmptyState'
-import SpecChip from '@/components/SpecChip'
 import { SITE_URL, comboUrl } from '@/lib/seo/site'
 import { feedScopeQuery } from '@/lib/photoFeed'
 import { scopedFirstPage, toSampleOrder } from '@/lib/feedFirstPage'
@@ -30,11 +29,9 @@ import { PUBLIC_PHOTO } from '@/lib/photoVisibility'
 import { hiddenFilter, hiddenUserIds } from '@/lib/blocks'
 import { photoCountsByFilmStock } from '@/lib/counts'
 import { bodyTypeLabel, bodyTypeProse, cameraDetailSpecs, frameFormatLabel } from '@/lib/cameraFields'
-import DetailSpecs from '@/components/DetailSpecs'
 import Breadcrumb from '@/components/ui/Breadcrumb'
 import GearLinks from '@/components/GearLinks'
 import { noteList } from '@/lib/communityNotes'
-import CollapsibleProse from '@/components/CollapsibleProse'
 import ScopedSearch from '@/components/ScopedSearch'
 import PageShell from '@/components/PageShell'
 import PageMain from '@/components/PageMain'
@@ -42,6 +39,21 @@ import PageMain from '@/components/PageMain'
 export const dynamic = 'force-dynamic'
 
 type Params = { params: Promise<{ id: string }> }
+
+/**
+ * What the body is, from its own fields, for a camera with no description
+ * yet. The page and its metadata print the same sentence.
+ */
+function generatedSummary(name: string, camera: {
+  bodyType: CameraBodyType | null
+  format: string | null
+  year: number | null
+}): string {
+  return `${name} is ${bodyTypeProse(camera.bodyType)}` +
+    (camera.format ? ` shooting ${camera.format}` : '') +
+    (camera.year ? `, introduced in ${camera.year}` : '') +
+    '.'
+}
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { id } = await params
@@ -60,16 +72,13 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   })
   const photoCount = byPhotographer.reduce((sum, row) => sum + row._count._all, 0)
 
-  const title = `${name} Sample Photos`
+  const title = `${name} sample photos`
 
-  // See the film page: the summary where there is one, and the same stand-in
+  // See the film page: the summary where there is one, and the same sentence
   // the page body prints where there is not.
   const description = [
     sampleCountSentence(name, photoCount, byPhotographer.length),
-    summaryFromDescription(camera.description) ??
-      `${name} is ${bodyTypeProse(camera.bodyType)}` +
-        `${camera.format ? ` shooting ${camera.format}` : ''}` +
-        `${camera.year ? `, introduced in ${camera.year}` : ''}.`,
+    summaryFromDescription(camera.description) ?? generatedSummary(name, camera),
   ]
     .filter(Boolean)
     .join(' ')
@@ -204,18 +213,23 @@ export default async function CameraDetailPage({
   // Derived, not stored. The lead sentence is the description's first line;
   // keeping a second copy of it in its own column is what let the two drift.
   const leadSentence = summaryFromDescription(displayDescription)
+  // As on the film page: the generated sentence as plain copy, or nothing.
+  const summary = leadSentence ?? (displayDescription ? null : generatedSummary(name, camera))
   const canonicalPath = `/cameras/${camera.slug ?? camera.id}`
 
+  // The film page's rule: a chip carries its label only where the value does
+  // not say what it is. "SLR", "Half frame" and "35mm" do; a bare "1993"
+  // does not.
   const specs = [
-    camera.bodyType && { label: 'Type', value: bodyTypeLabel(camera.bodyType)! },
+    camera.bodyType && { label: 'Type', value: bodyTypeLabel(camera.bodyType)!, showLabel: false },
     // Only when it is not the ordinary answer. Nearly every 35mm body is full
     // frame, so printing it on all of them is noise; half-frame or panoramic is
     // the thing a reader actually needs to be told.
     camera.frameFormat && camera.frameFormat !== 'FULL_FRAME'
-      && { label: 'Frame', value: frameFormatLabel(camera.frameFormat)! },
-    camera.format && { label: 'Format', value: camera.format },
-    camera.year && { label: 'Year', value: String(camera.year) },
-  ].filter(Boolean) as Array<{ label: string; value: string }>
+      && { label: 'Frame', value: frameFormatLabel(camera.frameFormat)!, showLabel: false },
+    camera.format && { label: 'Format', value: camera.format, showLabel: false },
+    camera.year && { label: 'Year', value: String(camera.year), showLabel: true },
+  ].filter(Boolean) as Array<{ label: string; value: string; showLabel: boolean }>
 
   // Built here rather than inline, so the order of the page's facts is one
   // readable list instead of conditionals scattered through the JSX.
@@ -247,7 +261,7 @@ export default async function CameraDetailPage({
           ]),
           collectionJsonLd({
             name: `Photos shot on ${article(name)} ${name}`,
-            description: `${totalPhotos} film photographs shot on ${article(name)} ${name}.`,
+            description: `${plural(totalPhotos, 'photo')} shot on ${article(name)} ${name}.`,
             path: canonicalPath,
             photos: initialPhotos,
             totalPhotos,
@@ -256,7 +270,7 @@ export default async function CameraDetailPage({
               name,
               description:
                 displayDescription ||
-                `${name} film camera. ${totalPhotos} sample photographs shot by the AvoidXray community.`,
+                `${name} film camera. ${plural(totalPhotos, 'sample photo')} shot by the AvoidXray community.`,
               path: canonicalPath,
               imageUrl: displayImage,
               category: 'Film camera',
@@ -269,85 +283,23 @@ export default async function CameraDetailPage({
       <PageMain>
         <Breadcrumb trail={[{ href: '/', label: 'Home' }, { href: '/cameras', label: 'Cameras' }]} current={name} />
 
-        <div className="bg-gradient-to-br from-neutral-900 to-neutral-950 border border-neutral-800 overflow-hidden mb-8">
-          <div className="flex flex-col md:flex-row">
-            <div className="w-full md:w-2/5 lg:w-1/3 bg-neutral-900/50 flex items-center justify-center min-h-[200px] p-6 md:p-0">
-              {displayImage ? (
-                <div className="relative w-full h-full min-h-[200px]">
-                  <Image
-                    src={displayImage}
-                    alt={gearImageAlt(camera, 'camera')}
-                    fill
-                    className="object-contain"
-                    priority
-                  sizes="(max-width: 768px) 100vw, (max-width: 1024px) 40vw, (max-width: 1280px) 33vw, 410px" />
-                </div>
-              ) : (
-                <div className="w-full aspect-[4/3] flex items-center justify-center text-neutral-700">
-                  <CameraIcon size={24} />
-                </div>
-              )}
-            </div>
-
-            <div className="flex-1 p-6 md:p-8 flex flex-col justify-between">
-              <div>
-                <GearIdentity as="h1" variant="hero" gear={camera} />
-
-                <div className="flex flex-wrap items-center gap-2 mb-4">
-                  {specs.map((s) => (
-                    <SpecChip key={s.label}>{s.value}</SpecChip>
-                  ))}
-                  <span className="text-xs text-neutral-500">{totalPhotos} {totalPhotos === 1 ? 'photo' : 'photos'}</span>
-                </div>
-
-                {/* The summary leads and the description follows it. They do
-                    different jobs: this one answers "what is this" for someone
-                    who has never heard of it, which is also why it is what the
-                    metadata and link previews use instead of a truncated
-                    description. */}
-                {leadSentence && (
-                  <p className="mb-3 text-base leading-relaxed text-neutral-200">{leadSentence}</p>
-                )}
-
-                {displayDescription ? (
-                  <CollapsibleProse paragraphs={descriptionParagraphs(displayDescription, leadSentence)} />
-                ) : (
-                  /* The stand-in, marked as one. See the film page. */
-                  <p className="text-sm italic leading-relaxed text-neutral-500">
-                    No description yet. {name} is {bodyTypeProse(camera.bodyType)}
-                    {camera.format ? ` shooting ${camera.format}` : ''}
-                    {camera.year ? `, introduced in ${camera.year}` : ''}.
-                  </p>
-                )}
-
-                {/* Every fact this page holds about the body, as one table
-                    under the writing. Twenty-one of these columns were written
-                    and four rendered, so an editor could record this body's
-                    lens, metering and top shutter speed and the page would
-                    still print only its type, format and year — and the two
-                    rows below it were laid out separately, so they drifted
-                    apart vertically from the table they belong to. */}
-                <DetailSpecs specs={specRows} />
-              </div>
-
-              <div className="mt-6">
-                {/* The row itself. Every spec the DetailSpecs block above
-                    prints is a column on it, so passing the record is what
-                    makes all of them editable rather than the eight that used
-                    to have a prop each. */}
-                <SuggestEditButton
-                  type="camera"
-                  record={camera}
-                  currentImage={displayImage}
-                />
-              </div>
-            </div>
-          </div>
-        </div>
+        <GearHero
+          image={{
+            src: displayImage,
+            alt: gearImageAlt(camera, 'camera'),
+            placeholder: <CameraIcon size={24} />,
+          }}
+          gear={camera}
+          chips={specs.map(s => ({ label: s.showLabel ? s.label : undefined, value: s.value }))}
+          summary={summary}
+          paragraphs={descriptionParagraphs(displayDescription, leadSentence)}
+          specs={specRows}
+          suggestEdit={{ type: 'camera', record: camera, currentImage: displayImage }}
+        />
 
         {/* Most used first. A pairing too thin to have a page of its own
             links to the film instead. */}
-        <GearLinks heading="Film stocks used" items={filmsUsed} />
+        <GearLinks heading="Films" items={filmsUsed} />
 
         <div className="mb-10">
           <CommunityNotes targetType="camera" targetId={camera.id} targetLabel={name} initial={notes} />
@@ -356,16 +308,11 @@ export default async function CameraDetailPage({
         <div>
           <SamplePhotosHeader
             title={`${name} sample photos`}
-            summary={totalPhotos > 0 && (
-              <>
-                {totalPhotos} {totalPhotos === 1 ? 'photo' : 'photos'} from{' '}
-                {photographersPhrase(byPhotographer.length)}
-              </>
-            )}
+            summary={totalPhotos > 0 && `From ${photographersPhrase(byPhotographer.length)}`}
             search={totalPhotos > 0 && <ScopedSearch scope={{ camera: camera.id, type: 'photos' }} placeholder="Search these photos" />}
+            count={totalPhotos}
             order={order}
             basePath={canonicalPath}
-            total={totalPhotos}
           />
 
           <MasonryGrid
@@ -375,7 +322,7 @@ export default async function CameraDetailPage({
             seed={order === 'random' ? seed : undefined}
             scopeQuery={feedScopeQuery({ cameraId: camera.id })}
             emptyMessage={`No photos shot on ${name} yet`}
-            emptyLink={{ href: `/upload?camera=${camera.id}`, text: 'Be the first to upload one' }}
+            emptyLink={{ href: `/upload?camera=${camera.id}`, text: 'Upload photos' }}
           />
         </div>
       </PageMain>

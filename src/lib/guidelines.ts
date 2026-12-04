@@ -41,13 +41,13 @@ export const GUIDELINES: Guideline[] = [
     short: 'Every film and camera page is built from these tags.',
     body:
       'Every film and camera page on the site is built from these tags. Someone deciding whether to buy ' +
-      'a roll of Gold 200 is looking at your frame to find out what it looks like.',
+      'a roll of Gold 200 is looking at your photo to find out what it looks like.',
   },
   {
     title: 'Keep the editing light',
     short: 'Color, dust and straightening are fine. Removing the grain is not.',
     body:
-      'Correcting color, cleaning dust and straightening are fine; that is getting the scan to match ' +
+      'Correcting color, cleaning dust and straightening are fine; that is getting the photo to match ' +
       'the negative. Heavy edits, like removing grain or reworking the look, stop the photo showing ' +
       'what the film does, and someone who buys that roll because of it will not get the same result. ' +
       'Post heavily edited work somewhere else.',
@@ -58,7 +58,7 @@ export const GUIDELINES: Guideline[] = [
     body:
       'Color casts, underexposure, light leaks and expired film are worth posting as they came out. ' +
       'Add a community note on the film or camera page saying what happened: expired, pushed, left in ' +
-      'the heat, or a lab problem. That tells the next person more than another clean frame.',
+      'the heat, or a lab problem. That tells the next person more than another clean photo.',
   },
   {
     title: 'Only your own photos',
@@ -102,14 +102,14 @@ export const NOT_ALLOWED: Rule[] = [
   {
     title: 'No going after people',
     body:
-      'Disagreeing about a film stock is fine and often useful. Following someone around the site, ' +
+      'Disagreeing about a film is fine and often useful. Following someone around the site, ' +
       'piling on or making it personal is not, and neither is attacking anyone over race, ethnicity, ' +
       'nationality, religion, gender, sexuality or disability.',
   },
   {
     title: 'No one else\u2019s private information',
     body:
-      'Addresses, phone numbers, documents, workplaces. If someone identifiable in your frame asks ' +
+      'Addresses, phone numbers, documents, workplaces. If someone identifiable in your photo asks ' +
       'you to take it down, take it down.',
   },
   {

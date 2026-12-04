@@ -3,12 +3,14 @@
 import { useState } from 'react'
 import SegmentedButtons from '@/components/ui/SegmentedButtons'
 import { useRouter } from 'next/navigation'
-import { FEEDBACK_STATUSES } from '@/lib/feedback'
+import { FEEDBACK_REPLY_MAX, FEEDBACK_STATUSES } from '@/lib/feedback'
 import { apiErrorMessage } from '@/lib/apiError'
 import Button from '@/components/ui/Button'
-import { FieldTextarea } from '@/components/ui/Field'
+import { FieldHint, FieldTextarea } from '@/components/ui/Field'
+import FieldLabel, { FieldCaption } from '@/components/ui/FieldLabel'
 import { useToast } from '@/components/ui/Toast'
 import { textLinkClass } from '@/components/ui/TextLink'
+import { useLeaveGuard } from '@/components/useLeaveGuard'
 
 export interface AdminThreadMessage {
   id: string
@@ -52,6 +54,7 @@ export default function FeedbackItem({ item }: { item: AdminFeedback }) {
   // sending the same answer twice is a deliberate act rather than an accident
   // of the field being pre-filled.
   const dirty = status !== item.status || reply.trim().length > 0
+  const leaveGuard = useLeaveGuard(dirty && !busy, `Your answer to ${item.reference} has not been saved.`)
 
   async function save() {
     setBusy(true)
@@ -95,7 +98,7 @@ export default function FeedbackItem({ item }: { item: AdminFeedback }) {
               href={`/feedback/${item.reference}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-mono text-white text-sm hover:text-brand transition-colors"
+              className={`font-mono text-sm ${textLinkClass}`}
             >
               {item.reference}
             </a>
@@ -158,39 +161,48 @@ export default function FeedbackItem({ item }: { item: AdminFeedback }) {
         )}
       </div>
 
-      <div className="p-4 space-y-3">
-        <SegmentedButtons
-          label={`Status of ${item.reference}`}
-          options={FEEDBACK_STATUSES}
-          active={status}
-          onChange={setStatus}
-        />
+      <div className="p-4 space-y-4">
+        <div>
+          <FieldCaption id={`status-${item.id}`}>Status</FieldCaption>
+          <div className="overflow-x-auto">
+            <SegmentedButtons
+              labelledBy={`status-${item.id}`}
+              options={FEEDBACK_STATUSES}
+              active={status}
+              onChange={setStatus}
+              disabled={busy}
+            />
+          </div>
+          {/* Choosing a status saves nothing on its own, and saving tells the
+              sender. Both are said here, where the choice is made. */}
+          <FieldHint>
+            {item.email
+              ? `Saving emails ${item.email} the status and your reply.`
+              : 'No email address. The status and your reply show on their status page only.'}
+          </FieldHint>
+        </div>
 
         <div>
-          <label htmlFor={`reply-${item.id}`} className="sr-only">
-            Reply to {item.reference}
-          </label>
+          <FieldLabel htmlFor={`reply-${item.id}`}>Reply</FieldLabel>
           <FieldTextarea
             id={`reply-${item.id}`}
             value={reply}
             onChange={(e) => setReply(e.target.value)}
             rows={3}
-            maxLength={2000}
-            placeholder={
-              item.email
-                ? 'Emailed to them. They can reply.'
-                : 'No email address. This shows on their status page only.'
-            }
+            maxLength={FEEDBACK_REPLY_MAX}
+            counter
+            disabled={busy}
           />
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Button type="button" size="sm" onClick={save} disabled={!dirty || busy}>
-            {busy ? 'Saving…' : 'Save'}
+            {busy ? 'Saving…' : item.email ? 'Save and email' : 'Save'}
           </Button>
-          {dirty && <span className="text-xs text-neutral-500">Unsaved changes</span>}
+          {dirty && <span className="text-xs text-neutral-500">Not saved yet</span>}
         </div>
       </div>
+      {leaveGuard}
     </article>
   )
 }

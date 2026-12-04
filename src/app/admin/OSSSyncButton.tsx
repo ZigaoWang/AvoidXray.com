@@ -1,21 +1,38 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import Button from '@/components/ui/Button'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
+import Stat from '@/components/ui/Stat'
+import Alert from '@/components/ui/Alert'
 import { useToast } from '@/components/ui/Toast'
 import { apiErrorMessage } from '@/lib/apiError'
+import { plural } from '@/lib/plural'
 
+interface Survey {
+  ossTotal: number
+  dbTotal: number
+  orphaned: number
+  skipped: number
+  tooRecent: number
+  orphanedKeys: string[]
+  /** Names this exact set of orphans; the delete is refused if storage has moved since. */
+  fingerprint: string
+}
+
+/**
+ * Checks object storage for files no record points at, then deletes exactly
+ * those. The delete carries the check's fingerprint, so it removes the files
+ * the check listed or refuses and asks for a new check.
+ */
 export default function OSSSyncButton() {
-  const [loading, setLoading] = useState(false)
-  const [status, setStatus] = useState<{ ossTotal: number; dbTotal: number; orphaned: number } | null>(null)
-  const router = useRouter()
   const { toast } = useToast()
+  const [checking, setChecking] = useState(false)
+  const [status, setStatus] = useState<Survey | null>(null)
   const [confirming, setConfirming] = useState(false)
 
   const checkOrphans = async () => {
-    setLoading(true)
+    setChecking(true)
     try {
       const res = await fetch('/api/admin/oss-sync')
       if (!res.ok) {
@@ -24,82 +41,89 @@ export default function OSSSyncButton() {
       }
       setStatus(await res.json())
     } catch {
-      toast('Could not check storage', 'error')
+      toast('Could not reach the server', 'error')
     } finally {
-      setLoading(false)
+      setChecking(false)
     }
   }
 
   const cleanOrphans = async () => {
-    setLoading(true)
+    if (!status) return
     try {
-      const res = await fetch('/api/admin/oss-sync', { method: 'DELETE' })
+      const res = await fetch('/api/admin/oss-sync', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fingerprint: status.fingerprint }),
+      })
       if (!res.ok) {
-        toast(await apiErrorMessage(res, 'Could not clean up'), 'error')
+        toast(await apiErrorMessage(res, 'Could not delete those files'), 'error')
+        // Storage moved since the check: what was shown is no longer the list.
+        if (res.status === 409) setStatus(null)
+        setConfirming(false)
         return
       }
       const data = await res.json()
-      toast(`Deleted ${data.deleted} orphaned file${data.deleted === 1 ? '' : 's'}`, 'success')
+      if (data.failed > 0) {
+        toast(`Deleted ${data.deleted} of ${plural(data.orphaned, 'file')}. ${data.failed} could not be deleted; see the server log.`, 'error')
+      } else {
+        toast(`Deleted ${plural(data.deleted, 'orphaned file')}`, 'success')
+      }
       setStatus(null)
-      router.refresh()
+      setConfirming(false)
     } catch {
-      toast('Could not clean up', 'error')
-    } finally {
-      setLoading(false)
+      toast('Could not reach the server', 'error')
       setConfirming(false)
     }
   }
 
+  const more = status ? status.orphaned - status.orphanedKeys.length : 0
+
   return (
-    // The maintenance page already frames each tool in a titled section, so
-    // this no longer repeats "OSS Storage / Sync files with database" inside
-    // its own second card.
     <div>
-      <Button variant="secondary" size="sm" onClick={checkOrphans} disabled={loading}>
-        {loading ? 'Checking…' : 'Check'}
+      <Button variant="outline" size="sm" onClick={checkOrphans} disabled={checking}>
+        {checking ? 'Checking…' : status ? 'Check again' : 'Check storage'}
       </Button>
 
       {status && (
-        <div className="mt-4 pt-4 border-t border-neutral-800">
-          <div className="grid grid-cols-3 gap-2 text-center mb-3">
-            <div>
-              <div className="text-white font-bold">{status.ossTotal}</div>
-              <div className="text-neutral-500 text-xs">Files in storage</div>
-            </div>
-            <div>
-              <div className="text-white font-bold">{status.dbTotal}</div>
-              <div className="text-neutral-500 text-xs">Database records</div>
-            </div>
-            <div>
-              <div className={`font-bold ${status.orphaned > 0 ? 'text-warning' : 'text-success-light'}`}>
-                {status.orphaned}
-              </div>
-              <div className="text-neutral-500 text-xs">Orphaned</div>
-            </div>
+        <div className="mt-4 space-y-3 border-t border-neutral-800 pt-4">
+          <div className="grid grid-cols-3 gap-2">
+            <Stat label="Files" value={status.ossTotal} />
+            <Stat label="Referenced" value={status.dbTotal} />
+            <Stat label="Orphaned" value={status.orphaned} />
           </div>
 
-          {status.orphaned > 0 && (
-            <Button size="sm" fullWidth onClick={() => setConfirming(true)} disabled={loading}>
-              {loading ? 'Deleting…' : `Delete ${status.orphaned} orphaned files`}
-            </Button>
+          {(status.tooRecent > 0 || status.skipped > 0) && (
+            <p className="text-xs text-neutral-400">
+              {[
+                status.tooRecent > 0 && `${plural(status.tooRecent, 'file')} under an hour old left for the next check`,
+                status.skipped > 0 && `${plural(status.skipped, 'file')} outside the known folders left alone`,
+              ].filter(Boolean).join('. ')}.
+            </p>
           )}
 
-          {status.orphaned === 0 && (
-            <div className="text-center text-success-light text-sm">All files synced</div>
+          {status.orphaned > 0 ? (
+            <Button size="sm" variant="destructive" fullWidth onClick={() => setConfirming(true)}>
+              {`Delete ${plural(status.orphaned, 'orphaned file')}`}
+            </Button>
+          ) : (
+            <Alert tone="success">No orphaned files.</Alert>
           )}
         </div>
       )}
 
       <ConfirmDialog
         open={confirming}
-        title={`Delete ${status?.orphaned ?? 0} orphaned files?`}
-        confirmLabel="Delete"
+        title={`Delete ${plural(status?.orphaned ?? 0, 'orphaned file')}?`}
+        confirmLabel={`Delete ${plural(status?.orphaned ?? 0, 'file')}`}
         busyLabel="Deleting…"
         onConfirm={cleanOrphans}
         onClose={() => setConfirming(false)}
       >
-        These are files in object storage with no database record pointing at them. Nothing on the
-        site references them, and this cannot be undone.
+        <p className="mb-3">No record points at these. This cannot be undone.</p>
+        <ul className="max-h-48 overflow-y-auto border border-neutral-800 bg-neutral-950 p-2 font-mono text-xs text-neutral-400">
+          {status?.orphanedKeys.map(key => <li key={key} className="truncate">{key}</li>)}
+          {more > 0 && <li className="text-neutral-500">and {plural(more, 'more file')}</li>}
+        </ul>
       </ConfirmDialog>
     </div>
   )

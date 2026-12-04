@@ -2,13 +2,17 @@
 
 import { useState, useMemo } from 'react'
 import Image from 'next/image'
-import { fieldClass, fieldClassMultiline } from '@/components/ui/Field'
+import { FieldInput, FieldTextarea } from '@/components/ui/Field'
+import FieldLabel, { FieldCaption } from '@/components/ui/FieldLabel'
 import Button from '@/components/ui/Button'
-import Modal from '@/components/ui/Modal'
+import Modal, { ModalFooter } from '@/components/ui/Modal'
+import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import Badge from '@/components/ui/Badge'
+import SectionHeader from '@/components/ui/SectionHeader'
+import { formatDate } from '@/lib/formatDate'
 import { ADMIN_RESOURCES, CATALOG_RESOURCE, displayValue, type ResourceSpec } from '@/lib/admin/resources'
 
-type Submission = {
+export type Submission = {
   submissionId: string
   id: string
   name: string
@@ -26,8 +30,9 @@ type Submission = {
 type Props = {
   submission: Submission
   onClose: () => void
-  onApprove: (editedData?: Record<string, unknown>) => void
-  onReject: () => void
+  /** Each resolves true once the decision has landed. */
+  onApprove: (editedData?: Record<string, unknown>) => Promise<boolean>
+  onReject: () => Promise<boolean>
   /**
    * Which decision is running, not merely that one is.
    *
@@ -60,6 +65,9 @@ export default function ModerationDetailModal({
     () => submission.proposedData || {}
   )
   const [loadedFrom, setLoadedFrom] = useState(submission.proposedData)
+  // Rejecting deletes the contributor's file, so it asks first, as every other
+  // destructive action here does. It used to run on one click.
+  const [confirmingReject, setConfirmingReject] = useState(false)
 
   if (submission.proposedData !== loadedFrom) {
     setLoadedFrom(submission.proposedData)
@@ -144,30 +152,31 @@ export default function ModerationDetailModal({
     // decision is in flight, the same way the action buttons are disabled: the
     // modal is the only thing reporting that the approve or reject is still
     // running.
+    <>
     <Modal
       open
       onClose={onClose}
-      busy={processing !== null}
+      busy={processing !== null || confirmingReject}
       size="xl"
       title={submission.name}
       description={
         <>
           {submission.brand && <p>{submission.brand}</p>}
           <p className="mt-1">
-            Submitted by {submission.submitterName} • {new Date(submission.submittedAt).toLocaleString()}
+            Submitted by @{submission.submitterName} · {formatDate(submission.submittedAt)}
           </p>
         </>
       }
     >
       {/* Changes Summary */}
-      <div className="p-6 bg-neutral-800 border-b border-neutral-700">
-        <h3 className="text-sm font-bold text-white mb-2">Requested changes</h3>
+      <div className="border-b border-neutral-800 p-6">
+        <FieldCaption>Requested changes</FieldCaption>
         {allChanges.length === 0 ? (
-          <p className="text-neutral-500 text-sm">No changes detected</p>
+          <p className="text-neutral-500 text-sm">No changes</p>
         ) : (
           <div className="flex flex-wrap gap-2">
             {hasImageChange && (
-              <Badge tone="info">Image Upload</Badge>
+              <Badge tone="info">New image</Badge>
             )}
             {dataChanges.map(field => (
               <Badge key={field} tone="warning">{fieldLabel(field)}</Badge>
@@ -181,16 +190,15 @@ export default function ModerationDetailModal({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* BEFORE */}
           <div className="space-y-4">
-            <h3 className="text-lg font-bold text-neutral-500 uppercase">Before (Current)</h3>
+            <SectionHeader title="Current" className="mb-0" />
 
-            {/* Image */}
             <div>
-              <div className="text-sm text-neutral-500 mb-2">Image</div>
+              <FieldCaption>Image</FieldCaption>
               {originalImageUrl ? (
                 <div className="relative aspect-square bg-neutral-800 border border-neutral-700">
                   <Image
                     src={originalImageUrl}
-                    alt="Before"
+                    alt="Current image"
                     fill
                     className="object-contain"
                     unoptimized
@@ -209,43 +217,41 @@ export default function ModerationDetailModal({
                 const value = submission.originalData?.[key]
                 return (
                   <div key={key} className="border-b border-neutral-800 pb-2">
-                    <div className="text-xs text-neutral-500 uppercase mb-1">{fieldLabel(key)}</div>
+                    <FieldCaption className="mb-1">{fieldLabel(key)}</FieldCaption>
                     <div className="text-neutral-400">
                       {value !== undefined && value !== null && value !== ''
                         ? displayValue(key, value)
-                        : <span className="italic text-neutral-500">Empty</span>
+                        : <span className="text-neutral-500">Empty</span>
                       }
                     </div>
                   </div>
                 )
               })}
               {allFields.length === 0 && (
-                <div className="text-neutral-500 italic">No data</div>
+                <div className="text-neutral-500">No data</div>
               )}
             </div>
           </div>
 
           {/* AFTER (EDITABLE) */}
           <div className="space-y-4">
-            <h3 className="text-lg font-bold text-neutral-500 uppercase">After</h3>
+            <SectionHeader title="Proposed" className="mb-0" />
 
             {Object.keys(submission.proposedData || {}).length === 0 && (
               <p className="text-sm text-neutral-500">
-                This submission proposes an image. Field edits are reviewed in the
-                revisions queue.
+                Only the image is proposed. Field edits are reviewed under Proposed changes.
               </p>
             )}
 
-            {/* Image */}
             <div>
-              <div className="text-sm text-neutral-500 mb-2">
-                Image {hasImageChange && <span className="text-warning">• Changed</span>}
-              </div>
+              <FieldCaption>
+                Image{hasImageChange && <span className="ml-1.5 text-warning-light">Changed</span>}
+              </FieldCaption>
               {hasImageChange && proposedImageUrl ? (
                 <div className="relative aspect-square bg-neutral-800 border border-warning">
                   <Image
                     src={proposedImageUrl}
-                    alt="After (Proposed)"
+                    alt="Proposed image"
                     fill
                     className="object-contain"
                     unoptimized
@@ -255,7 +261,7 @@ export default function ModerationDetailModal({
                 <div className="relative aspect-square bg-neutral-800 border border-neutral-700">
                   <Image
                     src={originalImageUrl}
-                    alt="Unchanged"
+                    alt="Current image, unchanged"
                     fill
                     className="object-contain"
                     unoptimized
@@ -288,11 +294,11 @@ export default function ModerationDetailModal({
                 if (!(key in (submission.proposedData || {}))) {
                   return (
                     <div key={key} className="border-b border-neutral-800 pb-3">
-                      <div className="text-xs text-neutral-500 uppercase mb-1">{fieldLabel(key)}</div>
+                      <FieldCaption className="mb-1">{fieldLabel(key)}</FieldCaption>
                       <div className="text-neutral-500">
                         {oldValue !== undefined && oldValue !== null && oldValue !== ''
                           ? displayValue(key, oldValue)
-                          : <span className="italic text-neutral-500">Empty</span>}
+                          : <span className="text-neutral-500">Empty</span>}
                       </div>
                     </div>
                   )
@@ -300,10 +306,10 @@ export default function ModerationDetailModal({
 
                 return (
                   <div key={key} className={`border-b pb-3 ${hasChanged ? 'border-warning' : 'border-neutral-800'}`}>
-                    <div className="text-xs uppercase mb-2 flex items-center gap-2">
-                      <label htmlFor={`field-${key}`} className={hasChanged ? 'text-warning' : 'text-neutral-500'}>{fieldLabel(key)}</label>
-                      {hasChanged && <span className="text-warning text-xs">• Changed</span>}
-                    </div>
+                    <FieldLabel htmlFor={`field-${key}`}>
+                      {fieldLabel(key)}
+                      {hasChanged && <span className="ml-1.5 text-warning-light">Changed</span>}
+                    </FieldLabel>
 
                     {/*
                       The box holds what will be written, so an enum member
@@ -314,24 +320,24 @@ export default function ModerationDetailModal({
                       one direction of VALUE_LABELS.
                     */}
                     {key === 'description' ? (
-                      <textarea
+                      <FieldTextarea
                         id={`field-${key}`}
                         value={currentValue !== undefined && currentValue !== null ? String(currentValue) : ''}
                         onChange={(e) => handleFieldChange(key, e.target.value)}
                         disabled={processing !== null}
-                        className={`${fieldClassMultiline} resize-none focus:border-warning focus:ring-warning`}
+                        maxLength={spec.editable[key]?.maxLength}
+                        counter
                         rows={3}
-                        placeholder="Enter description…"
                       />
                     ) : (
-                      <input
+                      <FieldInput
                         id={`field-${key}`}
                         type={key === 'year' || key === 'iso' ? 'number' : 'text'}
+                        inputMode={key === 'year' || key === 'iso' ? 'numeric' : undefined}
                         value={currentValue !== undefined && currentValue !== null ? String(currentValue) : ''}
                         onChange={(e) => handleFieldChange(key, e.target.value)}
                         disabled={processing !== null}
-                        className={`${fieldClass} focus:border-warning focus:ring-warning`}
-                        placeholder={`Enter ${fieldLabel(key)}…`}
+                        maxLength={spec.editable[key]?.maxLength}
                       />
                     )}
 
@@ -349,24 +355,38 @@ export default function ModerationDetailModal({
       </div>
 
       {/* Sticky against the panel's own scroll area, so the decision stays
-          reachable however long the comparison below runs. */}
-      <div className="p-6 border-t border-neutral-800 flex gap-3 sticky bottom-0 bg-neutral-900">
-        <Button
-          onClick={handleApprove}
-          disabled={processing !== null} className="flex-1">
-          {processing === 'approve' ? 'Approving…' : 'Approve'}
-        </Button>
-        <Button
-          onClick={onReject}
-          disabled={processing !== null} variant="secondary" className="flex-1">
-          {processing === 'reject' ? 'Rejecting…' : 'Reject'}
-        </Button>
-        <Button
-          onClick={onClose}
-          disabled={processing !== null} variant="secondary">
-          Cancel
-        </Button>
+          reachable however long the comparison above runs. */}
+      <div className="sticky bottom-0 bg-neutral-900">
+        <ModalFooter>
+          <Button onClick={onClose} disabled={processing !== null} variant="secondary">
+            Cancel
+          </Button>
+          <Button onClick={() => setConfirmingReject(true)} disabled={processing !== null} variant="destructive">
+            Reject
+          </Button>
+          <Button onClick={handleApprove} disabled={processing !== null}>
+            {processing === 'approve' ? 'Approving…' : 'Approve'}
+          </Button>
+        </ModalFooter>
       </div>
     </Modal>
+
+    <ConfirmDialog
+      open={confirmingReject}
+      title="Reject this submission?"
+      confirmLabel="Reject submission"
+      busyLabel="Rejecting…"
+      onConfirm={async () => {
+        // Closed by the queue on success, which unmounts this; left open with
+        // the toast on failure.
+        if (!(await onReject())) setConfirmingReject(false)
+      }}
+      onClose={() => setConfirmingReject(false)}
+    >
+      {submission.proposedImage
+        ? `The proposed image is deleted from storage. ${submission.name} keeps its current image and details.`
+        : `${submission.name} keeps its current details.`}
+    </ConfirmDialog>
+    </>
   )
 }

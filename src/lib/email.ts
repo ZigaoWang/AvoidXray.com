@@ -215,14 +215,14 @@ export async function sendPasswordResetEmail(email: string, token: string): Prom
   const resetUrl = `${siteUrl()}/reset-password?token=${token}`
   return sendMail({
     to: email,
-    subject: 'Reset your password - AvoidXray',
+    subject: 'Set a new password - AvoidXray',
     context: 'Password reset email',
     html: emailShell({
-      heading: 'Reset your password',
-      body: paragraph('Choose a new password for your account. The link works for 1 hour.'),
-      cta: { label: 'Reset password', url: resetUrl },
+      heading: 'Set a new password',
+      body: paragraph('Use this link to set a new password for your AvoidXray account. The link works for 1 hour.'),
+      cta: { label: 'Set a new password', url: resetUrl },
       linkFallback: resetUrl,
-      footnote: 'If you did not ask to reset your password, you can ignore this email. Your password has not changed.',
+      footnote: 'If you did not ask for a new password, you can ignore this email. Your password has not changed.',
     }),
   })
 }
@@ -241,7 +241,7 @@ export async function sendAccountExistsEmail(email: string): Promise<SendResult>
     context: 'Account exists email',
     html: emailShell({
       heading: 'You already have an account',
-      body: paragraph('Someone tried to create an AvoidXray account with this email address, which already has one. If that was you, sign in instead. If you forgot your password, you can reset it from the sign-in page.'),
+      body: paragraph('Someone tried to create an AvoidXray account with this email address, which already has one. If that was you, sign in instead. If you forgot your password, you can set a new one from the sign-in page.'),
       cta: { label: 'Sign in', url: loginUrl },
       linkFallback: loginUrl,
       footnote: 'If this was not you, you can ignore this email. Nothing about your account has changed.',
@@ -256,7 +256,7 @@ export async function sendAdminModerationNotification(
   uploaderUsername: string
 ): Promise<SendResult> {
   const moderationUrl = `${siteUrl()}/admin/moderation`
-  const typeName = type === 'camera' ? 'camera' : 'film stock'
+  const typeName = type === 'camera' ? 'camera' : 'film'
   // Both of these are typed by whoever created the catalog entry, and they
   // land in an administrator's inbox as markup.
   const fullName = escapeHtml(itemBrand ? `${itemBrand} ${itemName}` : itemName)
@@ -267,7 +267,7 @@ export async function sendAdminModerationNotification(
     html: emailShell({
       heading: `New ${typeName} image to review`,
       body: detailsBox(
-        detail(typeName === 'camera' ? 'Camera' : 'Film stock', fullName) +
+        detail(typeName === 'camera' ? 'Camera' : 'Film', fullName) +
         detail('Uploaded by', `@${escapeHtml(uploaderUsername)}`)
       ),
       cta: { label: 'Review image', url: moderationUrl },

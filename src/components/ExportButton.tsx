@@ -1,11 +1,12 @@
 'use client'
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import type { ExportPhoto } from './ExportDialog'
 import Button from './ui/Button'
 import ConfirmDialog from './ui/ConfirmDialog'
 import dynamic from 'next/dynamic'
 
 // Loaded when first opened. Most visitors never do, and it was in every page's first download.
+// Rendered inside its own Suspense boundary so loading it never suspends the page around it.
 const ExportDialog = dynamic(() => import('./ExportDialog'))
 
 /**
@@ -86,7 +87,9 @@ export default function ExportButton({
       )}
 
       {open && (
-        <ExportDialog photos={photos} onClose={() => setOpen(false)} onExported={onExported} />
+        <Suspense fallback={null}>
+          <ExportDialog photos={photos} onClose={() => setOpen(false)} onExported={onExported} />
+        </Suspense>
       )}
     </>
   )

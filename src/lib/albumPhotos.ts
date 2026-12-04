@@ -42,8 +42,8 @@ export async function resolveOwnedPhotoIds(
   const capped = requested.slice(0, MAX_ALBUM_PHOTO_IDS)
 
   const owned = await prisma.photo.findMany({
-    // Not a photo in the Trash: it keeps the places it had, but cannot be
-    // filed anywhere new until it is restored.
+    // Not a photo left in the old Trash (deletedAt set, see lib/trash.ts):
+    // nothing restores those any more, and the hourly purge removes them.
     where: { id: { in: capped }, userId, deletedAt: null },
     select: { id: true },
   })

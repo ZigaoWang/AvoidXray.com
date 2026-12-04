@@ -16,7 +16,7 @@ import {
 } from '@/lib/seo/ogCard'
 import { randomTileUrls } from '@/lib/seo/ogPhotos'
 
-export const alt = 'Film stock sample photos on AvoidXray'
+export const alt = 'Film sample photos on AvoidXray'
 export const size = OG_SIZE
 export const contentType = OG_CONTENT_TYPE
 
@@ -35,7 +35,7 @@ export default async function Image({ params }: Params) {
 
   if (!film) {
     return ogImage(
-      <OgCard eyebrow="Film stock" title="Film stock not found" logo={logo} />,
+      <OgCard eyebrow="Film" title="Film not found" logo={logo} />,
       fonts,
     )
   }
@@ -57,13 +57,13 @@ export default async function Image({ params }: Params) {
   return ogImage(
     (
       <OgCard
-        eyebrow="Film stock"
+        eyebrow="Film"
         title={name}
         subtitle={subtitle}
         footnote={
           photoCount > 0
             ? `${photoCount.toLocaleString('en-US')} sample ${photoCount === 1 ? 'photo' : 'photos'}`
-            : 'Film stock guide'
+            : 'Film guide'
         }
         image={image}
         tiles={tiles.filter((t): t is string => t !== null)}

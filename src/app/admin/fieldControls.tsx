@@ -1,9 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ADMIN_RESOURCES, FIELD_GROUPS, displayValue, type FieldSpec, type ReferenceSource, type ResourceName } from '@/lib/admin/resources'
 import { displayName } from '@/lib/seo/alt'
-import { fieldClass, fieldClassMultiline } from '@/components/ui/Field'
+import { FieldInput, FieldTextarea, checkboxClass, fieldClass } from '@/components/ui/Field'
+import { touchHeight, touchMinHeight } from '@/components/ui/touch'
+import Alert from '@/components/ui/Alert'
 
 /**
  * The form controls behind a resource's editable fields.
@@ -22,14 +24,26 @@ const REFERENCE_ENDPOINTS: Record<ReferenceSource, string> = {
   brands: '/api/brands',
 }
 
+/** What each catalog is called when its list fails to load. */
+const REFERENCE_NAMES: Record<ReferenceSource, string> = {
+  cameras: 'cameras',
+  films: 'films',
+  brands: 'brands',
+}
+
 /**
  * Loads every catalog this resource's reference fields need, once.
  *
  * Fetched per modal rather than per field, so a photo does not pull the camera
- * list twice.
+ * list twice. A list that fails is reported rather than left empty: a picker
+ * offering only "None" reads as a catalog with nothing in it, and saving it
+ * would clear the field.
  */
 export function useReferenceOptions(resource: ResourceName) {
   const [options, setOptions] = useState<Partial<Record<ReferenceSource, Option[]>>>({})
+  const [error, setError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const retry = useCallback(() => setAttempt(a => a + 1), [])
 
   useEffect(() => {
     const fields = Object.values(ADMIN_RESOURCES[resource].editable) as FieldSpec[]
@@ -41,7 +55,7 @@ export function useReferenceOptions(resource: ResourceName) {
     Promise.all(
       sources.map(async source => {
         const res = await fetch(REFERENCE_ENDPOINTS[source])
-        if (!res.ok) return [source, []] as const
+        if (!res.ok) throw new Error(REFERENCE_NAMES[source])
         const rows = await res.json()
         const list: Option[] = Array.isArray(rows)
           ? rows.map((r: { id: string; name: string; brand?: string | null }) => ({
@@ -53,13 +67,31 @@ export function useReferenceOptions(resource: ResourceName) {
         return [source, list] as const
       })
     ).then(entries => {
-      if (!canceled) setOptions(Object.fromEntries(entries))
-    }).catch(() => {})
+      if (canceled) return
+      setOptions(Object.fromEntries(entries))
+      setError(null)
+    }).catch((failure: unknown) => {
+      if (canceled) return
+      const which = failure instanceof Error && failure.message in REFERENCE_NAMES ? failure.message : null
+      setError(which ? `Could not load the list of ${which}` : 'Could not load the lists to choose from')
+    })
 
     return () => { canceled = true }
-  }, [resource])
+  }, [resource, attempt])
 
-  return options
+  return { options, error, retry }
+}
+
+/** Says a picker's list failed to load, above the form both edit modals draw. */
+export function ReferenceListError({ error, onRetry }: { error: string; onRetry: () => void }) {
+  return (
+    <Alert>
+      {error}. The pickers below are incomplete.{' '}
+      <button type="button" onClick={onRetry} className="underline underline-offset-2 hover:text-brand">
+        Try again
+      </button>
+    </Alert>
+  )
 }
 
 export interface FieldGroup {
@@ -143,7 +175,7 @@ export function FieldControl({
     return (
       // h-10 is what `fieldClass` is, so a tick in one grid column occupies the
       // same row height as the text field beside it in the other.
-      <label className="flex items-center gap-2 h-10">
+      <label className={`flex h-10 cursor-pointer items-center gap-2 ${touchHeight}`}>
         <input
           id={id}
           aria-labelledby={labelledBy}
@@ -151,7 +183,7 @@ export function FieldControl({
           checked={value === true}
           disabled={disabled}
           onChange={e => onChange(e.target.checked)}
-          className="w-4 h-4 accent-brand disabled:opacity-40"
+          className={checkboxClass}
         />
         <span className={`text-sm ${disabled ? 'text-neutral-600' : 'text-neutral-400'}`}>
           {value === true ? 'Yes' : 'No'}
@@ -191,13 +223,13 @@ export function FieldControl({
     return (
       <div id={id} role="group" aria-labelledby={labelledBy} className="flex flex-wrap gap-x-4 gap-y-2 py-1">
         {field.options?.map(member => (
-          <label key={member} className="flex items-center gap-2 text-sm text-neutral-400">
+          <label key={member} className={`flex cursor-pointer items-center gap-2 text-sm text-neutral-400 ${touchMinHeight}`}>
             <input
               type="checkbox"
               checked={chosen.includes(member)}
               disabled={disabled}
               onChange={() => toggle(member)}
-              className="w-4 h-4 accent-brand disabled:opacity-40"
+              className={checkboxClass}
             />
             {displayValue(column, member)}
           </label>
@@ -208,31 +240,33 @@ export function FieldControl({
 
   if (field.kind === 'longtext') {
     return (
-      <textarea
+      <FieldTextarea
         id={id}
         aria-labelledby={labelledBy}
         rows={4}
         maxLength={field.maxLength}
+        counter
         value={String(value ?? '')}
         disabled={disabled}
         onChange={e => onChange(e.target.value)}
-        className={`${fieldClassMultiline} resize-y`}
       />
     )
   }
 
   return (
-    <input
+    <FieldInput
       id={id}
       aria-labelledby={labelledBy}
       type={field.kind === 'number' ? 'number' : field.kind === 'date' ? 'date' : 'text'}
+      inputMode={field.kind === 'number' ? (field.decimal ? 'decimal' : 'numeric') : undefined}
+      step={field.kind === 'number' ? (field.decimal ? 'any' : 1) : undefined}
       maxLength={field.kind === 'text' ? field.maxLength : undefined}
+      counter={field.kind === 'text'}
       min={field.min}
       max={field.max}
       value={String(value ?? '')}
       disabled={disabled}
       onChange={e => onChange(e.target.value)}
-      className={fieldClass}
     />
   )
 }

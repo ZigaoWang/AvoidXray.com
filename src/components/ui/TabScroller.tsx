@@ -15,7 +15,7 @@ export default function TabScroller({ className = '', children }: { className?: 
   useEffect(() => {
     const el = row.current
     if (!el) return
-    const current = el.querySelector<HTMLElement>('[aria-current="page"]')
+    const current = el.querySelector<HTMLElement>('[aria-current="page"], [aria-pressed="true"]')
     if (current && el.scrollWidth > el.clientWidth) {
       el.scrollLeft = current.offsetLeft - (el.clientWidth - current.offsetWidth) / 2
     }

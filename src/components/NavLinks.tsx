@@ -3,6 +3,8 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { isCurrentSection, PRIMARY_NAV } from '@/lib/nav'
+import { focusRing } from '@/components/ui/focus'
+import { touchLink } from '@/components/ui/touch'
 
 /**
  * The primary links, with the current section marked.
@@ -24,7 +26,9 @@ export default function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
             href={item.href}
             onClick={onNavigate}
             aria-current={current ? 'page' : undefined}
-            className={`relative text-xs uppercase tracking-wide font-medium transition-colors
+            // 44px tall under a finger, for a touch laptop wide enough to
+            // show this nav.
+            className={`relative text-xs uppercase tracking-wide font-medium transition-colors ${touchLink} ${focusRing}
               ${current ? 'text-white' : 'text-neutral-400 hover:text-white'}
               after:absolute after:left-0 after:right-0 after:-bottom-1.5 after:h-px after:transition-colors
               ${current ? 'after:bg-brand' : 'after:bg-transparent'}`}

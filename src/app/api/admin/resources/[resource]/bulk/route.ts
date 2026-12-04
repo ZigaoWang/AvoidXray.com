@@ -57,7 +57,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ re
 
   const result = await bulkUpdateResource(resource, ids, changes as Record<string, unknown>)
   if ('error' in result) return NextResponse.json({ error: result.error }, { status: 400 })
-  return NextResponse.json({ updated: result.updated, requested: ids.length })
+  return NextResponse.json({ updated: result.updated, requested: ids.length, failed: result.failed })
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ resource: string }> }) {

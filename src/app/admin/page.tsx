@@ -1,24 +1,28 @@
+import Link from 'next/link'
 import { COMMUNITY_PHOTO } from '@/lib/photoVisibility'
 import Stat from '@/components/ui/Stat'
-import Link from 'next/link'
 import { requireAdminPage } from '@/lib/admin/auth'
 import { prisma } from '@/lib/db'
+import { plural } from '@/lib/plural'
 import PageHeader from '@/components/ui/PageHeader'
+import SectionHeader from '@/components/ui/SectionHeader'
+import { focusRingInset } from '@/components/ui/focus'
 
 /**
  * Overview.
  *
  * Counts only. This page used to load every user, every published photo with
  * four joins each, and every camera and film stock, then serialize the lot into
- * the HTML — around a thousand fully-hydrated photo records on one request,
+ * the HTML: around a thousand fully-hydrated photo records on one request,
  * growing with the site. Each section now pages its own data.
  */
 export default async function AdminOverview() {
   await requireAdminPage()
   const [
-    users, photos, published, drafts, privatePhotos,
+    users, photos, published, unfinished, privatePhotos,
     comments, likes, cameras, films, albums, notes,
-    openReports, pendingCameras, pendingFilms, recentPhotos, recentUsers,
+    openReports, pendingRevisions, pendingImages, heldPhotos, openFeedback,
+    recentPhotos, recentUsers,
   ] = await Promise.all([
     prisma.user.count(),
     prisma.photo.count({ where: COMMUNITY_PHOTO }),
@@ -31,82 +35,68 @@ export default async function AdminOverview() {
     prisma.filmStock.count(),
     prisma.collection.count(),
     prisma.communityNote.count(),
+    // The queues, counted the way each queue page counts them.
     prisma.report.count({ where: { status: 'OPEN' } }),
-    prisma.moderationSubmission.count({ where: { status: 'pending', resourceType: 'camera' } }),
-    prisma.moderationSubmission.count({ where: { status: 'pending', resourceType: 'filmstock' } }),
+    prisma.revision.count({ where: { status: 'PENDING' } }),
+    prisma.moderationSubmission.count({ where: { status: 'pending', resourceType: { in: ['camera', 'filmstock'] } } }),
+    prisma.photo.count({ where: { screening: 'HELD', uploadComplete: true } }),
+    prisma.feedback.count({ where: { status: 'OPEN' } }),
     prisma.photo.count({ where: { ...COMMUNITY_PHOTO, createdAt: { gte: sevenDaysAgo() } } }),
     prisma.user.count({ where: { createdAt: { gte: sevenDaysAgo() } } }),
   ])
 
-  const pending = pendingCameras + pendingFilms
+  // One row per queue with something in it, in the nav's order.
+  const queues = [
+    { href: '/admin/reports', label: plural(openReports, 'open report'), count: openReports },
+    { href: '/admin/revisions', label: plural(pendingRevisions, 'proposed change'), count: pendingRevisions },
+    { href: '/admin/moderation', label: plural(pendingImages, 'catalog image'), count: pendingImages },
+    { href: '/admin/screening', label: plural(heldPhotos, 'held photo'), count: heldPhotos },
+    { href: '/admin/feedback', label: plural(openFeedback, 'new feedback message', 'new feedback messages'), count: openFeedback },
+  ].filter(q => q.count > 0)
 
   return (
     <div>
-      <PageHeader title="Overview" description="Everything on the site at a glance." />
+      <PageHeader title="Overview" />
 
-      {openReports > 0 && (
-        <Link
-          href="/admin/reports"
-          className="flex items-center justify-between gap-4 mb-3 px-4 py-3 border border-brand/40 bg-brand/10
-                     hover:bg-brand/20 transition-colors"
-        >
-          <span className="text-sm text-white">
-            {openReports} open report{openReports === 1 ? '' : 's'}
-          </span>
-          <span className="text-xs uppercase tracking-wide text-brand-light">Review →</span>
-        </Link>
-      )}
+      <section className="mb-10">
+        <SectionHeader title="Waiting for you" className="mb-3" />
+        {queues.length === 0 ? (
+          <p className="text-sm text-neutral-500">Every queue is empty</p>
+        ) : (
+          <ul className="divide-y divide-neutral-800 border border-neutral-800">
+            {queues.map(queue => (
+              <li key={queue.href}>
+                <Link
+                  href={queue.href}
+                  className={`flex min-h-11 items-center justify-between gap-4 px-4 py-3 text-sm text-white
+                             transition-colors hover:bg-neutral-900 ${focusRingInset}`}
+                >
+                  <span>{queue.label}</span>
+                  <span className="text-neutral-500" aria-hidden>&rarr;</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
-      {pending > 0 && (
-        <Link
-          href="/admin/moderation"
-          className="flex items-center justify-between gap-4 mb-6 px-4 py-3 border border-brand/40 bg-brand/10
-                     hover:bg-brand/20 transition-colors"
-        >
-          <span className="text-sm text-white">
-            {pending} submission{pending === 1 ? '' : 's'} waiting for review
-          </span>
-          <span className="text-xs uppercase tracking-wide text-brand-light">Review →</span>
-        </Link>
-      )}
-
-      <section className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-8">
-        <Stat label="Photos" value={photos} href="/admin/photos">{`${published.toLocaleString()} published`}</Stat>
-        <Stat label="Users" value={users} href="/admin/users">{`+${recentUsers} this week`}</Stat>
+      <section className="mb-8 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="Photos" value={photos} href="/admin/photos">{`${published.toLocaleString('en-US')} public`}</Stat>
+        <Stat label="Users" value={users} href="/admin/users">{`${recentUsers.toLocaleString('en-US')} new this week`}</Stat>
         <Stat label="Comments" value={comments} href="/admin/comments" />
         <Stat label="Likes" value={likes} />
         <Stat label="Cameras" value={cameras} href="/admin/cameras" />
-        <Stat label="Film stocks" value={films} href="/admin/films" />
+        <Stat label="Films" value={films} href="/admin/films" />
         <Stat label="Albums" value={albums} href="/admin/albums" />
         <Stat label="Community notes" value={notes} href="/admin/notes" />
-        <Stat label="Open reports" value={openReports} href="/admin/reports" />
       </section>
 
-      <section className="grid gap-3 sm:grid-cols-3 mb-8">
-        <Panel
-          title="Unfinished uploads"
-          value={drafts}
-          href="/admin/photos"
-          detail="Deleted automatically an hour after upload."
-        />
-        <Panel title="Private photos" value={privatePhotos} href="/admin/photos" detail="Visible only to their owner." />
-        <Panel title="Uploads this week" value={recentPhotos} detail="Last seven days." />
-      </section>
-
-      <section>
-        <h2 className="text-sm uppercase tracking-wide text-neutral-500 mb-3">Operations</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <ActionCard
-            href="/admin/moderation"
-            title="Images awaiting review"
-            body="Product images proposed for cameras and film stocks."
-          />
-          <ActionCard
-            href="/admin/maintenance"
-            title="Maintenance"
-            body="Storage sync, orphan cleanup and draft removal."
-          />
-        </div>
+      <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="Not finished" value={unfinished} href="/admin/photos?filter=unpublished">
+          Deleted an hour after upload
+        </Stat>
+        <Stat label="Private photos" value={privatePhotos} href="/admin/photos?filter=private" />
+        <Stat label="Uploaded this week" value={recentPhotos} />
       </section>
     </div>
   )
@@ -114,29 +104,4 @@ export default async function AdminOverview() {
 
 function sevenDaysAgo(): Date {
   return new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
-}
-
-function Panel({ title, value, href, detail }: { title: string; value: number; href?: string; detail: string }) {
-  const body = (
-    <>
-      <div className="flex items-baseline justify-between">
-        <span className="text-sm text-neutral-300">{title}</span>
-        <span className="text-xl font-bold text-white tabular-nums">{value.toLocaleString()}</span>
-      </div>
-      <p className="text-xs text-neutral-500 mt-1">{detail}</p>
-    </>
-  )
-  const className = 'border border-neutral-800 p-4 block transition-colors'
-  return href
-    ? <Link href={href} className={`${className} hover:border-neutral-600`}>{body}</Link>
-    : <div className={className}>{body}</div>
-}
-
-function ActionCard({ href, title, body }: { href: string; title: string; body: string }) {
-  return (
-    <Link href={href} className="border border-neutral-800 p-4 hover:border-neutral-600 transition-colors block">
-      <div className="text-sm text-white font-medium">{title}</div>
-      <p className="text-xs text-neutral-500 mt-1">{body}</p>
-    </Link>
-  )
 }

@@ -7,6 +7,7 @@ import type { FeedbackStatus } from '@prisma/client'
 import { formatDate } from '@/lib/formatDate'
 import PageHeader from '@/components/ui/PageHeader'
 import UnderlineTabs from '@/components/ui/UnderlineTabs'
+import Pager from '@/components/ui/Pager'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,10 +17,11 @@ const PAGE_SIZE = 50
 export default async function AdminFeedbackPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>
+  searchParams: Promise<{ status?: string; page?: string }>
 }) {
   await requireAdminPage()
-  const { status } = await searchParams
+  const { status, page: rawPage } = await searchParams
+  const page = Math.max(1, Number.parseInt(rawPage ?? '', 10) || 1)
   // 'ALL' is handled before the enum check rather than through it: it is a view
   // of the queue, not a status a report can hold, so isFeedbackStatus rejects
   // it and the Everything tab would have quietly rendered the open ones.
@@ -30,6 +32,7 @@ export default async function AdminFeedbackPage({
     prisma.feedback.findMany({
       where: active === 'ALL' ? {} : { status: active },
       orderBy: { createdAt: 'desc' },
+      skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
       select: {
         id: true,
@@ -55,6 +58,15 @@ export default async function AdminFeedbackPage({
   const countFor = (value: FeedbackStatus) =>
     counts.find((c) => c.status === value)?._count._all ?? 0
   const total = counts.reduce((sum, c) => sum + c._count._all, 0)
+  const inView = active === 'ALL' ? total : countFor(active)
+  const lastPage = Math.max(1, Math.ceil(inView / PAGE_SIZE))
+  const statusHref = (value: FeedbackStatus | 'ALL') =>
+    value === 'OPEN' ? '/admin/feedback' : `/admin/feedback?status=${value}`
+  const pageHref = (to: number) => {
+    const base = statusHref(active)
+    if (to === 1) return base
+    return `${base}${base.includes('?') ? '&' : '?'}page=${to}`
+  }
 
   const rows: AdminFeedback[] = items.map((item) => ({
     id: item.id,
@@ -83,24 +95,27 @@ export default async function AdminFeedbackPage({
       label: s.label,
       count: countFor(s.value),
     })),
-    { value: 'ALL' as const, label: 'Everything', count: total },
+    { value: 'ALL' as const, label: 'All', count: total },
   ]
 
   return (
     <div>
-      <PageHeader title="Feedback" description={<>Sent through <span className="text-neutral-400">/feedback</span>. Saving a status emails the sender if they left an address.</>} />
+      <PageHeader title="Feedback" description={<>Sent through <span className="text-neutral-400">/feedback</span>.</>} />
 
       <UnderlineTabs
         label="Filter by status"
         tabs={tabs.map(tab => ({
-          href: tab.value === 'OPEN' ? '/admin/feedback' : `/admin/feedback?status=${tab.value}`,
+          href: statusHref(tab.value),
           label: `${tab.label} ${tab.count}`,
           current: active === tab.value,
         }))}
       />
 
       {rows.length === 0 ? (
-        <EmptyState size="compact" message={active === 'OPEN' ? 'No open feedback.' : 'Nothing here.'} />
+        <EmptyState
+          size="compact"
+          message={active === 'ALL' ? 'No feedback yet' : `No feedback marked ${tabs.find(t => t.value === active)?.label ?? ''}`.trim()}
+        />
       ) : (
         <div className="space-y-4">
           {rows.map((item) => (
@@ -109,11 +124,7 @@ export default async function AdminFeedbackPage({
         </div>
       )}
 
-      {rows.length === PAGE_SIZE && (
-        <p className="mt-4 text-xs text-neutral-500">
-          Showing the newest {PAGE_SIZE}. Older ones are reachable by narrowing the status.
-        </p>
-      )}
+      <Pager page={Math.min(page, lastPage)} lastPage={lastPage} hrefFor={pageHref} />
     </div>
   )
 }

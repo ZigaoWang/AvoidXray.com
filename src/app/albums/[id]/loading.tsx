@@ -1,26 +1,20 @@
-import { PageSkeleton, MasonrySkeleton, Bar } from '@/components/ui/Skeleton'
+import { PageSkeleton, MasonrySkeleton, PhotosHeaderSkeleton, Bar } from '@/components/ui/Skeleton'
+import { pageColumnClass, pagePaddingClass } from '@/components/PageMain'
 
-/**
- * One album: back link, the header lines, then the photographs.
- *
- * This route had no boundary of its own, so opening an album showed the
- * *index's* skeleton — its tab row, its Create Album button and six album cards
- * — which then flipped into a header and a masonry. It advertised the wrong
- * page.
- */
+/** One album: the breadcrumb, the header lines, then the photos. */
 export default function Loading() {
   return (
     <PageSkeleton>
-      <div className="mx-auto w-full max-w-7xl px-6 py-10 md:py-16">
-        {/* h-5: the back link is text-sm, which is a 20px line. */}
-        <Bar className="mb-6 h-5 w-28" />
+      <div className={`${pageColumnClass()} ${pagePaddingClass}`}>
+        {/* h-5: the breadcrumb is text-sm, which is a 20px line. */}
+        <Bar className="mb-6 h-5 w-44" />
 
         {/* No panel around the header any more: the page opens on bare lines
             like the film and camera pages do, so a border and twelve units of
             padding here would be an edge that vanishes on arrival. */}
         <div className="mb-8">
-          {/* The title steps 2xl / 3xl at md. */}
-          <Bar className="h-8 w-72 max-w-full md:h-9" />
+          {/* h-9 md:h-10: the name is text-3xl md:text-4xl. */}
+          <Bar className="h-9 w-72 max-w-full md:h-10" />
           {/* The description is optional. Reserved anyway: it is one text-base
               line, and the albums people follow links to are the ones whose
               owners wrote something. */}
@@ -39,11 +33,8 @@ export default function Loading() {
               nothing. */}
         </div>
 
-        {/* The "Photos" heading and its count, which the grid sits under. */}
-        <div className="mb-6 flex items-center justify-between">
-          <Bar className="h-7 w-28" />
-          <Bar className="h-5 w-16" delay={160} />
-        </div>
+        {/* The "Photos" heading, then the search and the count. */}
+        <PhotosHeaderSkeleton search />
         <MasonrySkeleton count={12} />
       </div>
     </PageSkeleton>

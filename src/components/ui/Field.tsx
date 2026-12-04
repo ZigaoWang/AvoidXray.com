@@ -120,7 +120,9 @@ export function FieldInput({
   counter = false,
   onChange,
   ...props
-}: React.InputHTMLAttributes<HTMLInputElement> & CounterProp) {
+  // ComponentProps rather than InputHTMLAttributes, so `ref` is part of the
+  // type: a confirmation that puts the cursor in its box needs one.
+}: React.ComponentProps<'input'> & CounterProp) {
   const [length, setTyped] = useTypedLength(props.value, props.defaultValue)
   const counts = counter && props.maxLength !== undefined
   return (
@@ -140,7 +142,7 @@ export function FieldTextarea({
   counter = false,
   onChange,
   ...props
-}: React.TextareaHTMLAttributes<HTMLTextAreaElement> & CounterProp) {
+}: React.ComponentProps<'textarea'> & CounterProp) {
   const [length, setTyped] = useTypedLength(props.value, props.defaultValue)
   const counts = counter && props.maxLength !== undefined
   return (

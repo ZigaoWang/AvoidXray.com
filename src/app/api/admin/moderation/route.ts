@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '@/lib/auth'
+import { requireAdmin } from '@/lib/admin/auth'
 import { prisma } from '@/lib/db'
 import { Prisma } from '@prisma/client'
 
@@ -20,32 +19,23 @@ const QUEUE_LIMIT = 100
 
 export async function GET() {
   try {
-    const session = await getServerSession(authOptions)
-    if (!session?.user) {
-      return NextResponse.json({ error: 'Sign in to do that' }, { status: 401 })
-    }
-
-    const userId = (session.user as { id: string }).id
-
-    // Check if user is admin
-    const user = await prisma.user.findUnique({
-      where: { id: userId }
-    })
-
-    if (!user?.isAdmin) {
-      return NextResponse.json({ error: 'Admin access required' }, { status: 403 })
-    }
+    const denied = await requireAdmin()
+    if (denied) return denied
 
     // Newest first, and bounded. Each submission used to cost two more
     // queries (its resource and its uploader) issued one per row, so the page
     // got slower with every item left waiting; now it is four reads however
     // long the queue. An admin works from the top, and anything past the cap
     // appears as the ones above it are decided.
-    const submissions = await prisma.moderationSubmission.findMany({
-      where: { status: 'pending' },
-      orderBy: { createdAt: 'desc' },
-      take: QUEUE_LIMIT,
-    })
+    const [submissions, waiting] = await Promise.all([
+      prisma.moderationSubmission.findMany({
+        where: { status: 'pending' },
+        orderBy: { createdAt: 'desc' },
+        take: QUEUE_LIMIT,
+      }),
+      // The whole queue, so the screen can say when it is showing only part of it.
+      prisma.moderationSubmission.count({ where: { status: 'pending' } }),
+    ])
 
     // Separate cameras and filmstocks
     const cameraSubmissions = submissions.filter(s => s.resourceType === 'camera')
@@ -93,7 +83,7 @@ export async function GET() {
         originalData: sub.originalData,
         proposedData: sub.proposedData,
         imageUploadedAt: sub.createdAt.toISOString(),
-        user: uploaderOf(sub.submittedBy),
+        uploader: uploaderOf(sub.submittedBy),
       }
     })
 
@@ -121,7 +111,8 @@ export async function GET() {
     return NextResponse.json({
       cameras: camerasWithData,
       filmStocks: filmStocksWithData,
-      total: camerasWithData.length + filmStocksWithData.length
+      total: camerasWithData.length + filmStocksWithData.length,
+      waiting,
     })
   } catch (error) {
     console.error('Moderation list error:', error)

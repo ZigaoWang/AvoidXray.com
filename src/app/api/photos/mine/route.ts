@@ -12,15 +12,15 @@ import { parseIntParam } from '@/lib/validation'
  * every published photo they owned — fine at a few dozen, not at a thousand,
  * and the album pickers built on it were already loading the lot.
  *
- * `published` is included rather than filtered out: the photo manager is the
- * one place someone can see a draft that failed to publish.
+ * Unfinished uploads are included rather than filtered out: Your photos is
+ * the one place someone can see an upload that did not finish.
  */
 
 /**
  * How many ids one request will hand back for a select-all.
  *
  * Bounded because this is the one mode that is not paged. Well clear of the
- * largest library here, so in practice it is a guard rather than a limit, and
+ * largest account here, so in practice it is a guard rather than a limit, and
  * the response says when it has bitten rather than silently selecting a
  * prefix of what the viewer asked for.
  */
@@ -63,14 +63,20 @@ export async function GET(req: NextRequest) {
    * pass undid nothing and started again.
    */
   if (searchParams.get('idsOnly') === '1') {
+    // The album form asks for the thumbnails too: it draws every selected
+    // photo in the album's own grid, including the ones on pages it has not
+    // fetched.
+    const withThumbs = searchParams.get('thumbs') === '1'
     const rows = await prisma.photo.findMany({
       where,
       orderBy,
       take: MAX_IDS + 1,
-      select: { id: true },
+      select: withThumbs ? { id: true, thumbnailPath: true, caption: true } : { id: true },
     })
+    const kept = rows.slice(0, MAX_IDS)
     return NextResponse.json({
-      ids: rows.slice(0, MAX_IDS).map(r => r.id),
+      ids: kept.map(r => r.id),
+      ...(withThumbs ? { photos: kept } : {}),
       truncated: rows.length > MAX_IDS,
     })
   }
@@ -90,6 +96,9 @@ export async function GET(req: NextRequest) {
         // appearing out of a gray box.
         width: true, height: true, blurHash: true,
         cameraId: true, filmStockId: true,
+        // So Your photos can say when a camera or film change would take a
+        // photo out of its roll.
+        rollId: true,
         camera: { select: { name: true, brand: true } },
         filmStock: { select: { name: true, brand: true } },
       },
@@ -102,7 +111,7 @@ export async function GET(req: NextRequest) {
    *
    * Offered rather than the whole catalog, because a filter naming equipment
    * you have never shot is a filter that can only ever return nothing. Counted
-   * against the library rather than the current view, so the list does not
+   * against all of the person's photos rather than the current view, so the list does not
    * rearrange itself underneath the hand that is using it.
    */
   let facets: unknown = undefined

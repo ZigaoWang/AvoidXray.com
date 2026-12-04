@@ -7,6 +7,9 @@ import { useBackdropDismiss, useDialogBehavior } from '@/components/ui/dialog'
 import { dialogTitleClass } from '@/components/ui/Modal'
 import { focusRing } from '@/components/ui/focus'
 import SegmentedButtons from '@/components/ui/SegmentedButtons'
+import FilterPill from '@/components/ui/FilterPill'
+import Spinner from '@/components/ui/Spinner'
+import { touchMinHeight } from '@/components/ui/touch'
 import { eyebrowClass } from '@/components/ui/PageHeader'
 import {
   CAPTION_MAX_LENGTH,
@@ -141,7 +144,7 @@ async function describeFailure(response: Response): Promise<string> {
   const data = await response.json().catch(() => null)
   const message = typeof data?.error === 'string'
     ? data.error
-    : 'Could not generate the export. Please try again.'
+    : 'Could not generate the export. Try again.'
 
   // From the header as well as the body: the 429 carries it in the body and
   // the 503 only in Retry-After, so reading one of the two dropped the number
@@ -1019,18 +1022,15 @@ export default function ExportDialog({ photos: selection, onClose, onExported }:
   }
 
   /**
-   * A chosen option, in the site's own selection vocabulary.
-   *
-   * FilterPill and the profile tabs mark a selection with a neutral fill, not
-   * with brand red — and this dialog's own trigger says why: "Red is reserved
-   * for the one action a screen wants from you."
+   * A chosen size, in FilterPill's colors. Its own shape, because each option
+   * is two lines, a name over a note, and a pill is one line tall.
    */
   const pressed = (on: boolean) =>
     [
       focusRing,
       on
-        ? 'bg-neutral-800 border-neutral-500 text-white'
-        : 'bg-neutral-900/60 border-neutral-800 text-neutral-400 hover:border-neutral-600 hover:text-white',
+        ? 'border-neutral-500 bg-neutral-800 text-white'
+        : 'border-neutral-800 text-neutral-300 hover:border-neutral-600 hover:text-white',
     ].join(' ')
 
   /** The catalog line, stated rather than offered as six things to switch off. */
@@ -1057,7 +1057,10 @@ export default function ExportDialog({ photos: selection, onClose, onExported }:
 
   return createPortal(
     <div
-      className="fixed inset-0 bg-black/95 z-50 flex items-center justify-center p-4"
+      // The 1rem margin grows to clear a notch or the home indicator.
+      className="fixed inset-0 bg-black/95 z-50 flex items-center justify-center p-4
+                 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]
+                 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
       {...backdrop}
     >
       <div
@@ -1075,7 +1078,7 @@ export default function ExportDialog({ photos: selection, onClose, onExported }:
         // minimum — which wins over max-width. Thirty-five thumbnails in a row
         // below made that minimum about eighteen hundred pixels, so the panel
         // grew to fit the strip and hung off both sides of the window.
-        className="bg-neutral-900 max-w-5xl w-full min-w-0 max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain focus:outline-none"
+        className="bg-neutral-900 max-w-5xl w-full min-w-0 max-h-[calc(100dvh_-_max(1rem,env(safe-area-inset-top))_-_max(1rem,env(safe-area-inset-bottom)))] overflow-y-auto overscroll-contain focus:outline-none"
       >
         <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-neutral-800 sticky top-0 bg-neutral-900 z-10">
           <div className="min-w-0">
@@ -1122,7 +1125,7 @@ export default function ExportDialog({ photos: selection, onClose, onExported }:
 
             <div className="relative flex-1 min-h-0 flex items-center justify-center">
               {loadingPreview && !previewUrl && (
-                <div className="w-8 h-8 border-2 border-neutral-700 border-t-white rounded-full animate-spin" />
+                <Spinner size="lg" className="text-white" />
               )}
               {previewUrl && (
                 /* On paper, the sheet is drawn here rather than rendered.
@@ -1165,8 +1168,8 @@ export default function ExportDialog({ photos: selection, onClose, onExported }:
               )}
               {loadingPreview && previewUrl && (
                 <div className="absolute inset-0 flex items-center justify-center" aria-hidden>
-                  <span className="flex items-center gap-2 bg-black/75 text-white text-xs uppercase tracking-wider font-bold px-3 py-2">
-                    <span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <span className="flex items-center gap-2 bg-black/75 text-white text-xs font-medium px-3 py-2">
+                    <Spinner size="sm" />
                     Rendering…
                   </span>
                 </div>
@@ -1207,7 +1210,7 @@ export default function ExportDialog({ photos: selection, onClose, onExported }:
               <div
                 className="mt-3 overflow-x-auto pb-1"
                 role="group"
-                aria-label="Frames in this export"
+                aria-label="Photos in this export"
                 /* One stop in the tab order for the whole strip, stepped
                    through with the arrows. Sixty thumbnails as sixty tab stops
                    would put the Save button sixty presses away. */
@@ -1239,7 +1242,7 @@ export default function ExportDialog({ photos: selection, onClose, onExported }:
                         ref={i === current ? activeThumb : undefined}
                         onClick={() => setIndex(i)}
                         tabIndex={i === current ? 0 : -1}
-                        aria-label={`Photograph ${i + 1} of ${photos.length}`}
+                        aria-label={`Photo ${i + 1} of ${photos.length}`}
                         aria-pressed={i === current}
                         className={`block w-11 h-11 border transition-colors ${
                           i === current ? 'border-brand' : 'border-neutral-700 hover:border-neutral-500'
@@ -1248,27 +1251,22 @@ export default function ExportDialog({ photos: selection, onClose, onExported }:
                           ? { backgroundImage: `url(${p.thumbnailPath})`, backgroundSize: 'cover', backgroundPosition: 'center' }
                           : undefined}
                       />
-                      {/* Only on the frame being looked at. On every thumbnail
-                          it is sixty crosses on a strip of forty-four pixel
-                          squares, and a stray click would quietly drop a
-                          photograph from the archive. */}
-                      {i === current && photos.length > 1 && !working && (
-                        <button
-                          type="button"
-                          onClick={() => drop(p.id)}
-                          aria-label={`Leave this photo out of the export`}
-                          className={`absolute -top-1.5 -right-1.5 w-5 h-5 grid place-items-center
-                                      bg-neutral-900 border border-neutral-600 text-neutral-300
-                                      hover:border-white hover:text-white transition-colors ${focusRing}`}
-                        >
-                          <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24" aria-hidden>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                          </svg>
-                        </button>
-                      )}
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {/* Drops the frame being looked at, and only that one: a cross on
+                every thumbnail was sixty small targets where a stray tap
+                quietly took a photo out of the archive. A button of its own
+                under the strip, at the height every control has under a
+                finger, rather than a 20px corner on the thumbnail. */}
+            {many && (
+              <div className="mt-2 flex justify-center">
+                <Button variant="ghost" size="sm" onClick={() => drop(photo.id)} disabled={working !== null}>
+                  Leave this photo out
+                </Button>
               </div>
             )}
           </div>
@@ -1309,10 +1307,10 @@ export default function ExportDialog({ photos: selection, onClose, onExported }:
                     key={d.id}
                     onClick={() => setDestination(d.id)}
                     aria-pressed={destination === d.id}
-                    className={`px-2 py-2 border transition-colors ${pressed(destination === d.id)}`}
+                    className={`px-2 py-2 border transition-colors ${touchMinHeight} ${pressed(destination === d.id)}`}
                   >
-                    <span className="block text-[13px] font-medium leading-tight">{d.name}</span>
-                    <span className="block text-[10px] text-neutral-400 leading-tight mt-0.5">{d.note}</span>
+                    <span className="block text-sm font-medium leading-tight">{d.name}</span>
+                    <span className="block text-xs text-neutral-400 leading-tight mt-0.5">{d.note}</span>
                   </button>
                 ))}
               </div>
@@ -1389,15 +1387,13 @@ export default function ExportDialog({ photos: selection, onClose, onExported }:
                     ['username', 'Handle', prints.username],
                     ['date', 'Date', prints.date && Boolean(photo.takenDate)],
                   ] as const).filter(([, , offered]) => offered).map(([field, name]) => (
-                    <button
-                      type="button"
+                    <FilterPill
                       key={field}
                       onClick={() => setPrints(was => ({ ...was, [field]: !was[field] }))}
-                      aria-pressed={prints_[field]}
-                      className={`inline-flex h-8 items-center px-3 border text-xs transition-colors ${pressed(prints_[field])}`}
+                      pressed={prints_[field]}
                     >
                       {name}
-                    </button>
+                    </FilterPill>
                   ))}
                 </div>
               </div>
@@ -1509,7 +1505,7 @@ export default function ExportDialog({ photos: selection, onClose, onExported }:
                     <Button onClick={handleShare} aria-busy={working === 'share'} variant="secondary" fullWidth>
                       {working === 'share' ? (
                         <>
-                          <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                          <Spinner />
                           Sharing…
                         </>
                       ) : many ? 'Share this one' : 'Share'}
@@ -1522,7 +1518,7 @@ export default function ExportDialog({ photos: selection, onClose, onExported }:
                   >
                     {working === 'save' ? (
                       <>
-                        <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                        <Spinner />
                         Saving…
                       </>
                     ) : (

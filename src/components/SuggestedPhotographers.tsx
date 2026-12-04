@@ -1,9 +1,9 @@
-import Link from 'next/link'
 import { prisma } from '@/lib/db'
 import { PUBLIC_PHOTO } from '@/lib/photoVisibility'
-import Avatar from './ui/Avatar'
+import { plural } from '@/lib/plural'
 import FollowButton from './FollowButton'
-import { sectionHeadingClass } from './ui/PageHeader'
+import PersonRow from './PersonRow'
+import SectionHeader from './ui/SectionHeader'
 
 /**
  * Photographers to follow, for a Following feed with nothing in it.
@@ -38,25 +38,19 @@ export default async function SuggestedPhotographers({
 
   return (
     <section className="mt-12">
-      <h2 className={`${sectionHeadingClass} mb-4`}>Photographers to follow</h2>
+      <SectionHeader title="Photographers to follow" className="mb-4" />
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {top.map(({ userId, _count }) => {
           const user = userId ? byId.get(userId) : undefined
           if (!user) return null
           return (
-            <li key={userId} className="flex items-center gap-3 border border-neutral-800 bg-neutral-900 p-3">
-              <Link href={`/${user.username}`} className="flex min-w-0 flex-1 items-center gap-3 group">
-                <Avatar src={user.avatar} name={user.name || user.username} size={40} />
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium text-white group-hover:text-brand transition-colors">
-                    {user.name || user.username}
-                  </span>
-                  <span className="block truncate text-xs text-neutral-500">
-                    {_count._all.toLocaleString('en-US')} {_count._all === 1 ? 'photo' : 'photos'}
-                  </span>
-                </span>
-              </Link>
-              <FollowButton username={user.username} initialFollowing={false} />
+            <li key={userId}>
+              <PersonRow
+                framed
+                user={user}
+                detail={plural(_count._all, 'photo')}
+                action={<FollowButton username={user.username} initialFollowing={false} />}
+              />
             </li>
           )
         })}

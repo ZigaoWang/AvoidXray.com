@@ -1,10 +1,11 @@
 'use client'
 
-import { useState, useRef, useEffect, useId } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect, useId } from 'react'
 import Image from 'next/image'
 import { fieldClass, toolbarFieldClass } from '@/components/ui/Field'
 import FieldLabel from '@/components/ui/FieldLabel'
 import { activeOption, idleOption } from '@/components/ui/focus'
+import { touchMinHeight } from '@/components/ui/touch'
 import { filmMatchesQuery } from '@/lib/filmSearch'
 import { displayName } from '@/lib/seo/alt'
 
@@ -68,6 +69,16 @@ function matchedAliasFor(option: Option, query: string): string | null {
   return option.aliases?.find((a) => a.toLowerCase().includes(q)) ?? null
 }
 
+/** The list's tallest (Tailwind's max-h-64), its shortest, and the room it wants below the field. */
+const LIST_MAX = 256
+const LIST_MIN = 132
+const LIST_GAP = 16
+const LIST_ROOM = LIST_MAX + 32
+/** Kept clear above the label when the page is scrolled to make room: the header's height and a little air. */
+const HEADROOM = 80
+/** How soon after "+ Add" a form has to take focus to count as the one it opened. */
+const ADD_FORM_OPENS_WITHIN_MS = 2000
+
 export default function Combobox({ options, value, onChange, placeholder, label, onAddNewClick, addRequiresQuery = false, disabled = false, hideLabel = false, compact = false }: Props) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -75,19 +86,24 @@ export default function Combobox({ options, value, onChange, placeholder, label,
   const [active, setActive] = useState(-1)
   const inputRef = useRef<HTMLInputElement>(null)
   /**
-   * Whether the list opens upward.
-   *
-   * It always dropped downward, which is right almost everywhere and wrong in
-   * the one place this component is used at the bottom of the screen: the photo
-   * manager's editing bar is fixed to the foot of the window, so the list for
-   * "change the camera on these forty photographs" opened below the fold and
-   * could not be seen at all. Typing worked; there was simply nothing to look
-   * at, so the field read as a plain text box.
+   * Where the list is drawn: below the field, or above the field and its
+   * label, and how tall it may be. See `place`.
    */
-  const [upward, setUpward] = useState(false)
+  const [placement, setPlacement] = useState<{ upward: boolean; maxHeight: number; lift: number }>(
+    { upward: false, maxHeight: LIST_MAX, lift: 0 }
+  )
   const containerRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const isSelectingRef = useRef(false)
+  /** Focus given by code, which must not open the list as a tap would. */
+  const quietFocus = useRef(false)
+  /**
+   * When the add row was last chosen, and whether the form it opened has
+   * taken focus and will hand it back here. A caller that opens no form (the
+   * brand picker creates from the text) never takes focus, so nothing waits.
+   */
+  const addStartedAt = useRef(0)
+  const returningFocus = useRef(false)
   /**
    * The two deferred callbacks below, so unmount can cancel them.
    *
@@ -99,19 +115,63 @@ export default function Combobox({ options, value, onChange, placeholder, label,
   const selectTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   /**
-   * Measured on opening rather than guessed from a breakpoint.
+   * Measured on opening rather than guessed from a breakpoint, against the
+   * part of the window that can be seen: on a phone the keyboard takes the
+   * lower half, and the visual viewport is what is left.
    *
-   * 288px is the list's own cap (max-h-64) plus its margin; below that much
-   * room the list is drawn above the field instead. Anything inside a scrolling
-   * container is still bounded by it, but a bar pinned to the foot of the
-   * window is exactly the case where downward means invisible.
+   * Below the field is where a list belongs, so it goes there whenever it
+   * fits. When it does not, a touch screen first scrolls the page to make
+   * the room, as far as keeps the label in view: the list used to open
+   * upward instead, over the fields above and over its own label, so the
+   * reader could no longer see which question the options answered. Only
+   * with a finger: under a mouse a page that moves on a click moves out from
+   * under the pointer.
+   *
+   * Where the page cannot move (a dialog, the end of the page), the list
+   * takes the side with more room, shortened to fit it. Upward it sits above
+   * the label, not over it.
    */
-  useEffect(() => {
-    if (!open) return
+  const place = () => {
     const field = inputRef.current
-    if (!field) return
-    const below = window.innerHeight - field.getBoundingClientRect().bottom
-    setUpward(below < 288)
+    const box = containerRef.current
+    if (!field || !box) return
+    const view = window.visualViewport
+    const top = view?.offsetTop ?? 0
+    const bottom = top + (view?.height ?? window.innerHeight)
+    const measure = () => {
+      const fieldRect = field.getBoundingClientRect()
+      const boxTop = box.getBoundingClientRect().top
+      return { below: bottom - fieldRect.bottom, above: boxTop - top, lift: fieldRect.top - boxTop }
+    }
+    let room = measure()
+    // Not inside a dialog: it is fixed over the page, so scrolling would
+    // move the page behind it and leave the field where it was.
+    const pageCanMove = !box.closest('[role="dialog"]') && window.matchMedia('(pointer: coarse)').matches
+    if (room.below < LIST_ROOM && pageCanMove) {
+      const by = Math.min(LIST_ROOM - room.below, room.above - HEADROOM)
+      if (by > 0) {
+        window.scrollBy({ top: by, behavior: 'instant' })
+        room = measure()
+      }
+    }
+    const upward = room.below < LIST_ROOM && room.above > room.below
+    const fits = Math.max(LIST_MIN, Math.min(LIST_MAX, (upward ? room.above : room.below) - LIST_GAP))
+    setPlacement(was => (
+      was.upward === upward && was.maxHeight === fits && was.lift === room.lift
+        ? was
+        : { upward, maxHeight: fits, lift: room.lift }
+    ))
+  }
+
+  // Before paint, so the list is never seen in the wrong place first. Again
+  // when the visible area changes size, which is the keyboard arriving a
+  // moment after the tap that opened the list.
+  useLayoutEffect(() => {
+    if (!open) return
+    place()
+    const view = window.visualViewport
+    view?.addEventListener('resize', place)
+    return () => view?.removeEventListener('resize', place)
   }, [open])
 
   useEffect(() => () => {
@@ -221,7 +281,20 @@ export default function Combobox({ options, value, onChange, placeholder, label,
 
   const chooseRow = (row: Row) => {
     if (row.kind === 'add') {
-      onAddNewClick?.(query.trim())
+      const typed = query.trim()
+      // Focus goes back to the field before the form opens. The row that was
+      // pressed is about to leave the page with the list, and a dialog hands
+      // focus back to whatever had it when it opened: with the row gone that
+      // was nothing, so closing "Add a camera" left the keyboard on the body.
+      // Quietly, so the list does not open again under the form or when
+      // focus returns; and with the typed text put away, so the blur the
+      // form causes cannot pick a near match on its own.
+      quietFocus.current = true
+      inputRef.current?.focus()
+      quietFocus.current = false
+      setQuery(selected ? getDisplayName(selected) : '')
+      addStartedAt.current = Date.now()
+      onAddNewClick?.(typed)
       close()
       releaseSelecting()
       return
@@ -275,6 +348,8 @@ export default function Combobox({ options, value, onChange, placeholder, label,
   }
 
   const handleBlur = () => {
+    if (Date.now() - addStartedAt.current < ADD_FORM_OPENS_WITHIN_MS) returningFocus.current = true
+    addStartedAt.current = 0
     blurTimer.current = setTimeout(() => {
       if (isSelectingRef.current) return
 
@@ -295,11 +370,15 @@ export default function Combobox({ options, value, onChange, placeholder, label,
         return o.name.toLowerCase() === q || displayName === q
       })
 
+      // Only a change is reported. The field shows the selection's name
+      // while focused, so leaving it untouched matched that name and
+      // "chose" the same camera again, and the upload form answers a camera
+      // choice by setting that camera's usual film over the one picked.
       if (match) {
-        onChange(match.id)
+        if (match.id !== value) onChange(match.id)
         setQuery(getDisplayName(match))
       } else if (filtered.length === 1) {
-        onChange(filtered[0].id)
+        if (filtered[0].id !== value) onChange(filtered[0].id)
         setQuery(getDisplayName(filtered[0]))
       } else {
         // Text that matched nothing was never a selection, and leaving it in
@@ -355,6 +434,11 @@ export default function Combobox({ options, value, onChange, placeholder, label,
         }}
         onFocus={() => {
           if (disabled) return
+          if (quietFocus.current) return
+          if (returningFocus.current) {
+            returningFocus.current = false
+            return
+          }
           if (selected) {
             setQuery(getDisplayName(selected))
           }
@@ -381,9 +465,14 @@ export default function Combobox({ options, value, onChange, placeholder, label,
           id={listId}
           role="listbox"
           aria-label={label}
-          className={`absolute z-50 w-full bg-neutral-900 border border-neutral-800 max-h-64 overflow-auto ${
-            upward ? 'bottom-full mb-1' : 'mt-1'
+          className={`absolute z-50 w-full bg-neutral-900 border border-neutral-800 overflow-auto ${
+            placement.upward ? 'mb-1' : 'mt-1'
           }`}
+          style={{
+            maxHeight: placement.maxHeight,
+            // Above the label as well as the field, so the label stays readable.
+            bottom: placement.upward ? `calc(100% + ${placement.lift}px)` : undefined,
+          }}
         >
           {rows.map((row, index) => {
             const highlighted = index === active
@@ -406,7 +495,7 @@ export default function Combobox({ options, value, onChange, placeholder, label,
                   key="add-new"
                   {...shared}
                   onClick={() => chooseRow(row)}
-                  className={`w-full px-3 py-2 text-left text-sm text-brand-light border-b border-neutral-800 transition-colors ${
+                  className={`flex w-full items-center px-3 py-2 text-left text-sm text-brand-light border-b border-neutral-800 transition-colors ${touchMinHeight} ${
                     highlighted ? activeOption : idleOption
                   }`}
                 >
@@ -422,7 +511,7 @@ export default function Combobox({ options, value, onChange, placeholder, label,
                 key={o.id}
                 {...shared}
                 onClick={() => handleSelect(o)}
-                className={`w-full px-3 py-2 text-left text-sm transition-colors flex items-center gap-2 ${
+                className={`w-full px-3 py-2 text-left text-sm transition-colors flex items-center gap-2 ${touchMinHeight} ${
                   highlighted ? `${activeOption} text-white` : `${idleOption} text-neutral-300`
                 }`}
               >

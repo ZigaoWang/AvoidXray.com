@@ -1,12 +1,11 @@
 import { prisma } from '@/lib/db'
-import { filterPillClass } from '@/components/ui/FilterPill'
+import { AppliedFilterChip } from '@/components/ui/FilterPill'
 import SectionHeader from '@/components/ui/SectionHeader'
 import ManufacturerValue from '@/components/ManufacturerValue'
 import { queryNamesGear, searchCatalog } from '@/lib/catalogSearch'
 import { Prisma } from '@prisma/client'
-import Link from 'next/link'
 import Header from '@/components/Header'
-import { pageTitleClass } from '@/components/ui/PageHeader'
+import { pageTitleClass, sectionHeadingClass } from '@/components/ui/PageHeader'
 import Pager from '@/components/ui/Pager'
 
 import type { Metadata } from 'next'
@@ -28,10 +27,11 @@ import { authOptions } from '@/lib/auth'
 import { GearBrowseCard } from '@/components/GearCard'
 import MasonryGrid from '@/components/MasonryGrid'
 import AlbumCard, { AlbumByline } from '@/components/AlbumCard'
-import EmptyState from '@/components/ui/EmptyState'
+import EmptyState, { PhotoIcon, SearchIcon } from '@/components/ui/EmptyState'
 import { ButtonLink } from '@/components/ui/Button'
 import UnderlineTabs from '@/components/ui/UnderlineTabs'
-import Avatar from '@/components/ui/Avatar'
+import PersonRow from '@/components/PersonRow'
+import { plural } from '@/lib/plural'
 import { searchPhotoContent } from '@/lib/vision'
 import { parsePhotoSort, searchPhotos, MAX_RANKED_PHOTOS } from '@/lib/photoSearch'
 import BrowseFilters from '@/components/BrowseFilters'
@@ -61,6 +61,34 @@ const RESULTS_PER_PAGE = 50
 /** Photos shown on All when other kinds of result come first: two rows on a phone, one or two on a desktop. */
 const ALL_TAB_PHOTO_PREVIEW = 12
 
+/**
+ * How many films and cameras a query's words are matched against. The tabs
+ * page through all of them; only the first 50 lead the photo search to what
+ * was shot on them, as they always have.
+ */
+const MAX_GEAR_MATCHES = 1000
+const GEAR_PHOTO_MATCHES = 50
+
+/** The result types, as `type` names them. Anything else is All. */
+const RESULT_TYPES = ['all', 'photos', 'films', 'cameras', 'users', 'albums'] as const
+type ResultType = (typeof RESULT_TYPES)[number]
+const isResultType = (value: string): value is ResultType => (RESULT_TYPES as readonly string[]).includes(value)
+
+/**
+ * Ways to start, on the page before anything is searched and on a search that
+ * found nothing. One verb, said once: three buttons each starting with a verb
+ * ("Explore photos", "Browse films", "Browse cameras") mixed two of them and
+ * wrapped onto two rows at 390px. The nouns fit one row.
+ */
+const BROWSE_LINKS = (
+  <>
+    <span aria-hidden className="text-sm text-neutral-500">Browse</span>
+    <ButtonLink href="/explore" variant="outline" size="sm">Photos</ButtonLink>
+    <ButtonLink href="/films" variant="outline" size="sm">Films</ButtonLink>
+    <ButtonLink href="/cameras" variant="outline" size="sm">Cameras</ButtonLink>
+  </>
+)
+
 /** What a tile in the site's grid draws. */
 const PHOTO_TILE_SELECT = {
   id: true,
@@ -80,7 +108,8 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   // Searching inside a profile or an album is a search of its photos; people,
   // albums and gear results do not apply there.
   const scopedToPhotos = Boolean(scopeUser || scopeAlbum)
-  const type = scopedToPhotos ? 'photos' : typeParam
+  // An unknown type is All, rather than a page with every section hidden.
+  const type: ResultType = scopedToPhotos ? 'photos' : isResultType(typeParam) ? typeParam : 'all'
   // No sort means relevance: what the photo shows, then caption matches.
   const sort = parsePhotoSort(rawSort)
   const page = parseIntParam(pageParam ?? null, { fallback: 1, min: 1, max: 100_000 })
@@ -97,9 +126,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           {/* The same box as above results, so the page does not change shape
               when the first search lands. */}
           <SearchForm user={scopeUser} album={scopeAlbum} autoFocus />
-          <p className="text-sm text-neutral-500">
-            Search photos by what is in them, in English or Chinese, or find people, albums, film stocks and cameras by name.
-          </p>
+          <nav aria-label="Browse" className="flex flex-wrap items-center gap-3">{BROWSE_LINKS}</nav>
         </PageMain>
       </PageShell>
     )
@@ -195,21 +222,21 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   // Alternate names have to be resolved before the film query, so it can
   // filter on the ids they matched.
   const [filmMatches, cameraMatches] = await Promise.all([
-    searchCatalog('film', query, 50),
-    searchCatalog('camera', query, 50),
+    searchCatalog('film', query, MAX_GEAR_MATCHES),
+    searchCatalog('camera', query, MAX_GEAR_MATCHES),
   ])
   const filmIds = filmMatches.map((m) => m.id)
   const aliasByFilmId = new Map(filmMatches.map((m) => [m.id, m.matchedAlias]))
   const cameraIds = cameraMatches.map((m) => m.id)
   const aliasByCameraId = new Map(cameraMatches.map((m) => [m.id, m.matchedAlias]))
 
-  // Named for the line above the results: "Searching @mia's photos".
-  const scopeLabel = scopeUser
-    ? `@${scopeUser}'s photos`
+  // What this search is inside of, for the chip that takes it away.
+  const scopeChip = scopeUser
+    ? { group: 'Photographer', label: `@${scopeUser}` }
     : scopeAlbum
       ? await prisma.collection
           .findFirst({ where: { id: scopeAlbum, OR: [{ public: true }, ...(viewerId ? [{ userId: viewerId }] : [])] }, select: { name: true } })
-          .then(a => (a ? `the album ${a.name}` : 'an album you cannot see'))
+          .then(a => (a ? { group: 'Album', label: a.name } : { group: undefined, label: 'Album not found' }))
       : null
 
   // Run on every tab: the Photos tab's count and the filters come from it.
@@ -219,7 +246,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         scope: { user: scopeUser, album: scopeAlbum, film, camera },
         // Photos shot on the films and cameras the words name: "kodak" finds
         // what was shot on Kodak, not only frames of a Kodak box.
-        gear: { filmIds, cameraIds },
+        gear: { filmIds: filmIds.slice(0, GEAR_PHOTO_MATCHES), cameraIds: cameraIds.slice(0, GEAR_PHOTO_MATCHES) },
         sort,
         viewerId,
         hidden: hiddenIds,
@@ -250,8 +277,10 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
       // relation both count. This page and the type-ahead ran different
       // queries, so a body findable in one was missing from the other.
       where: { id: { in: cameraIds } },
-      orderBy: { name: 'asc' },
-      take: 50
+      // A total order, so a page boundary cannot repeat or drop one.
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      skip: skipFor('cameras'),
+      take: RESULTS_PER_PAGE
     }) : [],
     type === 'all' || type === 'films' ? prisma.filmStock.findMany({
       // Matched by id, so alternate names count: "5219" has to find Vision3
@@ -263,8 +292,9 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         brandRef: { select: { name: true } },
         manufacturedBy: { select: { name: true } },
       },
-      orderBy: { name: 'asc' },
-      take: 50
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      skip: skipFor('films'),
+      take: RESULTS_PER_PAGE
     }) : [],
     type === 'all' || type === 'albums' ? prisma.collection.findMany({
       where: albumWhere,
@@ -353,10 +383,10 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
    * gear counts come from the matcher above, which runs for every request
    * because the photo filter needs its ids.
    */
-  const tabHref = (tab: string, onPage = 1) => {
+  const tabHref = (tab: string, onPage = 1, { clearFilters = false } = {}) => {
     const params = new URLSearchParams({ q, type: tab })
-    if (film) params.set('film', film)
-    if (camera) params.set('camera', camera)
+    if (film && !clearFilters) params.set('film', film)
+    if (camera && !clearFilters) params.set('camera', camera)
     if (scopeUser) params.set('user', scopeUser)
     if (scopeAlbum) params.set('album', scopeAlbum)
     if (sort !== 'relevant') params.set('sort', sort)
@@ -387,7 +417,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const tabs = [
     { id: 'all', label: 'All', count: 0 },
     { id: 'photos', label: `Photos (${photoTotal})`, count: photoTotal },
-    { id: 'films', label: `Film stocks (${filmMatches.length})`, count: filmMatches.length },
+    { id: 'films', label: `Films (${filmMatches.length})`, count: filmMatches.length },
     { id: 'cameras', label: `Cameras (${cameraMatches.length})`, count: cameraMatches.length },
     { id: 'users', label: `People (${userTotal})`, count: userTotal },
     { id: 'albums', label: `Albums (${albumTotal})`, count: albumTotal },
@@ -410,9 +440,19 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const lookalikeFrom = Math.max(0, photoSearch.lookalikeStart - skipFor('photos'))
   const namedPhotos = shownPhotos.slice(0, lookalikeFrom)
   const lookalikePhotos = shownPhotos.slice(lookalikeFrom)
-  const photoSection = (type === 'all' || type === 'photos') && photos.length > 0 && (
+  // A film or camera chosen, or a page past the end, that leaves nothing: the
+  // words did match, so the filter bar stays and says so, rather than the
+  // page turning into "nothing found".
+  const photosNarrowed = Boolean(film || camera || (type === 'photos' && page > 1))
+  // When nothing matched by name, every photo shown is a look-alike, and the
+  // section says so in its own heading rather than stacking a second heading
+  // under "Photos". On the Photos tab the section heading is hidden, so the
+  // look-alike heading stays visible there.
+  const onlyLookalikes = namedPhotos.length === 0 && lookalikePhotos.length > 0
+  const lookalikeHeading = lookalikePhotos.length > 0 && (!onlyLookalikes || type === 'photos')
+  const photoSection = (type === 'all' || type === 'photos') && (photos.length > 0 || (photosNarrowed && photoSearch.unfilteredTotal > 0)) && (
     <section className="mb-10">
-      {sectionHeading('Photos', 'photos', shownPhotos.length, photoTotal)}
+      {sectionHeading(onlyLookalikes && type === 'all' ? 'Similar-looking photos' : 'Photos', 'photos', shownPhotos.length, photoTotal)}
       {/* The same filters and sort as the film and camera lists, over the
           films and cameras these results contain. With the photos they
           filter, rather than above the film and camera results on All. */}
@@ -423,7 +463,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         groups={[
           {
             key: 'film',
-            label: 'Film stock',
+            label: 'Film',
             values: photoSearch.films.map(f => f.id),
             labels: Object.fromEntries(photoSearch.films.map(f => [f.id, f.name])),
             counts: Object.fromEntries(photoSearch.films.map(f => [f.id, f.count])),
@@ -443,6 +483,13 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         noun={{ one: 'photo', other: 'photos' }}
       />
       </div>
+      {photos.length === 0 && (
+        <EmptyState
+          icon={<PhotoIcon />}
+          message="Nothing matches"
+          action={{ href: tabHref(type, 1, { clearFilters: true }), label: 'Clear filters' }}
+        />
+      )}
       {/* The site's grid, not a second one. This was a rectangular grid
           of its own: every frame center-cropped to 3:2 whatever shape it
           was shot in, snapping in over a flat gray box, with no film
@@ -455,14 +502,11 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           still finds some, from places that look like it. */}
       {lookalikePhotos.length > 0 && (
         <div className={namedPhotos.length > 0 ? 'mt-12' : ''}>
-          <h3 className="text-lg font-bold text-white">Photos that look like &ldquo;{q}&rdquo;</h3>
-          <p className="mt-1 mb-5 text-sm text-neutral-500">
-            Found by image recognition, not by captions, gear or rolls. Some may not fit.
-          </p>
+          {lookalikeHeading && <h3 className={`${sectionHeadingClass} mb-6`}>Similar-looking photos</h3>}
           <MasonryGrid photos={lookalikePhotos} />
         </div>
       )}
-      {type === 'photos' && pager(photoTotal)}
+      {type === 'photos' && photos.length > 0 && pager(photoTotal)}
     </section>
   )
 
@@ -479,16 +523,15 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
             back, so a phone, which has no search box in its header bar,
             had to go back to change one word. A new search starts on All. */}
         <SearchForm q={q} user={scopeUser} album={scopeAlbum} />
-        {/* What this search is inside of, with a way out to the whole site. */}
-        {scopeLabel && (
-          <div className="mb-6 flex flex-wrap items-center gap-2 text-sm text-neutral-400">
-            <span>Searching {scopeLabel}</span>
-            <Link
+        {/* What this search is inside of, as an applied filter: removing it
+            searches everywhere. */}
+        {scopeChip && (
+          <div className="mb-6 flex flex-wrap items-center gap-2">
+            <AppliedFilterChip
+              group={scopeChip.group}
+              label={scopeChip.label}
               href={`/search?${new URLSearchParams({ q })}`}
-              className={filterPillClass(false)}
-            >
-              Search everywhere instead
-            </Link>
+            />
           </div>
         )}
 
@@ -509,7 +552,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         {/* Films */}
         {(type === 'all' || type === 'films') && films.length > 0 && (
           <section className="mb-10">
-            {sectionHeading('Film stocks', 'films', films.length, filmMatches.length)}
+            {sectionHeading('Films', 'films', films.length, filmMatches.length)}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {films.map((film, cardIndex) => (
                 <GearBrowseCard
@@ -537,6 +580,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                 />
               ))}
             </div>
+            {type === 'films' && pager(filmMatches.length)}
           </section>
         )}
 
@@ -562,6 +606,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                 />
               ))}
             </div>
+            {type === 'cameras' && pager(cameraMatches.length)}
           </section>
         )}
 
@@ -569,17 +614,13 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         {(type === 'all' || type === 'users') && users.length > 0 && (
           <section className="mb-10">
             {sectionHeading('People', 'users', users.length, userTotal)}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {users.map(user => (
-                <Link key={user.id} href={`/${user.username}`} className="flex items-center gap-4 p-4 bg-neutral-900 border border-neutral-800 hover:border-brand transition-colors">
-                  <Avatar src={user.avatar} name={user.name || user.username} size={48} />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-white font-semibold truncate">{user.name || user.username}</p>
-                    <p className="text-neutral-500 text-sm">@{user.username} · {user._count.photos} {user._count.photos === 1 ? 'photo' : 'photos'}</p>
-                  </div>
-                </Link>
+                <li key={user.id}>
+                  <PersonRow framed user={user} detail={plural(user._count.photos, 'photo')} />
+                </li>
               ))}
-            </div>
+            </ul>
             {type === 'users' && pager(userTotal)}
           </section>
         )}
@@ -606,25 +647,22 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
 
         {photosLast && photoSection}
 
-        {photos.length === 0 && albums.length === 0 && users.length === 0 && cameras.length === 0 && films.length === 0 && (
-          <EmptyState
-            icon={
-              <svg className="h-16 w-16" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-            }
-            message={`Nothing found for \u201c${q}\u201d`}
-            hint="Check the spelling, try fewer words, or browse the catalog."
-            // Inside the box: drawn under it with a negative margin, the row
-            // sat on the dashed border.
-            actions={
-              <>
-                <ButtonLink href="/films" variant="secondary" size="sm">Browse film stocks</ButtonLink>
-                <ButtonLink href="/cameras" variant="secondary" size="sm">Browse cameras</ButtonLink>
-                <ButtonLink href="/explore" variant="secondary" size="sm">Explore photos</ButtonLink>
-              </>
-            }
-          />
+        {!photoSection && albums.length === 0 && users.length === 0 && cameras.length === 0 && films.length === 0 && (
+          (type === 'all' || page === 1) ? (
+            <EmptyState
+              icon={<SearchIcon />}
+              message={`Nothing found for \u201c${q}\u201d`}
+              hint="Check the spelling or try fewer words."
+              actions={BROWSE_LINKS}
+            />
+          ) : (
+            // A page past the end of a tab that does have results.
+            <EmptyState
+              icon={<SearchIcon />}
+              message="Nothing on this page"
+              action={{ href: tabHref(type), label: 'First page' }}
+            />
+          )
         )}
       </PageMain>
 

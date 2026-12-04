@@ -1,161 +1,112 @@
 'use client'
-import { useState, useCallback, useEffect, useId, useRef, memo, Suspense } from 'react'
+import { useState, useCallback, useEffect, useId, useRef, useSyncExternalStore, Suspense } from 'react'
 import { useSession } from 'next-auth/react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import Combobox from '@/components/Combobox'
 import ClientHeader from '@/components/ClientHeader'
-import NewItemModal from '@/components/NewItemModal'
-import Button, { iconButtonClass } from '@/components/ui/Button'
-import { buildNewItemFormData, CREATE_ENDPOINT, type NewItemPayload } from '@/lib/newItemForm'
-import { createPreviewUrls, isHeic } from '@/lib/previewImage'
-import { formatCaptureDate } from '@/lib/formatDate'
+import { useAddCatalogItem } from '@/components/AddCatalogItem'
+import { fieldsForNewItem } from '@/components/useCatalog'
+import Button, { ButtonLink, buttonClass } from '@/components/ui/Button'
+import { createPreviewUrls } from '@/lib/previewImage'
 import MissingMetadataModal from '@/components/MissingMetadataModal'
 import FieldLabel from '@/components/ui/FieldLabel'
-import { checkboxClass, fieldClass } from '@/components/ui/Field'
-import type { FilmStockOption } from '@/lib/filmSearch'
-import VisibilityToggle, { type VisibilityValue } from '@/components/ui/VisibilityToggle'
-import { GUIDELINES } from '@/lib/guidelines'
+import { FieldInput } from '@/components/ui/Field'
 import { apiErrorMessage } from '@/lib/apiError'
-import Link from 'next/link'
-import ConfirmDialog from '@/components/ui/ConfirmDialog'
+import { plural } from '@/lib/plural'
+import Modal, { ModalFooter } from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/Toast'
 import { PhotoIcon } from '@/components/ui/EmptyState'
-import Badge from '@/components/ui/Badge'
-import SelectableTile, { tileCornerClass } from '@/components/SelectableTile'
+import { TILE_GRID } from '@/components/SelectableTile'
+import SelectionBar, { SELECTION_BAR_ROOM } from '@/components/SelectionBar'
 import DropZone from '@/components/DropZone'
+import { useLeaveGuard } from '@/components/useLeaveGuard'
+import { isDialogOpen } from '@/components/ui/dialog'
 import FilmConfirmation from '@/components/FilmConfirmation'
 import PageHeader from '@/components/ui/PageHeader'
 import { UploadSkeleton, PageSkeleton } from '@/components/ui/Skeleton'
 import { IMAGE_FILE_ACCEPT, VALIDATION_LIMITS } from '@/lib/validation'
 import Alert from '@/components/ui/Alert'
+import Spinner from '@/components/ui/Spinner'
 import { loginHrefHere } from '@/lib/loginHref'
 import PageShell from '@/components/PageShell'
+import PageMain from '@/components/PageMain'
+import PhotoTile from './PhotoTile'
+import DetailsFields from './DetailsFields'
+import AlbumField from './AlbumField'
+import { useUploadCatalog } from './useUploadCatalog'
+import { detailsTitle, publishDestination, publishedMessage, publishPlace, skippedFilesMessage, splitImageFiles } from './outcome'
+import {
+  EMPTY_META, META_FIELDS, NEW_ALBUM, ROLL_TITLE_MAX, hasOwnDetails, withoutFields,
+  type AlbumChoice, type PhotoMeta, type UploadStatus,
+} from './types'
 
-type Camera = { id: string; name: string; brand: string | null; imageUrl?: string | null; cameraType?: string | null; defaultFilmStockId?: string | null }
-const RULES_DISMISSED_KEY = 'avoidxray.uploadRulesDismissed'
-
-type UploadStatus = 'uploading' | 'done' | 'error'
-type PhotoMeta = {
-  caption: string
-  cameraId: string
-  filmStockId: string
-  takenDate: string
-  /** '' on a per-photo entry means "use the batch default". */
-  visibility: VisibilityValue
-}
-type Album = { id: string; name: string }
 type TargetUser = { id: string; username: string; name: string | null }
 
+/**
+ * Whether the two columns are side by side (Tailwind's lg).
+ *
+ * Beside the grid, the details panel can show what the selection is editing.
+ * Stacked, it cannot: the panel is a scroll away from the photo that was
+ * tapped, so a selection is edited in a dialog and the panel stays on the
+ * roll.
+ */
+const WIDE = '(min-width: 1024px)'
+function useIsWide(): boolean {
+  return useSyncExternalStore(
+    onChange => {
+      const query = window.matchMedia(WIDE)
+      query.addEventListener('change', onChange)
+      return () => query.removeEventListener('change', onChange)
+    },
+    () => window.matchMedia(WIDE).matches,
+    () => true,
+  )
+}
 
 /**
- * One tile in the upload grid.
+ * Runs `onGone` once the component has left the page for good.
  *
- * Memoized because the grid re-renders on every keystroke in the caption
- * field, and with fifty tiles that meant fifty image elements being
- * reconciled per character. Only the tile whose own props changed re-renders
- * now.
+ * An effect's cleanup is not that moment. React also runs it, and then the
+ * effect again, for a tree it is only checking (StrictMode, on mount and each
+ * time a suspended tree is shown again), with every piece of state kept. The
+ * cleanup therefore only schedules, and the effect running again cancels.
  */
-const PhotoTile = memo(function PhotoTile({
-  url,
-  index,
-  selected,
-  status,
-  error,
-  hasCustomMeta,
-  locked,
-  retryable,
-  review,
-  onSelect,
-  onRemove,
-  onRetry,
-}: {
-  url: string
-  index: number
-  selected: boolean
-  status: UploadStatus
-  error: string | null
-  hasCustomMeta: boolean
-  /** While publishing, when removing a frame would delete its files mid-publish. */
-  locked: boolean
-  /** A failed upload whose file is still in hand, rather than a failed publish. */
-  retryable: boolean
-  /**
-   * Where this photo is with the nudity check: refused, or sent for an
-   * admin's review. Drawn as a short label; the explanation and the choices
-   * are under the grid, once for all of them.
-   */
-  review: 'flagged' | 'requested' | null
-  onSelect: (index: number, shiftKey: boolean) => void
-  onRemove: (index: number) => void
-  onRetry: (index: number) => void
-}) {
-  return (
-    <SelectableTile
-      selected={selected}
-      onSelect={e => onSelect(index, e.shiftKey)}
-      label={`Select photo ${index + 1}`}
-      // eslint-disable-next-line @next/next/no-img-element -- a blob URL from the local file, which next/image cannot optimize.
-      image={<img src={url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />}
-      corner={
-        <button
-          type="button"
-          onClick={() => onRemove(index)}
-          disabled={locked}
-          className={`${tileCornerClass} hover:text-brand`}
-          aria-label={`Remove photo ${index + 1}`}
-        >
-          <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24" aria-hidden>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
-      }
-      badges={
-        review === 'flagged' ? <Badge tone="warningSolid">Flagged</Badge>
-        : review === 'requested' && status === 'done' ? <Badge>In review</Badge>
-        : status !== 'error' && review === null && hasCustomMeta ? <Badge>Edited</Badge>
-        : undefined
-      }
-      overlay={
-        <>
-          {status === 'uploading' && (
-            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-black/70">
-              <div className="h-5 w-5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-            </div>
-          )}
-          {status === 'error' && review !== 'flagged' && (
-            <div className="absolute inset-x-0 bottom-0 z-10 flex items-end gap-1 bg-red-950/90 px-1.5 py-1 text-[10px] leading-tight text-red-200">
-              <span className="min-w-0 flex-1">{error ?? 'Could not upload this photo.'}</span>
-              {/* The file is kept, so a dropped connection costs a tap rather
-                  than finding that one scan on disk again. */}
-              {retryable && !locked && (
-                <button
-                  type="button"
-                  onClick={() => onRetry(index)}
-                  className="shrink-0 px-1 py-0.5 font-semibold uppercase tracking-wide text-white underline-offset-2 hover:underline
-                             focus-visible:outline focus-visible:outline-1 focus-visible:outline-white"
-                  aria-label={`Retry photo ${index + 1}`}
-                >
-                  Retry
-                </button>
-              )}
-            </div>
-          )}
-          {/* Color and an icon are the whole of the status otherwise. */}
-          <span className="sr-only">
-            {status === 'uploading' && 'Uploading'}
-            {status === 'done' && 'Uploaded'}
-            {status === 'error' && `Could not upload. ${error ?? ''}`}
-            {hasCustomMeta && ' Has its own details.'}
-          </span>
-        </>
-      }
-    />
-  )
-})
+function useOnRealUnmount(onGone: () => void) {
+  const onGoneRef = useRef(onGone)
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => { onGoneRef.current = onGone })
+  useEffect(() => {
+    if (pending.current) clearTimeout(pending.current)
+    pending.current = null
+    return () => { pending.current = setTimeout(() => onGoneRef.current(), 0) }
+  }, [])
+}
+
+/**
+ * Runs `run` once the browser is on `path`, which is when the next page has
+ * replaced this one. A toast fired before a navigation starts its clock while
+ * the old page is still up, and on a slow load was gone before the page it
+ * was about appeared. The toast provider sits above every page, so a message
+ * sent on arrival is shown there. Past the wait it is said anyway.
+ */
+const ARRIVAL_WAIT_MS = 15000
+function onArrival(path: string, run: () => void) {
+  const started = Date.now()
+  const check = () => {
+    if (window.location.pathname === path || Date.now() - started > ARRIVAL_WAIT_MS) run()
+    else setTimeout(check, 100)
+  }
+  check()
+}
+
+/** The most ids the cleanup route takes in one request. */
+const CLEANUP_BATCH = 200
+
+function LoadingPage() {
+  return <PageSkeleton header={<ClientHeader />}><UploadSkeleton /></PageSkeleton>
+}
 
 function UploadPageContent() {
-  // Prefix for this form's control ids, so a label points at its own field
-  // even when the page renders the form twice.
+  // Prefix for this form's control ids, so a label points at its own field.
   const fid = useId()
 
   const { data: session, status } = useSession()
@@ -197,24 +148,45 @@ function UploadPageContent() {
   // and never read — a re-render of the whole page per file for nothing.
   const photoIdsRef = useRef<(string | null)[]>([])
   // Each tile's original file, keyed by its preview URL like the slots below,
-  // so a failed upload can be sent again. Dropped once the upload lands.
+  // so a failed upload can be sent again, and so can one the server no
+  // longer has when it comes to publishing. Held until the tile goes: a File
+  // is a handle to the file on disk, not its bytes.
   const filesRef = useRef(new Map<string, File>())
   // Tracked outside state so unmount can revoke them without a stale closure.
   const previewUrlsRef = useRef<string[]>([])
   /**
-   * The photos the details panel is editing, by position, in order.
+   * The photos being given their own details, by position, in order. Empty
+   * means the details being edited are the roll's.
    *
    * One index used to be all there was, so the panel edited either the whole
-   * roll or exactly one frame. A roll that changed cameras halfway, or six
-   * frames that want the same caption, meant tagging each frame in turn.
-   * Empty means the panel edits the roll's defaults.
+   * roll or exactly one photo. A roll that changed cameras halfway, or six
+   * photos that want the same caption, meant tagging each photo in turn.
    */
   const [selection, setSelection] = useState<number[]>([])
   /** The last tile clicked, so a shift-click can take the run from it. */
   const anchorRef = useRef<number | null>(null)
+  /** On a phone: the dialog that edits the selection is open. */
+  const [editOpen, setEditOpen] = useState(false)
+  const isWide = useIsWide()
   const [publishing, setPublishing] = useState(false)
   const [publishError, setPublishError] = useState<string | null>(null)
   const publishedRef = useRef(false)
+  /** The same, as state: the leave guard stands down on the next render. */
+  const [published, setPublished] = useState(false)
+  /** Leaving was confirmed or the page unloaded: the uploads were given up. */
+  const goneRef = useRef(false)
+  /**
+   * Photos the server no longer had when they were published (a 404), by
+   * preview URL. Publishing them again cannot work; uploading them again can.
+   */
+  const [lostKeys, setLostKeys] = useState<string[]>([])
+  /** Files left out of the last pick or drop, said once under the drop area. */
+  const [skippedNote, setSkippedNote] = useState<string | null>(null)
+  const detailsRef = useRef<HTMLElement>(null)
+  /** This upload's roll has been asked for and answered, so a second publish attempt does not ask again. */
+  const rollSettledRef = useRef(false)
+  /** The roll that request made, kept for a publish that had to be pressed twice. */
+  const rollIdRef = useRef<string | null>(null)
 
   const [bulkMeta, setBulkMeta] = useState<PhotoMeta>({
     caption: '',
@@ -224,199 +196,141 @@ function UploadPageContent() {
     visibility: 'PUBLIC',
   })
   const [individualMeta, setIndividualMeta] = useState<PhotoMeta[]>([])
-  const [cameras, setCameras] = useState<Camera[]>([])
-  const [filmStocks, setFilmStocks] = useState<FilmStockOption[]>([])
-  const [addToAlbum, setAddToAlbum] = useState(false)
+  const [rollTitle, setRollTitle] = useState('')
   const [confirmedFilm, setConfirmedFilm] = useState(false)
+  // Publish was pressed without the confirmation. Said under the box, where
+  // a disabled button said nothing.
+  const [confirmMissing, setConfirmMissing] = useState(false)
+  const confirmRef = useRef<HTMLInputElement>(null)
+  const [albumChoice, setAlbumChoice] = useState<AlbumChoice>('')
   const [albumName, setAlbumName] = useState('')
   // Asked for a new album with no name, the album step was skipped and the
   // publish still reported success.
   const [albumNameMissing, setAlbumNameMissing] = useState(false)
   const albumNameRef = useRef<HTMLInputElement>(null)
   const [albumPublic, setAlbumPublic] = useState(false)
-  const [albums, setAlbums] = useState<Album[]>([])
-  const [selectedAlbumId, setSelectedAlbumId] = useState('')
-  const [albumsLoaded, setAlbumsLoaded] = useState(false)
 
-  // Target user for "upload as user" feature
-  const [targetUser, setTargetUser] = useState<TargetUser | null>(null)
-  const [loadingTargetUser, setLoadingTargetUser] = useState(false)
+  // An album is not offered when uploading for someone else, so theirs are
+  // not loaded either.
+  //
+  // A prefilled id from the query string is unverified. If it matches
+  // nothing, it is cleared: the picker would show an empty field while still
+  // holding a value, and publish would fail on the foreign key.
+  const catalog = useUploadCatalog(!asUserId, (cameras, films) => {
+    if (prefillCameraId && !cameras.some(c => c.id === prefillCameraId)) {
+      setBulkMeta(prev => (prev.cameraId === prefillCameraId ? { ...prev, cameraId: '' } : prev))
+    }
+    if (prefillFilmStockId && !films.some(f => f.id === prefillFilmStockId)) {
+      setBulkMeta(prev => (prev.filmStockId === prefillFilmStockId ? { ...prev, filmStockId: '' } : prev))
+    }
+  })
+  const addItem = useAddCatalogItem()
 
-  // Whose grid these photos land in — the account they are attributed to,
+  // The account an admin is uploading for, kept with the id that was asked
+  // for so an answer for an earlier id is never shown under a later one.
+  const [fetchedUser, setFetchedUser] = useState<(TargetUser & { askedFor: string }) | null>(null)
+  const targetUser = asUserId && fetchedUser?.askedFor === asUserId ? fetchedUser : null
+  const loadingTargetUser = Boolean(asUserId) && !targetUser
+
+  // Whose page these photos land on: the account they are attributed to,
   // which on an admin "upload as" is not the person pressing publish.
   const uploaderUsername = targetUser?.username ?? (session?.user as { username?: string })?.username
 
-  // Modal states. `photoIdx` is the tile the panel was showing when the modal
-  // opened, so a camera created from one frame's panel tags that frame; null
-  // means the panel was on the batch default.
-  const [newItemModal, setNewItemModal] = useState<{ type: 'camera' | 'film'; initialName?: string; targets: number[] } | null>(null)
-  const [creatingItem, setCreatingItem] = useState(false)
-  const [itemError, setItemError] = useState<string | null>(null)
-  const [showMissingMetadataModal, setShowMissingMetadataModal] = useState(false)
+  // The counts the prompt for a missing camera or film shows, taken when
+  // Publish is pressed. Null while the prompt is closed.
+  const [missingPrompt, setMissingPrompt] = useState<{ camera: number; film: number; total: number } | null>(null)
 
-  // null until localStorage has been read, so someone who dismissed this does
-  // not see it flash back on every visit.
-  const [rulesVisible, setRulesVisible] = useState<boolean | null>(null)
-
+  // The account an admin is uploading for. Asked for whenever the id in the
+  // URL is not the one already held.
   useEffect(() => {
-    setRulesVisible(localStorage.getItem(RULES_DISMISSED_KEY) !== '1')
-  }, [])
-
-  const dismissRules = useCallback(() => {
-    localStorage.setItem(RULES_DISMISSED_KEY, '1')
-    setRulesVisible(false)
-  }, [])
-
-  // Fetch target user info if asUserId is present
-  useEffect(() => {
-    if (!asUserId) {
-      setTargetUser(null)
-      return
-    }
-
-    setLoadingTargetUser(true)
-    fetch(`/api/user?id=${asUserId}`)
+    if (!asUserId) return
+    let live = true
+    fetch(`/api/user?id=${encodeURIComponent(asUserId)}`)
       .then(r => {
         if (!r.ok) throw new Error('User not found')
         return r.json()
       })
       .then(data => {
-        setTargetUser({ id: data.id, username: data.username, name: data.name })
+        if (live) setFetchedUser({ id: data.id, username: data.username, name: data.name, askedFor: asUserId })
       })
       .catch(() => {
-        // If user not found, redirect back to admin
+        if (!live) return
+        // The skeleton stays up while the admin page loads.
         toast('That account was not found', 'error')
         router.push('/admin')
       })
-      .finally(() => setLoadingTargetUser(false))
+    return () => { live = false }
     // `toast` is a useCallback with no dependencies, so listing it is honest
     // rather than a re-run risk.
   }, [asUserId, router, toast])
 
-  useEffect(() => {
-    fetch('/api/cameras')
-      .then(r => r.json())
-      .then(data => {
-        const list: Camera[] = Array.isArray(data) ? data : []
-        setCameras(list)
-        // A prefilled id from the query string is unverified. If it matches
-        // nothing, clear it — the combobox would show an empty field while
-        // still holding a value, and publish would fail on the foreign key.
-        if (prefillCameraId && !list.some(c => c.id === prefillCameraId)) {
-          setBulkMeta(prev => (prev.cameraId === prefillCameraId ? { ...prev, cameraId: '' } : prev))
-        }
-      })
-      .catch(() => setCameras([]))
-
-    fetch('/api/filmstocks')
-      .then(r => r.json())
-      .then(data => {
-        const list: FilmStockOption[] = Array.isArray(data) ? data : []
-        setFilmStocks(list)
-        if (prefillFilmStockId && !list.some(f => f.id === prefillFilmStockId)) {
-          setBulkMeta(prev => (prev.filmStockId === prefillFilmStockId ? { ...prev, filmStockId: '' } : prev))
-        }
-      })
-      .catch(() => setFilmStocks([]))
-
-    fetch('/api/albums')
-      .then(r => r.json())
-      .then(data => {
-        if (Array.isArray(data)) {
-          setAlbums(data)
-        } else {
-          setAlbums([])
-        }
-        setAlbumsLoaded(true)
-      })
-      .catch(() => {
-        setAlbums([])
-        setAlbumsLoaded(true)
-      })
-    // The prefill ids come from the URL and do not change while mounted.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // Release every preview blob when the page goes away.
-  useEffect(() => {
-    const urls = previewUrlsRef
-    return () => {
-      for (const url of urls.current) URL.revokeObjectURL(url)
-      urls.current = []
-    }
-  }, [])
-
-  // Asks before a reload or a closed tab throws away a batch that has not been
-  // published. Only the browser's own leave prompt can do this; the text it
-  // shows is its own.
-  const hasUnpublished = previews.length > 0
-  useEffect(() => {
-    if (!hasUnpublished) return
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (publishedRef.current) return
-      event.preventDefault()
-    }
-    window.addEventListener('beforeunload', onBeforeUnload)
-    return () => window.removeEventListener('beforeunload', onBeforeUnload)
-  }, [hasUnpublished])
+  // Release every preview blob when the page is gone. Not in a bare effect
+  // cleanup: that also runs for a page that is staying (see the hook), and
+  // revoking then left every tile pointing at a dead blob and emptied the
+  // list the uploads find their tiles by.
+  useOnRealUnmount(() => {
+    for (const url of previewUrlsRef.current) URL.revokeObjectURL(url)
+    previewUrlsRef.current = []
+  })
 
   /**
-   * Asks before an in-app link leaves an unpublished batch.
+   * Deletes this page's unpublished uploads from the server.
    *
-   * The leave prompt above only covers a reload or a closed tab. A link inside
-   * the site navigates without unloading, and leaving the page deletes every
-   * draft on it, so a click on the header or the logo threw the roll away
-   * without a word. Caught on the document in the capture phase, ahead of the
-   * link's own handler.
+   * Called from exactly two places, both a departure nobody can come back
+   * from with these photos still on screen: Leave in the dialog below, and
+   * the page unloading. It used to be an effect cleanup, "on unmount", which
+   * React also runs for a page that is not going anywhere: opening the Add a
+   * camera dialog suspended the page, and showing it again re-ran the effect
+   * and deleted every upload while the tiles stayed on screen.
+   *
+   * Anything this misses (a crash, a lost connection, a navigation that
+   * asked nobody) is left to the hourly sweep in /api/upload/cleanup.
    */
-  const [leavingTo, setLeavingTo] = useState<string | null>(null)
-  useEffect(() => {
-    if (!hasUnpublished) return
-    const onClick = (event: MouseEvent) => {
-      if (publishedRef.current || event.defaultPrevented || event.button !== 0) return
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-      const anchor = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
-      if (!anchor || anchor.target === '_blank' || anchor.hasAttribute('download')) return
-      const url = new URL(anchor.href)
-      if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return
-      event.preventDefault()
-      event.stopPropagation()
-      setLeavingTo(url.pathname + url.search + url.hash)
-    }
-    document.addEventListener('click', onClick, true)
-    return () => document.removeEventListener('click', onClick, true)
-  }, [hasUnpublished])
-
-  // Cleanup unpublished photos on unmount (client-side navigation)
-  useEffect(() => {
-    return () => {
-      if (publishedRef.current) return
-      const ids = photoIdsRef.current.filter(id => id)
-      if (ids.length > 0) {
-        // Use fetch for client-side navigation cleanup
-        fetch('/api/upload/cleanup', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ids }),
-          keepalive: true
-        }).catch(() => {})
-      }
+  const discardUploads = useCallback((unloading: boolean) => {
+    if (publishedRef.current || goneRef.current) return
+    // An upload still on its way finds the page gone and deletes itself.
+    goneRef.current = true
+    const ids = photoIdsRef.current.filter((id): id is string => Boolean(id))
+    for (let at = 0; at < ids.length; at += CLEANUP_BATCH) {
+      const body = JSON.stringify({ ids: ids.slice(at, at + CLEANUP_BATCH) })
+      // A beacon is the request a closing page is promised; keepalive is the
+      // same promise for a fetch, where there is no beacon or it is refused.
+      if (unloading && navigator.sendBeacon?.('/api/upload/cleanup', new Blob([body], { type: 'application/json' }))) continue
+      fetch('/api/upload/cleanup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        keepalive: true,
+      }).catch(() => {})
     }
   }, [])
 
-  /**
-   * The panel the tile grid edits. Below lg it is stacked under the whole
-   * left column, so tapping a thumbnail changed a form that was off the
-   * bottom of the screen: the tile took a red ring and nothing else moved.
-   * Someone who tapped a frame by accident and then scrolled down to type a
-   * caption wrote it onto that one frame instead of the roll.
-   */
-  const metaPanelRef = useRef<HTMLDivElement>(null)
+  // A reload, a closed tab or a move to another site. The browser's own
+  // prompt has already asked (the guard below), so by now the answer was to
+  // leave. A page kept in the back-forward cache can be shown again as it
+  // is, photos and all, so that one is left to the sweep.
+  useEffect(() => {
+    const onPageHide = (event: PageTransitionEvent) => {
+      if (!event.persisted) discardUploads(true)
+    }
+    window.addEventListener('pagehide', onPageHide)
+    return () => window.removeEventListener('pagehide', onPageHide)
+  }, [discardUploads])
 
-  // Click toggles a frame, shift-click takes the run from the last one
-  // clicked. There is no scroll to the panel any more: it brought the form to
-  // a phone user after every tap, which made choosing a second frame
-  // impossible. The panel's heading says what it is editing instead.
+  // Asks before a link, the Back button, a reload or a closed tab throws
+  // away photos that have not been published. Leave is what deletes them.
+  const hasUnpublished = previews.length > 0
+  const leaveGuard = useLeaveGuard(
+    hasUnpublished && !published,
+    previews.length === 1
+      ? 'The photo on this page has not been published. Leaving removes it and the details you added.'
+      : 'The photos on this page have not been published. Leaving removes them and the details you added.',
+    { title: 'Leave without publishing?', onLeave: () => discardUploads(false) },
+  )
+
+  // Click toggles a photo, shift-click takes the run from the last one
+  // clicked. Nothing scrolls to the panel: that brought the form to a phone
+  // user after every tap, which made choosing a second photo impossible.
   const toggleSelected = useCallback((idx: number, shiftKey: boolean) => {
     // Read and moved once, outside the updater. React may run an updater
     // twice, and one that moved the anchor itself saw a run of one tile the
@@ -493,13 +407,6 @@ function UploadPageContent() {
     }
   }, [])
 
-  // HEIC has no reliable MIME type from a file picker, so it is checked by
-  // name as well; isHeic is shared with the preview pipeline.
-  const isImageFile = useCallback(
-    (file: File): boolean => file.type.startsWith('image/') || isHeic(file),
-    []
-  )
-
   /**
    * Sends one file and writes the result to its tile.
    *
@@ -519,6 +426,9 @@ function UploadPageContent() {
       setUploadStatus(prev => prev.map((s, j) => j === idx ? 'error' : s))
       setUploadErrors(prev => prev.map((e, j) => j === idx ? reason : e))
     }
+
+    // Its tile was removed while it waited its turn, or the page was left.
+    if (goneRef.current || slotOf() === -1) return
 
     // Refused here rather than after the whole file has gone up.
     if (file.size > VALIDATION_LIMITS.MAX_PHOTO_SIZE_MB * 1024 * 1024) {
@@ -545,10 +455,11 @@ function UploadPageContent() {
       }
       const data = await res.json()
       const photoId: string = data.photos[0].id
-      const idx = slotOf()
+      const idx = goneRef.current ? -1 : slotOf()
       if (idx === -1) {
-        // removeImage had no id to clean up while this was in flight, so
-        // the draft is orphaned on the server unless we say so now.
+        // removeImage, or leaving the page, had no id to clean up while this
+        // was in flight, so the draft is orphaned on the server unless we
+        // say so now.
         fetch('/api/upload/cleanup', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -556,7 +467,6 @@ function UploadPageContent() {
         }).catch(() => {})
         return
       }
-      filesRef.current.delete(key)
       photoIdsRef.current[idx] = photoId
       setUploadStatus(prev => prev.map((s, j) => j === idx ? 'done' : s))
     } catch {
@@ -598,12 +508,33 @@ function UploadPageContent() {
     const key = previewUrlsRef.current[idx]
     const file = key ? filesRef.current.get(key) : undefined
     if (!key || !file) return
+    // Asked for on the page, so the page is still here whatever was decided.
+    goneRef.current = false
     setUploadStatus(prev => prev.map((s, j) => j === idx ? 'uploading' : s))
     setUploadErrors(prev => prev.map((e, j) => j === idx ? null : e))
     uploadOne(file, key)
   }, [uploadOne])
 
-  const uploadFiles = useCallback(async (files: File[]) => {
+  /**
+   * The photos the server no longer has, uploaded again from the files still
+   * in hand. They come back as ordinary uploads and publish with the rest.
+   */
+  const addLostAgain = useCallback(() => {
+    for (const key of lostKeys) {
+      const idx = previewUrlsRef.current.indexOf(key)
+      if (idx !== -1) retryUpload(idx)
+    }
+    setLostKeys([])
+  }, [lostKeys, retryUpload])
+
+  /**
+   * Takes what was picked or dropped. Anything that is not a photo is left
+   * out and named, once, under the drop area: a text file dropped with five
+   * photos used to vanish without a word, and dropped alone did nothing.
+   */
+  const uploadFiles = useCallback(async (picked: File[]) => {
+    const { images: files, skipped } = splitImageFiles(picked)
+    if (picked.length > 0) setSkippedNote(skippedFilesMessage(skipped.map(file => file.name)))
     if (!files.length) return
 
     // Downscaled for display only — the original File is what gets uploaded.
@@ -619,7 +550,7 @@ function UploadPageContent() {
     setPreviews(prev => [...prev, ...previewUrls])
     setUploadStatus(prev => [...prev, ...files.map(() => 'uploading' as UploadStatus)])
     setUploadErrors(prev => [...prev, ...files.map(() => null)])
-    setIndividualMeta(prev => [...prev, ...files.map(() => ({ caption: '', cameraId: '', filmStockId: '', takenDate: '', visibility: '' as VisibilityValue }))])
+    setIndividualMeta(prev => [...prev, ...files.map(() => ({ ...EMPTY_META }))])
     for (let i = 0; i < files.length; i++) filesRef.current.set(previewUrls[i], files[i])
 
     // One at a time, so a large drop does not open thirty uploads at once.
@@ -629,64 +560,60 @@ function UploadPageContent() {
   const handleDrop = useCallback((e: React.DragEvent) => {
     // Files added mid-publish were left out of it and never cleaned up.
     if (publishing) return
-    uploadFiles(Array.from(e.dataTransfer.files).filter(isImageFile))
-  }, [uploadFiles, isImageFile, publishing])
+    uploadFiles(Array.from(e.dataTransfer.files))
+  }, [uploadFiles, publishing])
 
-  // Handle new item modal submission — create immediately via API
-  const handleNewItemSubmit = async (data: NewItemPayload) => {
-    if (!newItemModal) return
-    const { type, targets } = newItemModal
+  const clearSelection = useCallback(() => {
+    setSelection([])
+    setEditOpen(false)
+    anchorRef.current = null
+  }, [])
 
-    // The created item belongs wherever the panel that opened the modal was
-    // writing. This always wrote to bulkMeta, so adding a camera while one
-    // frame was selected quietly retagged the whole roll.
-    const applyMeta = (patch: Partial<PhotoMeta>) => {
-      if (targets.length === 0) setBulkMeta(prev => ({ ...prev, ...patch }))
-      else setIndividualMeta(prev => prev.map((m, i) => (targets.includes(i) ? { ...m, ...patch } : m)))
+  // Escape drops the selection. The selection bar does this where it is up;
+  // side by side there is no bar, so the page listens itself, and leaves the
+  // key alone where it already means something: a dialog, a list, a field.
+  const selecting = selection.length > 0
+  useEffect(() => {
+    if (!selecting || !isWide) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      // The dialog stack is asked, not the page: the header's search panel is
+      // always in the document, open or not.
+      if (isDialogOpen() || document.querySelector('[role="menu"], [role="listbox"]')) return
+      const target = event.target as HTMLElement | null
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+      clearSelection()
     }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [selecting, isWide, clearSelection])
 
-    setCreatingItem(true)
-    setItemError(null)
-
-    try {
-      const formData = buildNewItemFormData(data)
-
-      if (type === 'camera') {
-        const res = await fetch(CREATE_ENDPOINT.camera, { method: 'POST', body: formData })
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({}))
-          throw new Error(err.error || 'Could not add that camera')
-        }
-        const camera = await res.json()
-        setCameras(prev => [...prev, camera])
-        applyMeta({
-          cameraId: camera.id,
-          ...(camera.defaultFilmStockId && { filmStockId: camera.defaultFilmStockId })
-        })
+  /**
+   * A camera or film missing from the catalog, added from a picker.
+   *
+   * It is set wherever the picker that asked was writing: the roll, or the
+   * photos selected at that moment. It once always wrote to the roll, so
+   * adding a camera while one photo was selected retagged every photo.
+   */
+  const startAddItem = (targets: number[]) => (type: 'camera' | 'film', typed: string) => {
+    addItem.start(type, typed, item => {
+      catalog.addItem(type, item)
+      if (targets.length === 0) {
+        const patch = fieldsForNewItem(type, item, bulkMeta)
+        setBulkMeta(prev => ({ ...prev, ...fieldsForNewItem(type, item, prev) }))
+        // With one photo the page's details are that photo's, so a value of
+        // its own from when there were more must not shadow the new one.
+        setIndividualMeta(prev => (prev.length === 1 ? prev.map(m => withoutFields(m, patch)) : prev))
       } else {
-        const res = await fetch(CREATE_ENDPOINT.film, { method: 'POST', body: formData })
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({}))
-          throw new Error(err.error || 'Could not add that film stock')
-        }
-        const filmStock = await res.json()
-        setFilmStocks(prev => [...prev, filmStock])
-        applyMeta({ filmStockId: filmStock.id })
+        setIndividualMeta(prev => prev.map((m, i) => (targets.includes(i) ? { ...m, ...fieldsForNewItem(type, item, m) } : m)))
       }
-
-      setNewItemModal(null)
-      setItemError(null)
-    } catch (err) {
-      setItemError(err instanceof Error ? err.message : 'Could not add that')
-    } finally {
-      setCreatingItem(false)
-    }
+    })
   }
 
   /**
-   * How many photos will publish with no camera, and how many with no film
-   * stock — counted the way handlePublish resolves them, per photo, falling
-   * back to the batch default.
+   * How many photos will publish with no camera, and how many with no film,
+   * counted the way handlePublish resolves them, per photo, falling
+   * back to the roll's details.
    *
    * It used to read `bulkMeta` alone, which got both directions wrong. Anyone
    * who shot two cameras on one trip and tagged each frame individually —
@@ -708,18 +635,22 @@ function UploadPageContent() {
 
   // Check for missing metadata before publishing
   const handlePublishClick = () => {
-    // The button is disabled without this, but the guard means a keyboard or
-    // programmatic path cannot walk around the confirmation either.
-    if (!confirmedFilm) return
-    if (!asUserId && addToAlbum && !selectedAlbumId && !albumName.trim()) {
-      setAlbumNameMissing(true)
+    // Said next to what is missing, with focus on the first of them.
+    const needsAlbumName = !asUserId && albumChoice === NEW_ALBUM && !albumName.trim()
+    setAlbumNameMissing(needsAlbumName)
+    setConfirmMissing(!confirmedFilm)
+    if (needsAlbumName) {
       albumNameRef.current?.focus()
+      return
+    }
+    if (!confirmedFilm) {
+      confirmRef.current?.focus()
       return
     }
     const missing = missingMetadata()
 
     if (missing.camera > 0 || missing.film > 0) {
-      setShowMissingMetadataModal(true)
+      setMissingPrompt(missing)
     } else {
       handlePublish()
     }
@@ -730,7 +661,7 @@ function UploadPageContent() {
     // Every photo that reached the server. Re-sending one that already
     // published is a no-op; leaving out one that failed is the bug this
     // replaces.
-    const doneIds = ids.filter((id, i) => id && uploadStatus[i] === 'done')
+    const doneIds = ids.filter((id, i): id is string => Boolean(id) && uploadStatus[i] === 'done')
     if (!doneIds.length) return
     setPublishing(true)
     setPublishError(null)
@@ -738,18 +669,21 @@ function UploadPageContent() {
 
     const photosToPublish = doneIds.length
     const failures: { index: number; reason: string }[] = []
+    /** Photos the server answered 404 for: the upload itself is gone. */
+    const lost: number[] = []
+    let privateCount = 0
 
     await Promise.all(ids.map(async (id, i) => {
       if (!id || uploadStatus[i] !== 'done') return
 
-      // Use individual meta if set, otherwise fall back to bulk
+      // The photo's own details where it has them, otherwise the roll's.
       const ind = individualMeta[i]
       const meta = {
         caption: ind.caption || bulkMeta.caption,
         cameraId: ind.cameraId || bulkMeta.cameraId,
         filmStockId: ind.filmStockId || bulkMeta.filmStockId,
         takenDate: ind.takenDate || bulkMeta.takenDate,
-        // '' on a photo means it follows the batch default.
+        // '' on a photo means it follows the roll.
         visibility: ind.visibility || bulkMeta.visibility || 'PUBLIC',
       }
 
@@ -766,8 +700,12 @@ function UploadPageContent() {
           })
         })
 
-        if (!res.ok) {
+        if (res.status === 404) {
+          lost.push(i)
+        } else if (!res.ok) {
           failures.push({ index: i, reason: await apiErrorMessage(res, 'Could not publish this photo.') })
+        } else if (meta.visibility === 'PRIVATE' && !reviewKeys.includes(previewUrlsRef.current[i])) {
+          privateCount++
         }
       } catch {
         failures.push({ index: i, reason: 'Could not reach the server. Check your connection and try again.' })
@@ -778,76 +716,116 @@ function UploadPageContent() {
     // deletes unpublished photos an hour later. Redirecting on failure — which
     // is what happened before — meant the upload was silently destroyed while
     // the page behaved as though it had worked.
-    if (failures.length > 0) {
+    //
+    // A 404 is a different failure: the photo is not on the server any more
+    // (the hourly sweep took it, or it was deleted from another tab), so
+    // publishing it again can never work. Its tile goes back to "did not
+    // upload", which is true, and the page offers to upload it again.
+    if (lost.length > 0) {
+      const gone = new Set(lost)
+      for (const i of lost) photoIdsRef.current[i] = null
+      setUploadStatus(prev => prev.map((status, i) => (gone.has(i) ? 'error' : status)))
+      setUploadErrors(prev => prev.map((reason, i) => (gone.has(i) ? 'This upload was lost.' : reason)))
+      setLostKeys(lost.map(i => previewUrlsRef.current[i]).filter(Boolean))
+    }
+    if (failures.length > 0 || lost.length > 0) {
+      const unpublished = failures.length + lost.length
       setPublishErrors(Object.fromEntries(failures.map(f => [f.index, f.reason])))
       setPublishing(false)
       setPublishError(
-        failures.length === photosToPublish
-          ? 'Nothing could be published. Your photos are still here, so try again.'
-          : `${failures.length} of ${photosToPublish} photos could not be published. They are marked below and are still here; the rest were published.`
+        failures.length === 0
+          // The lost photos are spoken for by their own alert.
+          ? null
+          : unpublished === photosToPublish
+            ? 'Nothing could be published. Your photos are still here, so try again.'
+            : `${failures.length} of ${photosToPublish} photos could not be published. They are marked and are still here.${lost.length === 0 ? ' The rest were published.' : ''}`
       )
       return
     }
 
-    // Create or add to album if requested
-    /**
-     * Where the upload lands.
-     *
-     * It used to be `/`, which is the one page that can never show what was
-     * just published: a private batch is not on it at all, and even a public
-     * one arrives with no confirmation that anything happened. The album when
-     * the photos went into one, otherwise the photographer's own grid — their
-     * own feed shows their private frames, and /albums/create already lands on
-     * the thing it made.
-     */
-    let destination = uploaderUsername ? `/${uploaderUsername}` : '/'
+    // Every photo is published from here on, so leaving no longer asks and
+    // no longer cleans up, whatever becomes of the roll and the album.
+    publishedRef.current = true
+    setPublished(true)
 
-    if (!asUserId && addToAlbum && (albumName.trim() || selectedAlbumId)) {
-      const photoIdsToAdd = doneIds.filter(id => id !== null)
+    // One upload is one roll. Best effort: the photos are published either
+    // way, so a failure is said and the publish goes on. The server leaves
+    // out photos given their own camera or film, and makes no roll of fewer
+    // than two.
+    let rollId: string | null = rollIdRef.current
+    if (doneIds.length >= 2 && !rollSettledRef.current) {
+      let rollProblem: string | null = null
+      try {
+        const res = await fetch('/api/upload/roll', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ids: doneIds,
+            title: rollTitle.trim() || null,
+            cameraId: bulkMeta.cameraId || null,
+            filmStockId: bulkMeta.filmStockId || null,
+          }),
+        })
+        if (res.ok) {
+          rollSettledRef.current = true
+          const made = await res.json().catch(() => null) as { rollId?: string | null } | null
+          rollId = rollIdRef.current = made?.rollId ?? null
+        } else {
+          rollProblem = await apiErrorMessage(res, '')
+        }
+      } catch {
+        rollProblem = 'Could not reach the server.'
+      }
+      if (rollProblem !== null) {
+        toast(`Your photos were published, but not grouped into a roll. ${rollProblem}`.trim(), 'error')
+      }
+    }
+
+    let album: { id: string; name: string } | null = null
+
+    const existingAlbumId = albumChoice && albumChoice !== NEW_ALBUM ? albumChoice : ''
+    if (!asUserId && (existingAlbumId || (albumChoice === NEW_ALBUM && albumName.trim()))) {
       let albumRes: Response | null = null
 
       // Wrapped, because this runs *after* the photos are published: a throw
       // here left the button on "Publishing..." for good, over an upload that
       // had actually succeeded, which invites pressing it again.
       try {
-        if (selectedAlbumId) {
-          // Add to existing album
-          albumRes = await fetch(`/api/albums/${selectedAlbumId}`, {
+        if (existingAlbumId) {
+          albumRes = await fetch(`/api/albums/${existingAlbumId}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ addPhotoIds: photoIdsToAdd })
+            body: JSON.stringify({ addPhotoIds: doneIds })
           })
-          if (albumRes.ok) destination = `/albums/${selectedAlbumId}`
-        } else if (albumName.trim()) {
-          // Create new album
+          if (albumRes.ok) {
+            album = { id: existingAlbumId, name: catalog.albums?.find(a => a.id === existingAlbumId)?.name ?? '' }
+          }
+        } else {
           albumRes = await fetch('/api/albums', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               name: albumName.trim(),
               public: albumPublic,
-              photoIds: photoIdsToAdd
+              photoIds: doneIds
             })
           })
           if (albumRes.ok) {
             // Safe to consume the body here: the failure path below only
             // reads it when the response was not ok.
             const created = await albumRes.json().catch(() => null)
-            if (created?.id) destination = `/albums/${created.id}`
+            if (created?.id) album = { id: created.id, name: albumName.trim() }
           }
         }
       } catch {
-        publishedRef.current = true
         setPublishing(false)
         setPublishError('Your photos were published, but the album could not be saved.')
         return
       }
 
       // The photos are published either way; only the album step failed, so
-      // this reports that rather than discarding the whole upload. published
-      // is set first so leaving the page does not trigger draft cleanup.
+      // this reports that rather than discarding the whole upload.
       if (albumRes && !albumRes.ok) {
-        publishedRef.current = true
         setPublishing(false)
         setPublishError(
           await apiErrorMessage(albumRes, 'Your photos were published, but the album could not be saved.')
@@ -856,19 +834,26 @@ function UploadPageContent() {
       }
     }
 
-    publishedRef.current = true
-    // Photos sent for review are published but not public, so they are not
-    // counted as if they were.
-    const waiting = reviewKeys.filter(key => previewUrlsRef.current.includes(key)).length
-    const live = photosToPublish - waiting
-    toast(
-      waiting === 0
-        ? `${photosToPublish} ${photosToPublish === 1 ? 'photo' : 'photos'} published`
-        : live > 0
-          ? `${live} ${live === 1 ? 'photo' : 'photos'} published, ${waiting} waiting for review`
-          : `Sent for review. You will get a notification when an admin decides.`,
-      'success'
-    )
+    /**
+     * Where the upload lands, and what it says there.
+     *
+     * It used to be `/`, and then the photographer's page in its random
+     * order: neither shows what was just published. The confirmation is said
+     * on arrival, not here, because the page it is about is the next one.
+     */
+    const place = publishPlace({ rollId, album, username: uploaderUsername })
+    const destination = publishDestination(place)
+    const message = publishedMessage({
+      place,
+      total: photosToPublish,
+      // Photos sent for review are published but not public.
+      waiting: reviewKeys.filter(key => previewUrlsRef.current.includes(key)).length,
+      privateCount,
+      own: !asUserId,
+    })
+    onArrival(destination.split('?')[0], () => toast(message, 'success'))
+    // Busy stays on: the next page is loading, and a second press must not
+    // publish again.
     router.push(destination)
   }
 
@@ -880,227 +865,359 @@ function UploadPageContent() {
     if (status === 'unauthenticated') router.replace(loginHrefHere())
   }, [status, router])
 
-  const loadingPage = (
-    <PageSkeleton header={<ClientHeader />}><UploadSkeleton /></PageSkeleton>
-  )
+  if (status === 'loading' || status === 'unauthenticated') return <LoadingPage />
 
-  if (status === 'loading' || status === 'unauthenticated') return loadingPage
+  // Still finding the account an admin is uploading for.
+  if (asUserId && loadingTargetUser) return <LoadingPage />
 
   const doneCount = uploadStatus.filter(s => s === 'done').length
   const uploadingCount = uploadStatus.filter(s => s === 'uploading').length
-  const isIndividual = selection.length > 0
+  const failedCount = uploadStatus.filter(s => s === 'error').length
 
   /**
-   * What the panel shows for each field: the value every selected frame
+   * What the fields show for a selection: the value every selected photo
    * shares, or nothing when they differ. `mixed` says which fields differ, so
    * an empty field can tell "these disagree" apart from "none is set".
    */
-  const fields = ['caption', 'cameraId', 'filmStockId', 'takenDate', 'visibility'] as const
   const mixed = new Set<string>()
-  const currentMeta: PhotoMeta = isIndividual
-    ? (Object.fromEntries(fields.map(f => {
-        const values = new Set(selection.map(i => individualMeta[i]?.[f] ?? ''))
-        if (values.size > 1) mixed.add(f)
-        return [f, values.size === 1 ? [...values][0] : '']
-      })) as PhotoMeta)
-    : bulkMeta
+  const selectionMeta = Object.fromEntries(META_FIELDS.map(f => {
+    const values = new Set(selection.map(i => individualMeta[i]?.[f] ?? ''))
+    if (values.size > 1) mixed.add(f)
+    return [f, values.size === 1 ? [...values][0] : '']
+  })) as PhotoMeta
+  const NONE_MIXED: ReadonlySet<string> = new Set()
 
-  // Only the field that changed is written, so setting a camera on six frames
+  // Only the field that changed is written, so setting a camera on six photos
   // that each carry their own caption leaves the captions alone.
-  const updateMeta = (patch: Partial<PhotoMeta>) => {
-    if (!isIndividual) {
-      setBulkMeta(prev => ({ ...prev, ...patch }))
-      return
-    }
+  const updateSelection = (patch: Partial<PhotoMeta>) => {
     const chosen = new Set(selection)
     setIndividualMeta(prev => prev.map((m, i) => (chosen.has(i) ? { ...m, ...patch } : m)))
   }
+  const updateRoll = (patch: Partial<PhotoMeta>) => setBulkMeta(prev => ({ ...prev, ...patch }))
 
-  const placeholderFor = (field: keyof PhotoMeta, fallback: string, inherited: string) =>
-    mixed.has(field) ? 'Mixed' : isIndividual && inherited ? 'Using default' : fallback
+  /**
+   * One photo is not a roll. Its details are the page's details, so selecting
+   * it edits the same fields with no "Same as the roll" fallback, and a value
+   * of its own left from when there were more photos is shown and replaced
+   * rather than hidden behind the roll's.
+   */
+  const single = previews.length === 1
+  const pageMeta: PhotoMeta = single && individualMeta[0]
+    ? Object.fromEntries(META_FIELDS.map(f => [f, individualMeta[0][f] || bulkMeta[f]])) as PhotoMeta
+    : bulkMeta
+  const updatePage = (patch: Partial<PhotoMeta>) => {
+    updateRoll(patch)
+    if (single) setIndividualMeta(prev => prev.map(m => withoutFields(m, patch)))
+  }
+  const pageFields = (
+    <DetailsFields
+      scope="roll"
+      count={previews.length}
+      meta={pageMeta}
+      mixed={NONE_MIXED}
+      roll={pageMeta}
+      onChange={updatePage}
+      cameras={catalog.cameras}
+      films={catalog.films}
+      gearFailed={catalog.gearFailed}
+      onRetryGear={catalog.retryGear}
+      onAddNew={startAddItem([])}
+    />
+  )
 
-  // Still finding the account an admin is uploading for.
-  if (asUserId && loadingTargetUser) return loadingPage
+  // Side by side, the panel edits what is selected. Stacked, it stays on the
+  // roll and the selection is edited in a dialog, opened from the bar. With
+  // one photo the panel already edits it, so it does not switch.
+  const panelOnSelection = selecting && isWide && !single
+  const selectionFields = single ? pageFields : (
+    <DetailsFields
+      scope="photos"
+      count={selection.length}
+      meta={selectionMeta}
+      mixed={mixed}
+      roll={bulkMeta}
+      onChange={updateSelection}
+      cameras={catalog.cameras}
+      films={catalog.films}
+      gearFailed={catalog.gearFailed}
+      onRetryGear={catalog.retryGear}
+      onAddNew={startAddItem(selection)}
+    />
+  )
+  const selectionTitle = selection.length === 1 ? 'Details for 1 selected photo' : `Details for ${selection.length} selected photos`
+  const hasPhotos = previews.length > 0
+  // Lost uploads that are still waiting to be added again.
+  const lostNow = lostKeys.filter(key => {
+    const at = previews.indexOf(key)
+    return at !== -1 && uploadStatus[at] === 'error'
+  })
+
+  /**
+   * "Add camera and film" in the prompt goes to the field it is about. The
+   * dialog hands focus back to Publish as it closes, which on a phone is a
+   * screen below the pickers, so the first empty one is focused after that
+   * and brought into view. A selection is dropped first: the panel has to be
+   * showing the details the prompt counted.
+   */
+  const goToMissingField = (missing: { camera: number; film: number }) => {
+    setMissingPrompt(null)
+    clearSelection()
+    const label = missing.camera > 0 ? 'Camera' : 'Film'
+    setTimeout(() => {
+      const field = [...(detailsRef.current?.querySelectorAll<HTMLInputElement>('input[role="combobox"]') ?? [])]
+        .find(input => input.labels?.[0]?.textContent?.trim() === label)
+      if (!field) return
+      field.scrollIntoView({ block: 'center' })
+      field.focus({ preventScroll: true })
+    }, 50)
+  }
 
   return (
     <PageShell header={<ClientHeader />}>
-      <main id="main-content" tabIndex={-1} className="flex-1 max-w-5xl mx-auto w-full py-12 px-6">
-        {/* Admin Upload As User Banner */}
+      <PageMain>
         {targetUser && (
-          <div className="mb-6 p-4 bg-yellow-500/10 border border-yellow-500/30 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <svg className="w-5 h-5 text-yellow-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-              </svg>
-              <div>
-                <p className="text-yellow-500 font-medium">Uploading as another user</p>
-                <p className="text-yellow-500/70 text-sm">
-                  Photos will be attributed to <span className="font-bold">@{targetUser.username}</span>
-                  {targetUser.name && <span> ({targetUser.name})</span>}
-                </p>
-              </div>
-            </div>
-            <Button type="button" variant="outline" size="sm" onClick={() => router.push('/admin')}>
-              Cancel
-            </Button>
-          </div>
+          <Alert tone="warning" className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+            <p>
+              These photos will belong to <span className="font-bold">@{targetUser.username}</span>
+              {targetUser.name && <span> ({targetUser.name})</span>}, not to you.
+            </p>
+            {/* A link, so leaving goes through the same prompt as any other. */}
+            <ButtonLink href="/admin" variant="outline" size="sm">Cancel</ButtonLink>
+          </Alert>
         )}
 
-        <PageHeader
-          title={targetUser ? `Upload for @${targetUser.username}` : 'Upload photos'}
-          description="Each photo starts uploading as soon as you add it."
-        />
+        <PageHeader title={targetUser ? `Upload for @${targetUser.username}` : 'Upload photos'} />
 
-        <div className="grid lg:grid-cols-5 gap-8">
-          {/* Left: Upload & Preview */}
-          <div className="lg:col-span-3 space-y-4">
-            {/* sr-only on the input, not `hidden`.
-                Tailwind's `hidden` is display:none, which takes the input out
-                of the tab order and out of the accessibility tree, and a
-                <label> cannot be focused in its place. Nothing else here
-                opens a file dialog and the drop zone needs a pointer, so
-                uploading a photograph — the thing this site is for — could
-                not be done from a keyboard at all. sr-only keeps it in the
-                tab order and invisible, and focus-within puts the ring on the
-                zone so the focus can be seen. */}
-            <DropZone onDrop={handleDrop}>
-              <input type="file" multiple accept={IMAGE_FILE_ACCEPT} disabled={publishing} onChange={e => { uploadFiles(Array.from(e.target.files || []).filter(isImageFile)); e.target.value = '' }} className="sr-only" id="file-input" />
-              <label htmlFor="file-input" className="cursor-pointer block">
-                <div className="text-neutral-400 mb-2">
-                  <div className="mx-auto mb-3 flex justify-center opacity-50">
-                    <PhotoIcon size={10} />
-                  </div>
-                  Drop images here or click to browse
-                </div>
-                <p className="text-neutral-500 text-xs">JPG, PNG, TIFF or HEIC</p>
-              </label>
-            </DropZone>
+        {/* Three blocks: add photos, the details, the photos. Side by side
+            the details stand beside the other two. Stacked they come second,
+            ahead of the grid: a long roll would otherwise push the camera,
+            the film and Publish a dozen rows down, where a first visit never
+            finds them. The second row takes the spare height, so a tall
+            panel does not pull the grid away from the drop area. */}
+        <div className={selecting && !isWide ? SELECTION_BAR_ROOM : undefined}>
+          <div className="grid gap-x-8 gap-y-6 lg:grid-cols-5 lg:grid-rows-[auto_1fr]">
+            <div className="lg:col-span-3 lg:row-start-1">
+              {/* sr-only on the input, not `hidden`.
+                  Tailwind's `hidden` is display:none, which takes the input
+                  out of the tab order and out of the accessibility tree, and
+                  a <label> cannot be focused in its place. Nothing else here
+                  opens a file dialog and the drop zone needs a pointer, so
+                  uploading could not be done from a keyboard at all. sr-only
+                  keeps it in the tab order and invisible, and focus-within
+                  puts the ring on the zone so the focus can be seen. */}
+              <DropZone onDrop={handleDrop} compact={hasPhotos}>
+                <input
+                  type="file"
+                  multiple
+                  accept={IMAGE_FILE_ACCEPT}
+                  disabled={publishing}
+                  onChange={e => { uploadFiles(Array.from(e.target.files || [])); e.target.value = '' }}
+                  className="sr-only"
+                  id={`${fid}-files`}
+                />
+                <label htmlFor={`${fid}-files`} className={`block ${publishing ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}>
+                  {!hasPhotos && (
+                    <span className="mx-auto mb-3 flex justify-center text-neutral-400 opacity-50">
+                      <PhotoIcon size={10} />
+                    </span>
+                  )}
+                  {/* Drawn as a button: on a phone there is nothing to drop,
+                      and a dashed box alone does not say it can be tapped. */}
+                  {/* The screen's one primary action until there are photos;
+                      after that it is Publish. */}
+                  <span className={buttonClass(hasPhotos ? 'secondary' : 'primary')}>{hasPhotos ? 'Add more photos' : 'Choose photos'}</span>
+                  {!hasPhotos && (
+                    <span className="mt-3 block text-sm text-neutral-400 pointer-coarse:hidden">or drop them here</span>
+                  )}
+                  <span className={`block text-xs text-neutral-500 ${hasPhotos ? 'mt-2' : 'mt-1 pointer-coarse:mt-3'}`}>
+                    JPG, PNG, TIFF or HEIC, up to {VALIDATION_LIMITS.MAX_PHOTO_SIZE_MB} MB each
+                  </span>
+                </label>
+              </DropZone>
+              {skippedNote && (
+                <Alert tone="warning" className="mt-3 flex items-start justify-between gap-3">
+                  <p className="min-w-0 break-words">{skippedNote}</p>
+                  <Button variant="ghost" size="sm" className="pointer-fine:-my-1 shrink-0" onClick={() => setSkippedNote(null)}>
+                    Dismiss
+                  </Button>
+                </Alert>
+              )}
+            </div>
 
-            {/* Dismissible: after the first read it is noise, and the line
-                under the publish button keeps the rules one click away. Held
-                in localStorage so it stays gone. */}
-            {rulesVisible && (
-              <div className="border border-neutral-800 p-5">
-                <div className="flex items-start justify-between gap-4 mb-4">
-                  <div>
-                    <h2 className="text-white font-bold">Before you upload</h2>
-                    <p className="text-sm text-neutral-500">
-                      Tag each photo with its film stock and camera so people can find it.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={dismissRules}
-                    // The shared close button: a 24px glyph box was under
-                    // the minimum target, with no focus ring.
-                    className={`${iconButtonClass} -mt-3 -mr-3 shrink-0`}
-                    aria-label="Dismiss"
-                  >
-                    <svg className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                  </button>
+            <div className={`lg:col-span-2 lg:col-start-4 lg:row-span-2 lg:row-start-1 ${hasPhotos ? '' : 'hidden lg:block'}`}>
+              {!hasPhotos ? (
+                /* The form asked for a caption, a camera and a film for
+                   photos that did not exist yet, over "Publish 0 photos".
+                   Adding photos is the first step, so it is the only thing
+                   the page asks for until it is done. On a phone this box is
+                   not drawn at all. */
+                <div className="border border-dashed border-neutral-800 p-5">
+                  <h2 className="font-semibold text-white">Roll details</h2>
+                  <p className="mt-1 text-sm text-neutral-500">Camera, film and who can see the photos.</p>
                 </div>
-                <ul className="space-y-2">
-                  {GUIDELINES.map(g => (
-                    <li key={g.title} className="text-sm text-neutral-400 leading-relaxed">
-                      <span className="text-neutral-200">{g.title}.</span> {g.short}
-                    </li>
-                  ))}
-                </ul>
-                {/* A new tab, so reading the rules does not leave the roll. */}
-                <Link
-                  href="/guidelines"
-                  target="_blank"
-                  className="inline-block mt-4 text-sm text-neutral-500 hover:text-white underline underline-offset-2"
+              ) : (
+                <section
+                  ref={detailsRef}
+                  aria-labelledby={`${fid}-panel-title`}
+                  // The selection's white, so the panel and the ringed tiles
+                  // read as one thing while it is on them.
+                  className={`space-y-5 border bg-neutral-900/50 p-5 ${panelOnSelection ? 'border-neutral-300' : 'border-neutral-800'}`}
                 >
-                  Read the guidelines
-                </Link>
-              </div>
-            )}
-
-            {previews.length > 0 && (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                  <span className="text-neutral-400" role="status" aria-live="polite">
-                    {uploadingCount > 0
-                      ? `${uploadingCount} of ${previews.length} uploading…`
-                      : `${doneCount} of ${previews.length} ready`}
-                  </span>
-                  <span className="hidden text-xs text-neutral-500 sm:inline">
-                    Click to select, shift-click for a run
-                  </span>
-                  <div className="ml-auto flex gap-1">
-                    {selection.length > 0 && (
-                      <Button variant="ghost" size="sm" onClick={() => setSelection([])}>
+                  <div className="flex items-start justify-between gap-3 border-b border-neutral-800 pb-4">
+                    <div className="min-w-0">
+                      <h2 id={`${fid}-panel-title`} className="font-semibold text-white">
+                        {panelOnSelection ? selectionTitle : detailsTitle(previews.length)}
+                      </h2>
+                      <p className="mt-1 text-xs text-neutral-400" role="status" aria-live="polite">
+                        {uploadingCount > 0
+                          ? `${uploadingCount} of ${previews.length} uploading…`
+                          : doneCount === previews.length
+                            ? `${plural(doneCount, 'photo')} uploaded`
+                            : `${doneCount} of ${previews.length} uploaded`}
+                      </p>
+                    </div>
+                    {/* The one way back to the roll, on the thing it leaves. */}
+                    {panelOnSelection && (
+                      <Button variant="ghost" size="sm" className="pointer-fine:-my-1 shrink-0" onClick={clearSelection}>
                         Clear
                       </Button>
                     )}
-                    {selection.length < previews.length && (
-                      <Button variant="ghost" size="sm" onClick={() => setSelection(previews.map((_, i) => i))}>
-                        Select all
-                      </Button>
-                    )}
                   </div>
-                </div>
 
-                {/* Three across on a phone, not five. Five was fixed at every
-                    width, so on a 375px screen each frame was 56px — smaller
-                    than the Remove button sitting on top of it. */}
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
-                  {previews.map((url, i) => (
-                    <PhotoTile
-                      key={url}
-                      url={url}
-                      index={i}
-                      selected={selection.includes(i)}
-                      status={publishErrors[i] ? 'error' : uploadStatus[i]}
-                      error={publishErrors[i] ?? uploadErrors[i] ?? null}
-                      hasCustomMeta={Boolean(
-                        individualMeta[i]?.caption ||
-                        individualMeta[i]?.cameraId ||
-                        individualMeta[i]?.filmStockId ||
-                        individualMeta[i]?.takenDate ||
-                        // '' is "inherit the batch default", so only a real
-                        // override counts. Without this a frame set to Private
-                        // looked identical to the rest of the roll.
-                        individualMeta[i]?.visibility
+                  {panelOnSelection ? selectionFields : (
+                    <>
+                      {pageFields}
+
+                      {/* One photo is not a roll, so there is nothing to title. */}
+                      {previews.length > 1 && (
+                        <div>
+                          <FieldLabel htmlFor={`${fid}-roll-title`} optional>Roll title</FieldLabel>
+                          <FieldInput
+                            id={`${fid}-roll-title`}
+                            type="text"
+                            value={rollTitle}
+                            onChange={e => setRollTitle(e.target.value)}
+                            maxLength={ROLL_TITLE_MAX}
+                            counter
+                          />
+                        </div>
                       )}
-                      locked={publishing}
-                      retryable={uploadStatus[i] === 'error' && !publishErrors[i]}
-                      review={flaggedKeys.includes(url) ? 'flagged' : reviewKeys.includes(url) ? 'requested' : null}
-                      onSelect={toggleSelected}
-                      onRemove={removeImage}
-                      onRetry={retryUpload}
-                    />
-                  ))}
-                </div>
 
+                      {/* Not offered when uploading as someone else. The
+                          album request is made as the admin, and an album
+                          only takes its creator's photos, so it failed every
+                          time after the photos published. */}
+                      {!asUserId && (
+                        <AlbumField
+                          choice={albumChoice}
+                          onChoice={choice => { setAlbumChoice(choice); setAlbumNameMissing(false) }}
+                          albums={catalog.albums}
+                          albumsFailed={catalog.albumsFailed}
+                          onRetryAlbums={catalog.retryAlbums}
+                          name={albumName}
+                          onName={name => { setAlbumName(name); setAlbumNameMissing(false) }}
+                          nameMissing={albumNameMissing}
+                          nameRef={albumNameRef}
+                          isPublic={albumPublic}
+                          onPublic={setAlbumPublic}
+                          disabled={publishing}
+                        />
+                      )}
+                    </>
+                  )}
+
+                  <div className="space-y-3 border-t border-neutral-800 pt-5">
+                    <FilmConfirmation
+                      single={previews.length === 1}
+                      checked={confirmedFilm}
+                      onChange={checked => { setConfirmedFilm(checked); setConfirmMissing(false) }}
+                      inputRef={confirmRef}
+                      error={confirmMissing ? 'Tick this to publish.' : null}
+                    />
+
+                    {/* The photos are a scroll away on a phone, so what their
+                        tiles mark is also said here, beside the button. */}
+                    {failedCount > lostNow.length && uploadingCount === 0 && !publishError && (
+                      <Alert tone="warning">
+                        {failedCount - lostNow.length === 1
+                          ? '1 photo did not upload and will not be published.'
+                          : `${failedCount - lostNow.length} photos did not upload and will not be published.`}
+                      </Alert>
+                    )}
+
+                    {/* A failed publish used to log to the console and
+                        redirect to the home page regardless, so the photos
+                        looked published, were not, and were deleted an hour
+                        later by the cleanup job. Now it stays put and says
+                        what happened. */}
+                    {publishError && <Alert>{publishError}</Alert>}
+
+                    {/* The server no longer has these, so "Try publishing
+                        again" could never work for them. The files are still
+                        in hand, so they can go up again from here. */}
+                    {lostNow.length > 0 && (
+                      <Alert>
+                        <p>
+                          {lostNow.length === 1
+                            ? '1 upload was lost, so that photo was not published.'
+                            : `${lostNow.length} uploads were lost, so those photos were not published.`}
+                        </p>
+                        <Button size="sm" variant="secondary" className="mt-3" onClick={addLostAgain}>
+                          Add {lostNow.length === 1 ? 'the photo' : 'the photos'} again
+                        </Button>
+                      </Alert>
+                    )}
+
+                    {/* Held only while it cannot work, and the label or the
+                        alert above says why. */}
+                    <Button
+                      onClick={handlePublishClick}
+                      disabled={publishing || doneCount === 0 || uploadingCount > 0}
+                      size="lg"
+                      fullWidth
+                    >
+                      {publishing
+                        ? <><Spinner size="sm" /> Publishing…</>
+                        : uploadingCount > 0
+                          ? `Uploading ${uploadingCount}…`
+                          : publishError
+                            ? 'Try publishing again'
+                            : doneCount === 0
+                              ? 'Publish'
+                              : `Publish ${plural(doneCount, 'photo')}`}
+                    </Button>
+                  </div>
+                </section>
+              )}
+            </div>
+
+            {hasPhotos && (
+              <div className="space-y-3 lg:col-span-3 lg:col-start-1 lg:row-start-2">
                 {/* What happens to photos sent for review, which otherwise
                     look finished once they upload. Publishing is still the
                     step that sets their camera, film and caption. */}
                 {reviewNow.length > 0 && flaggedNow.length === 0 && (
-                  <div role="status" className="mt-4 border border-neutral-800 bg-neutral-900 p-4">
-                    <p className="text-sm text-white">
-                      {reviewNow.length === 1 ? 'Sent for review.' : `${reviewNow.length} photos sent for review.`}
+                  <Alert tone="neutral">
+                    <p>
+                      {reviewNow.length === 1 ? '1 photo is waiting for review.' : `${reviewNow.length} photos are waiting for review.`}
                     </p>
-                    <p className="mt-1 text-sm text-neutral-400">
+                    <p className="mt-1 text-neutral-400">
                       Publish {reviewNow.length === 1 ? 'it' : 'them'} with the rest. {reviewNow.length === 1 ? 'It goes' : 'They go'} public
                       once an admin approves, and you will get a notification either way.
                     </p>
-                  </div>
+                  </Alert>
                 )}
 
-                {/* Once for every flagged photo, rather than a sentence
+                {/* Once for every refused photo, rather than a sentence
                     squeezed into each thumbnail. */}
                 {flaggedNow.length > 0 && (
-                  <div role="status" className="mt-4 border border-neutral-800 bg-neutral-900 p-4">
-                    <p className="text-sm text-white">
+                  <Alert tone="warning">
+                    <p>
                       {flaggedNow.length === 1
-                        ? 'One photo looks like it contains nudity, so it was not uploaded.'
+                        ? '1 photo looks like it contains nudity, so it was not uploaded.'
                         : `${flaggedNow.length} photos look like they contain nudity, so they were not uploaded.`}
                     </p>
-                    <p className="mt-1 text-sm text-neutral-400">
+                    <p className="mt-1 text-neutral-300">
                       The guidelines do not allow nudity. If the check got it wrong, ask for a review: an admin will look,
                       and only you can see {flaggedNow.length === 1 ? 'it' : 'them'} until then.
                     </p>
@@ -1112,297 +1229,79 @@ function UploadPageContent() {
                         Remove {flaggedNow.length === 1 ? 'it' : 'them'}
                       </Button>
                     </div>
-                  </div>
+                  </Alert>
                 )}
-              </div>
-            )}
-          </div>
 
-          {/* Right: Metadata */}
-          <div className="lg:col-span-2 scroll-mt-4" ref={metaPanelRef}>
-            {previews.length === 0 ? (
-              /* The form asked you to describe photographs that did not exist
-                 yet — a caption, a camera and a film stock for nothing, under
-                 a 48px "Publish 0 Photos". The drop zone is the first step, so
-                 it is the only thing the page asks for until it is done. */
-              <div className="border border-dashed border-neutral-800 p-5">
-                <h2 className="text-white font-semibold">Nothing to describe yet</h2>
-                <p className="text-neutral-500 text-sm mt-1 leading-relaxed">
-                  Drop your scans on the left. The caption, camera and film stock for the roll are
-                  asked for here, and you can override any of them one frame at a time.
-                </p>
-              </div>
-            ) : (
-            <div className="bg-neutral-900/50 border border-neutral-800 p-5 space-y-5">
-              <div className="border-b border-neutral-800 pb-4">
-                <div className="flex items-start justify-between gap-3">
-                  <h2 className="text-white font-semibold">
-                    {selection.length === 0
-                      ? 'All photos'
-                      : selection.length === 1
-                        ? `Photo ${selection[0] + 1}`
-                        : `${selection.length} photos selected`}
-                  </h2>
-                  {/* It used to live in the grid's header instead, which
-                      below lg is a scroll above the panel it backs out of: the
-                      panel said "Photo 4" and the way out was off screen. One
-                      control, attached to the thing it exits.
+                {previews.length > 1 && (
+                  <p className="text-xs text-neutral-400">Select photos to give them their own details.</p>
+                )}
 
-                      Ghost, because it only backs out of one frame's panel. As
-                      a primary it was the same brand-red fill as Publish, so
-                      the screen had two loudest things and the quieter of the
-                      two was the one that commits the whole roll. */}
-                  {isIndividual && (
-                    <Button variant="ghost" size="sm" className="-my-1 shrink-0" onClick={() => setSelection([])}>
-                      ← All photos
-                    </Button>
-                  )}
+                <div className={TILE_GRID}>
+                  {previews.map((url, i) => (
+                    <PhotoTile
+                      key={url}
+                      url={url}
+                      index={i}
+                      selected={selection.includes(i)}
+                      status={publishErrors[i] ? 'error' : uploadStatus[i]}
+                      error={publishErrors[i] ?? uploadErrors[i] ?? null}
+                      // Own details against what? With one photo there is no roll.
+                      hasOwnDetails={!single && hasOwnDetails(individualMeta[i])}
+                      locked={publishing}
+                      retryable={uploadStatus[i] === 'error' && !publishErrors[i]}
+                      review={flaggedKeys.includes(url) ? 'flagged' : reviewKeys.includes(url) ? 'requested' : null}
+                      onSelect={toggleSelected}
+                      onRemove={removeImage}
+                      onRetry={retryUpload}
+                    />
+                  ))}
                 </div>
-                <p className="text-neutral-500 text-xs mt-1">
-                  {isIndividual
-                    ? `Changes apply to ${selection.length === 1 ? 'this photo' : 'these photos'} only. A blank field uses the default.`
-                    : 'Applies to every photo. Select photos to give them their own details.'}
-                </p>
               </div>
-
-              <div>
-                <FieldLabel htmlFor={`${fid}-caption`}>Caption</FieldLabel>
-                <input
-                  id={`${fid}-caption`}
-                  type="text"
-                  value={currentMeta.caption}
-                  onChange={e => updateMeta({ caption: e.target.value })}
-                  placeholder={mixed.has('caption') ? 'Mixed' : isIndividual ? bulkMeta.caption || 'No default caption' : 'Add a caption'}
-                  className={`${fieldClass}`}
-                />
-              </div>
-
-              <div>
-                {/* The batch default has to be stated in the label. It used to
-                    be a placeholder, which a date input never renders, so the
-                    one person who needed to know there was no default to fall
-                    back on was the one person who could not see it. */}
-                <FieldLabel htmlFor={`${fid}-taken-date`}
-                  hint={
-                    mixed.has('takenDate')
-                      ? '(mixed)'
-                      : isIndividual
-                        ? bulkMeta.takenDate
-                          ? `(default ${formatCaptureDate(bulkMeta.takenDate)})`
-                          : '(no default)'
-                        : undefined
-                  }
-                >
-                  Date taken
-                </FieldLabel>
-                <input
-                  id={`${fid}-taken-date`}
-                  type="date"
-                  value={currentMeta.takenDate}
-                  onChange={e => updateMeta({ takenDate: e.target.value })}
-                  className={`${fieldClass}`}
-                />
-              </div>
-
-              <div className="space-y-4">
-                <Combobox
-                  options={cameras}
-                  value={currentMeta.cameraId}
-                  onChange={id => {
-                    const cam = cameras.find(c => c.id === id)
-                    updateMeta({
-                      cameraId: id,
-                      ...(cam?.defaultFilmStockId && { filmStockId: cam.defaultFilmStockId })
-                    })
-                  }}
-                  placeholder={placeholderFor('cameraId', 'Select…', bulkMeta.cameraId)}
-                  label="Camera"
-                  onAddNewClick={typed => setNewItemModal({ type: 'camera', initialName: typed, targets: selection })}
-                />
-                <Combobox
-                  options={filmStocks}
-                  value={currentMeta.filmStockId}
-                  onChange={id => updateMeta({ filmStockId: id })}
-                  placeholder={placeholderFor('filmStockId', 'Select…', bulkMeta.filmStockId)}
-                  label="Film stock"
-                  onAddNewClick={typed => setNewItemModal({ type: 'film', initialName: typed, targets: selection })}
-                />
-
-                {/* Decided before publishing rather than after, so a photo
-                    never goes public on its way to being made private. Per
-                    photo it can fall back to the batch default. */}
-                <VisibilityToggle
-                  value={currentMeta.visibility}
-                  onChange={v => updateMeta({ visibility: v })}
-                  allowInherit={isIndividual}
-                  inheritedValue={bulkMeta.visibility === 'PRIVATE' ? 'PRIVATE' : 'PUBLIC'}
-                  label={selection.length === 1 ? 'Who can see this photo' : 'Who can see these photos'}
-                />
-              </div>
-
-              {/* Not offered when uploading as someone else. The album request
-                  is made as the admin, and an album only takes its creator's
-                  photos, so it failed every time after the photos published. */}
-              {!asUserId && (
-                <div className="border-t border-neutral-800 pt-5">
-                  <div className="bg-neutral-900 border border-neutral-800 p-4 space-y-3">
-                    <label className="flex items-center gap-3 cursor-pointer group">
-                      <input
-                        type="checkbox"
-                        checked={addToAlbum}
-                        onChange={e => setAddToAlbum(e.target.checked)}
-                        className={checkboxClass}
-                      />
-                      <div className="flex-1">
-                        <span className="text-white font-semibold text-sm block group-hover:text-brand transition-colors">
-                          Add to an album
-                        </span>
-                        <span className="text-neutral-500 text-xs">
-                          Put these photos in a new or existing album
-                        </span>
-                      </div>
-                    </label>
-
-                    {addToAlbum && (
-                      <div className="pt-2 space-y-3 border-t border-neutral-800">
-                        <div>
-                          <FieldLabel htmlFor={`${fid}-album-select`}>
-                            Album
-                          </FieldLabel>
-                          <select
-                            id={`${fid}-album-select`}
-                            value={selectedAlbumId}
-                            onChange={e => {
-                              setSelectedAlbumId(e.target.value)
-                              if (e.target.value) setAlbumName('')
-                            }}
-                            className={`${fieldClass}`}
-                          >
-                            <option value="">+ Create new album</option>
-                            {albumsLoaded && Array.isArray(albums) && albums.length > 0 && (
-                              <optgroup label="Your albums">
-                                {albums.map(album => (
-                                  <option key={album.id} value={album.id}>{album.name}</option>
-                                ))}
-                              </optgroup>
-                            )}
-                          </select>
-                        </div>
-
-                        {!selectedAlbumId && (
-                          <>
-                            <div>
-                              <FieldLabel htmlFor={`${fid}-album-name`}>Album name</FieldLabel>
-                              <input
-                                ref={albumNameRef}
-                                id={`${fid}-album-name`}
-                                type="text"
-                                value={albumName}
-                                onChange={e => { setAlbumName(e.target.value); setAlbumNameMissing(false) }}
-                                placeholder="e.g. Lisbon, or street portraits"
-                                aria-invalid={albumNameMissing || undefined}
-                                aria-describedby={albumNameMissing ? `${fid}-album-name-error` : undefined}
-                                className={`${fieldClass}`}
-                              />
-                              {albumNameMissing && (
-                                <p id={`${fid}-album-name-error`} role="alert" className="mt-1.5 text-xs text-brand-light">
-                                  Name the album, or uncheck Add to an album.
-                                </p>
-                              )}
-                            </div>
-                            {/* The same control and the same sentence as
-                                /albums/create and the add-to-album dialog. This
-                                was a bespoke pill switch asking "Public Album"
-                                in its own words, so the one question got a
-                                different answer shape depending on where you
-                                happened to create the album. */}
-                            <VisibilityToggle
-                              value={albumPublic ? 'PUBLIC' : 'PRIVATE'}
-                              onChange={next => setAlbumPublic(next === 'PUBLIC')}
-                              label="Who can see this album"
-                              hint={albumPublic ? 'Anyone can find this album on AvoidXray.' : 'Only you can see this album.'}
-                            />
-                          </>
-                        )}
-
-                        {selectedAlbumId && Array.isArray(albums) && albums.length > 0 && (
-                          <div className="flex items-center gap-2 text-neutral-500 text-xs">
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
-                            <span>Photos will be added to {albums.find(a => a.id === selectedAlbumId)?.name}</span>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              <FilmConfirmation checked={confirmedFilm} onChange={setConfirmedFilm} />
-
-              {/* A failed publish used to log to the console and redirect to
-                  the home page regardless, so the photos looked published,
-                  were not, and were deleted an hour later by the cleanup job.
-                  Now it stays put and says what happened. */}
-              {publishError && (
-                <Alert className="mb-3">{publishError}</Alert>
-              )}
-
-              {/* The shared button. This one was hand-rolled with its own
-                  height, its own letter-spacing and its own disabled opacity —
-                  on the single most important action on the site. */}
-              <Button
-                onClick={handlePublishClick}
-                disabled={publishing || doneCount === 0 || uploadingCount > 0 || !confirmedFilm}
-                size="lg"
-                fullWidth
-              >
-                {publishing
-                  ? 'Publishing…'
-                  : uploadingCount > 0
-                    ? `Uploading ${uploadingCount}…`
-                    : publishError
-                      ? 'Try publishing again'
-                      : `Publish ${doneCount} photo${doneCount !== 1 ? 's' : ''}`}
-              </Button>
-
-            </div>
             )}
           </div>
         </div>
-      </main>
-      <ConfirmDialog
-        open={leavingTo !== null}
-        title="Leave without publishing?"
-        confirmLabel="Leave"
-        onConfirm={() => { if (leavingTo) router.push(leavingTo) }}
-        onClose={() => setLeavingTo(null)}
-      >
-        The photos on this page have not been published. Leaving removes them and the details you added.
-      </ConfirmDialog>
+      </PageMain>
 
-      {/* New Item Modal */}
-      {newItemModal && (
-        <NewItemModal
-          type={newItemModal.type}
-          initialName={newItemModal.initialName}
-          onSubmit={handleNewItemSubmit}
-          onCancel={() => { setNewItemModal(null); setItemError(null) }}
-          loading={creatingItem}
-          error={itemError}
-        />
+      {/* Stacked, the selection is named in the bar and edited in a dialog,
+          where the fields are in view. Side by side the panel does both. */}
+      {!isWide && (
+        <SelectionBar count={selection.length} onClear={clearSelection}>
+          <Button variant="secondary" onClick={() => setEditOpen(true)}>Edit details</Button>
+        </SelectionBar>
+      )}
+      {!isWide && selecting && (
+        // The pickers open a list below themselves, which a scrolling dialog
+        // would clip, so this one does not scroll.
+        <Modal
+          open={editOpen}
+          onClose={() => setEditOpen(false)}
+          title={selectionTitle}
+          size="md"
+          scrolls={false}
+          busy={addItem.open}
+        >
+          <div className="p-4">{selectionFields}</div>
+          <ModalFooter>
+            {/* Changes are already on the photos, so there is nothing to
+                cancel: done means back to the roll. */}
+            <Button onClick={clearSelection}>Done</Button>
+          </ModalFooter>
+        </Modal>
       )}
 
-      {/* Missing Metadata Warning Modal */}
-      {showMissingMetadataModal && (
+      {leaveGuard}
+
+      {addItem.dialog}
+
+      {missingPrompt && (
         <MissingMetadataModal
-          missing={missingMetadata()}
+          missing={missingPrompt}
           onContinue={() => {
-            setShowMissingMetadataModal(false)
+            setMissingPrompt(null)
             handlePublish()
           }}
-          onCancel={() => setShowMissingMetadataModal(false)}
+          onCancel={() => setMissingPrompt(null)}
+          onAdd={() => goToMissingField(missingPrompt)}
         />
       )}
     </PageShell>
@@ -1412,11 +1311,7 @@ function UploadPageContent() {
 // Wrap with Suspense for useSearchParams
 export default function ClassicUpload() {
   return (
-    <Suspense fallback={
-      <div className="min-h-dvh bg-page flex items-center justify-center">
-        <div className="text-neutral-500">Loading…</div>
-      </div>
-    }>
+    <Suspense fallback={<LoadingPage />}>
       <UploadPageContent />
     </Suspense>
   )

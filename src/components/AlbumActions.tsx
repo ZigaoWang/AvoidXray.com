@@ -8,20 +8,15 @@ import ConfirmDialog from './ui/ConfirmDialog'
 import { useToast } from './ui/Toast'
 
 /**
- * An album owner's actions, wherever one album is shown.
- *
- * These were two icon buttons revealed by `opacity-0 group-hover:opacity-100`,
- * which meant they did not exist on a touch screen: there is no hover, so a
- * phone could not edit or delete an album at all. They also used the browser's
- * own confirm and alert boxes.
- *
- * Now the same always-visible menu every other item uses.
+ * An album owner's actions, wherever one album is shown: the always-visible
+ * menu every other item uses, with Copy link, Edit album and Delete album.
  */
 export default function AlbumActions({
   albumId,
   albumName,
   isPublic,
   className = 'absolute top-1 right-1 z-10',
+  showEdit = true,
   afterDelete,
 }: {
   albumId: string
@@ -29,6 +24,8 @@ export default function AlbumActions({
   isPublic: boolean
   /** Defaults to the corner of a card; override to sit in a row of controls. */
   className?: string
+  /** Off where a visible Edit album button already sits beside the menu. */
+  showEdit?: boolean
   /**
    * Where to go once the album is gone. The grid can stay where it is and
    * re-render, but the album's own page cannot: refreshing it would ask for
@@ -73,7 +70,7 @@ export default function AlbumActions({
         copyLink={`/albums/${albumId}`}
         copyLinkPrivate={!isPublic}
         items={[
-          { label: 'Edit album', onSelect: () => router.push(`/albums/${albumId}/edit`) },
+          ...(showEdit ? [{ label: 'Edit album', href: `/albums/${albumId}/edit` }] : []),
           {
             label: 'Delete album',
             destructive: true,
@@ -86,13 +83,12 @@ export default function AlbumActions({
       <ConfirmDialog
         open={confirming}
         title={`Delete “${albumName}”?`}
-        confirmLabel="Delete"
+        confirmLabel="Delete album"
         busyLabel="Deleting…"
         onConfirm={deleteAlbum}
         onClose={() => setConfirming(false)}
       >
-        The album is removed, but the photos in it are not. They stay on your profile and
-        everywhere else they appear.
+        The photos in it are not deleted.
       </ConfirmDialog>
     </div>
   )

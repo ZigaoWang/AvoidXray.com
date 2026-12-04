@@ -1,6 +1,7 @@
 'use client'
 
 import { usePathname, useSearchParams } from 'next/navigation'
+import { fieldClass } from '@/components/ui/Field'
 
 /**
  * One box that finds any record, above every admin page. A plain GET form, so
@@ -20,8 +21,10 @@ export default function FindBox() {
         autoFocus={onFind && !query}
         placeholder="Find by id, link, username or name"
         aria-label="Find a record"
-        className="w-full border border-neutral-800 bg-neutral-900 px-3 py-2 text-base text-white placeholder:text-neutral-500
-                   focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand sm:text-sm"
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        className={fieldClass}
       />
     </form>
   )

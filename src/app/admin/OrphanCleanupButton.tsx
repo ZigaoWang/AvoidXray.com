@@ -6,6 +6,7 @@ import Button from '@/components/ui/Button'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import { apiErrorMessage } from '@/lib/apiError'
+import { plural } from '@/lib/plural'
 
 /** Removes records left behind by deleted accounts. */
 export default function OrphanCleanupButton() {
@@ -30,10 +31,10 @@ export default function OrphanCleanupButton() {
       const total = cleaned.notifications + cleaned.moderationSubmissions
       // One line rather than the four-line list the alert used: the detail is
       // on screen after the refresh anyway.
-      toast(total === 0 ? 'Nothing to clean up' : `Removed ${total} orphaned records`, 'success')
+      toast(total === 0 ? 'Nothing to remove' : `Removed ${plural(total, 'leftover record')}`, 'success')
       router.refresh()
     } catch {
-      toast('Could not clean up', 'error')
+      toast('Could not reach the server', 'error')
     } finally {
       setLoading(false)
       setConfirming(false)
@@ -45,19 +46,19 @@ export default function OrphanCleanupButton() {
       {/* A card-shaped button inside a section that already carries the same
           title and a fuller description, in an orange nothing else uses. */}
       <Button variant="destructive" size="sm" onClick={() => setConfirming(true)} disabled={loading}>
-        {loading ? 'Cleaning…' : 'Clean orphans'}
+        {loading ? 'Removing…' : 'Remove leftover records'}
       </Button>
 
       <ConfirmDialog
         open={confirming}
-        title="Remove orphaned records?"
-        confirmLabel="Remove"
+        title="Remove leftover records?"
+        confirmLabel="Remove leftover records"
         busyLabel="Removing…"
         onConfirm={handleCleanup}
         onClose={() => setConfirming(false)}
       >
-        Notifications and moderation submissions left behind by deleted accounts. Photos and
-        catalog entries are not affected.
+        Notifications and image submissions left behind by deleted accounts. Photos and the
+        catalog are not affected.
       </ConfirmDialog>
     </>
   )

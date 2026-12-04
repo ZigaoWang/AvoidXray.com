@@ -17,7 +17,7 @@ export default function ScopedSearch({
   className?: string
 }) {
   return (
-    <form action="/search" method="get" role="search" className={`relative w-full sm:w-56 ${className}`}>
+    <form action="/search" method="get" role="search" className={`relative w-full ${className}`}>
       {Object.entries(scope).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}

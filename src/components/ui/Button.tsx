@@ -50,7 +50,19 @@ const SIZES: Record<Size, string> = {
   lg: 'h-12 px-6 text-sm',
 }
 
-function classes(variant: Variant, size: Size, fullWidth: boolean, extra: string) {
+/**
+ * `true` fills the row at every width, for a narrow single-purpose form.
+ * `'phone'` fills it below `sm` and is as wide as its label from `sm`, for the
+ * submit of a form on a page (Settings, feedback, a photo's edit page).
+ */
+type FullWidth = boolean | 'phone'
+
+const FULL_WIDTH: Record<'true' | 'phone', string> = {
+  true: 'w-full',
+  phone: 'w-full sm:w-auto',
+}
+
+function classes(variant: Variant, size: Size, fullWidth: FullWidth, extra: string) {
   return [
     'inline-flex items-center justify-center gap-2 uppercase tracking-wide font-bold',
     'transition-colors disabled:opacity-40 disabled:cursor-not-allowed',
@@ -61,7 +73,7 @@ function classes(variant: Variant, size: Size, fullWidth: boolean, extra: string
     focusRing,
     VARIANTS[variant],
     SIZES[size],
-    fullWidth ? 'w-full' : '',
+    fullWidth ? FULL_WIDTH[fullWidth === true ? 'true' : 'phone'] : '',
     extra,
   ]
     .filter(Boolean)
@@ -76,7 +88,7 @@ export function buttonClass(variant: Variant = 'primary', size: Size = 'md'): st
 interface Shared {
   variant?: Variant
   size?: Size
-  fullWidth?: boolean
+  fullWidth?: FullWidth
 }
 
 export default function Button({

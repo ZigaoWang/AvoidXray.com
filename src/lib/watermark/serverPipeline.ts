@@ -17,6 +17,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { displayName } from '@/lib/seo/alt'
+import { formatCaptureDate } from '@/lib/formatDate'
 import { readFromOSS } from '@/lib/oss'
 import { filmTypeLabel } from '@/lib/filmFields'
 import { RENDER_SLOTS, SOURCE_CACHE_BYTES } from '@/lib/capacity'
@@ -55,9 +56,7 @@ export function catalogFacts(photo: {
     username: photo.user?.username ?? '',
     /** The photograph's own date, never the row's createdAt. */
     date: photo.takenDate
-      ? new Date(photo.takenDate).toLocaleDateString('en-US', {
-          year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC',
-        })
+      ? formatCaptureDate(new Date(photo.takenDate))
       : '',
   }
 }

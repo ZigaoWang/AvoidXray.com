@@ -5,6 +5,7 @@ import type { PreviewPhoto } from '@/lib/previewPhotos'
 import { blurPlaceholder, BLUR_SIZE, CARD_PREVIEW_BLUR_COUNT } from '@/lib/blurhash'
 import { PhotoIcon } from '@/components/ui/EmptyState'
 import Avatar from '@/components/ui/Avatar'
+import { plural } from '@/lib/plural'
 
 /** How many frames the strip across the top of a card shows. */
 const PREVIEW_TILES = 4
@@ -57,7 +58,7 @@ export default function AlbumCard({
   countLabel?: string
 }) {
   const tiles = previews.slice(0, PREVIEW_TILES)
-  const count = countLabel ?? `${photoCount} ${photoCount === 1 ? 'photo' : 'photos'}`
+  const count = countLabel ?? plural(photoCount, 'photo')
 
   return (
     <div className="group relative overflow-hidden border border-neutral-800 bg-neutral-900 transition-colors hover:border-brand">
@@ -99,7 +100,10 @@ export default function AlbumCard({
 
         <div className={`p-4 ${byline ? 'pb-2' : ''}`}>
           <div className="flex items-center gap-2">
-            <Heading className="truncate text-lg font-bold transition-colors group-hover:text-brand">
+            {/* Two lines, as a film or camera card's name gets: a roll's
+                "Kodak Vision3 250D · Canon AE-1 Program" lost the camera,
+                half of what the card says, when cut to one. */}
+            <Heading className="line-clamp-2 min-w-0 break-words text-lg font-bold transition-colors group-hover:text-brand">
               {album.name}
             </Heading>
             {badge}

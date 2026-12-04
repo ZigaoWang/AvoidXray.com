@@ -17,11 +17,9 @@ export const metadata = {
 }
 
 /**
- * The place to work on your own photographs in bulk.
- *
- * Kept deliberately next to Albums rather than becoming a third scattered
- * area: the two tabs here are the whole of "your work", and everything else —
- * uploading, profile settings — stays where it already was.
+ * The place to work on your own photos in bulk. It sits next to Your albums:
+ * the two tabs are the whole of this area, and uploading and settings stay
+ * where they already were.
  */
 export default async function ManagePage() {
   const session = await getServerSession(authOptions)
@@ -30,18 +28,11 @@ export default async function ManagePage() {
   return (
     <PageShell header={<Header />}>
       <PageMain>
-        <PageHeader
-          title="Your photos"
-          // Shift-click is not mentioned: half the people here are on a phone,
-          // where it does not exist, and Select all covers the common case.
-          description="Select photos to edit their details, add them to an album or frame and watermark them."
-        />
+        <PageHeader title="Your photos" />
 
-        {/* No Upload link here. The header carries a red Upload button on
-            every page, and this tab bar drew a second way to the same place
-            beside it. */}
+        {/* No Upload link here: the header carries the Upload button on every page. */}
         <UnderlineTabs
-          label="Your work"
+          label="Your photos and albums"
           tabs={[
             { href: '/manage', label: 'Photos', current: true },
             { href: '/albums', label: 'Albums', current: false },

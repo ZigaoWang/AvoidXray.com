@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { focusRingInset } from './focus'
+import { SEGMENT_FRAME } from './SegmentedButtons'
 
 /**
  * A row of mutually exclusive choices that live in the URL, inside one border.
@@ -15,6 +16,7 @@ export default function SegmentedLinks({
   active,
   hrefFor,
   scroll = true,
+  className = '',
 }: {
   /** Names the group to assistive technology. */
   label: string
@@ -27,12 +29,15 @@ export default function SegmentedLinks({
    * the top of the page to find them again.
    */
   scroll?: boolean
+  className?: string
 }) {
   return (
     // h-8 on the group rather than on each link: a border outside an h-8 link
     // made the control 34px, two taller than the Filters button and the chips
-    // it shares a row with, which are h-8 including their border.
-    <div className="inline-flex h-8 pointer-coarse:h-11 border border-neutral-800" role="group" aria-label={label}>
+    // it shares a row with. The frame is an inset outline rather than a
+    // border, which took two pixels from every link inside it (42px under a
+    // finger); an outline takes no room.
+    <div className={`inline-flex h-8 pointer-coarse:h-11 ${SEGMENT_FRAME} ${className}`.trim()} role="group" aria-label={label}>
       {options.map(option => {
         const isActive = option.value === active
         return (

@@ -2,10 +2,14 @@
 
 import { useState } from 'react'
 import { ADMIN_RESOURCES, UNIQUE_FIELDS, type FieldSpec, type ResourceName } from '@/lib/admin/resources'
+import { plural } from '@/lib/plural'
 import Button from '@/components/ui/Button'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
-import Modal from '@/components/ui/Modal'
-import { FieldControl, groupFields, useReferenceOptions } from './fieldControls'
+import Modal, { ModalFooter, dialogTitleClass } from '@/components/ui/Modal'
+import Alert from '@/components/ui/Alert'
+import { FieldHint, checkboxClass } from '@/components/ui/Field'
+import { touchMinHeight } from '@/components/ui/touch'
+import { FieldControl, ReferenceListError, groupFields, useReferenceOptions } from './fieldControls'
 
 /**
  * Fields that hand out or take away privileges, and so are confirmed before
@@ -38,7 +42,8 @@ export default function BulkEditModal({
   count: number
   busy: boolean
   onClose: () => void
-  onSave: (changes: Record<string, unknown>) => Promise<boolean>
+  /** Resolves to the server's reason when it refuses, or null once saved. */
+  onSave: (changes: Record<string, unknown>) => Promise<string | null>
 }) {
   const spec = ADMIN_RESOURCES[resource]
   // A unique field cannot be written across a selection — the server refuses
@@ -48,8 +53,10 @@ export default function BulkEditModal({
     .filter(([name]) => !unique.includes(name))
   const groups = groupFields(resource, fields)
 
-  const options = useReferenceOptions(resource)
+  const references = useReferenceOptions(resource)
   const [enabled, setEnabled] = useState<Record<string, boolean>>({})
+  const [error, setError] = useState<string | null>(null)
+  const [discarding, setDiscarding] = useState(false)
   const [values, setValues] = useState<Record<string, unknown>>(() => {
     const initial: Record<string, unknown> = {}
     for (const [name, field] of fields) initial[name] = field.kind === 'boolean' ? false : ''
@@ -64,15 +71,28 @@ export default function BulkEditModal({
   const apply = async () => {
     const changes: Record<string, unknown> = {}
     for (const [name] of chosen) changes[name] = values[name]
-    const saved = await onSave(changes)
-    // A save that failed leaves the form open and a toast saying why, both of
-    // them behind this dialog.
-    if (!saved) setConfirming(false)
+    setError(null)
+    const failure = await onSave(changes)
+    // A save that failed leaves the form open with the reason above its
+    // buttons, and takes the confirmation down so it can be read.
+    if (failure) {
+      setError(failure)
+      setConfirming(false)
+    }
+  }
+
+  // Closing with fields ticked asks first, so a stray Escape does not lose them.
+  const close = () => {
+    if (chosen.length > 0 && !busy) setDiscarding(true)
+    else onClose()
   }
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (chosen.length === 0) return
+    if (chosen.length === 0) {
+      setError('Tick a field to change it')
+      return
+    }
     if (escalating.length > 0) {
       setConfirming(true)
       return
@@ -81,6 +101,7 @@ export default function BulkEditModal({
   }
 
   const noun = count === 1 ? spec.label.toLowerCase() : spec.plural.toLowerCase()
+  const counted = plural(count, spec.label.toLowerCase(), spec.plural.toLowerCase())
 
   return (
     <>
@@ -90,79 +111,88 @@ export default function BulkEditModal({
           it. */}
       <Modal
         open
-        onClose={onClose}
-        busy={confirming}
+        onClose={close}
+        busy={busy || confirming || discarding}
         size="lg"
-        title={`Edit ${count} ${noun}`}
-        description="Only the fields you check are changed. The rest are left as they are."
+        title={`Edit ${counted}`}
+        description="Only the fields you tick are changed."
       >
-        <form onSubmit={submit} className="p-6 space-y-6">
-          {groups.map((group, i) => (
-            <div key={group.title ?? `_${i}`} className={i > 0 ? 'pt-6 border-t border-neutral-800' : ''}>
-              {group.title && (
-                <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-neutral-500">
-                  {group.title}
-                </h3>
-              )}
-              <div className="grid gap-4 sm:grid-cols-2">
-                {group.fields.map(([name, field]) => {
-                  const on = enabled[name] === true
-                  return (
-                    <div key={name} className={field.kind === 'longtext' ? 'sm:col-span-2' : ''}>
-                      {/* The single-record form gives this label to the control
-                          that holds the value; here the label belongs to the
-                          tick, which needs the field name and a target wider
-                          than a 14px box. So the value control is named by the
-                          same visible words instead of going unnamed. */}
-                      <label className="flex items-center gap-2 mb-1 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          checked={on}
-                          onChange={e => setEnabled(prev => ({ ...prev, [name]: e.target.checked }))}
-                          className="w-3.5 h-3.5 accent-brand"
+        <form onSubmit={submit}>
+          <div className="space-y-6 p-6">
+            {references.error && <ReferenceListError error={references.error} onRetry={references.retry} />}
+            {groups.map((group, i) => (
+              <div key={group.title ?? `_${i}`} className={i > 0 ? 'pt-6 border-t border-neutral-800' : ''}>
+                {group.title && <h3 className={`mb-3 ${dialogTitleClass}`}>{group.title}</h3>}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {group.fields.map(([name, field]) => {
+                    const on = enabled[name] === true
+                    return (
+                      <div key={name} className={field.kind === 'longtext' ? 'sm:col-span-2' : ''}>
+                        {/* The single-record form gives this label to the control
+                            that holds the value; here the label belongs to the
+                            tick, which needs the field name and a target wider
+                            than the box. So the value control is named by the
+                            same visible words instead of going unnamed. */}
+                        <label className={`mb-1 flex cursor-pointer select-none items-center gap-2 ${touchMinHeight}`}>
+                          <input
+                            type="checkbox"
+                            checked={on}
+                            onChange={e => { setEnabled(prev => ({ ...prev, [name]: e.target.checked })); setError(null) }}
+                            className={checkboxClass}
+                          />
+                          <span
+                            id={`bulk-field-${name}-label`}
+                            className={`text-xs font-medium ${on ? 'text-white' : 'text-neutral-400'}`}
+                          >
+                            {field.label}
+                          </span>
+                        </label>
+                        <FieldControl
+                          id={`bulk-field-${name}`}
+                          labelledBy={`bulk-field-${name}-label`}
+                          column={name}
+                          field={field}
+                          value={values[name]}
+                          disabled={!on}
+                          options={field.source ? references.options[field.source] : undefined}
+                          onChange={v => setValues(prev => ({ ...prev, [name]: v }))}
                         />
-                        <span
-                          id={`bulk-field-${name}-label`}
-                          className={`text-xs uppercase tracking-wide ${on ? 'text-white' : 'text-neutral-500'}`}
-                        >
-                          {field.label}
-                        </span>
-                      </label>
-                      <FieldControl
-                        id={`bulk-field-${name}`}
-                        labelledBy={`bulk-field-${name}-label`}
-                        column={name}
-                        field={field}
-                        value={values[name]}
-                        disabled={!on}
-                        options={field.source ? options[field.source] : undefined}
-                        onChange={v => setValues(prev => ({ ...prev, [name]: v }))}
-                      />
-                      {on && field.help && <p className="text-xs text-neutral-500 mt-1">{field.help}</p>}
-                    </div>
-                  )
-                })}
+                        {on && field.help && <FieldHint>{field.help}</FieldHint>}
+                      </div>
+                    )
+                  })}
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
 
-          <div className="flex items-center justify-between gap-2 pt-2 border-t border-neutral-800 mt-2">
-            <p className="text-xs text-neutral-500">
-              {chosen.length === 0
-                ? 'Check a field to change it'
-                : `${chosen.length} ${chosen.length === 1 ? 'field' : 'fields'} will be written to all ${count}`}
-            </p>
-            <div className="flex gap-2">
-              <Button type="button" variant="secondary" size="sm" onClick={onClose} disabled={busy}>
-                Cancel
-              </Button>
-              <Button type="submit" variant="primary" size="sm" disabled={busy || chosen.length === 0}>
-                {busy ? 'Saving…' : `Apply to ${count}`}
-              </Button>
-            </div>
+            {error && <Alert>{error}</Alert>}
+            {chosen.length > 0 && (
+              <p className="text-xs text-neutral-400">
+                {plural(chosen.length, 'field')} will be written to all {counted}.
+              </p>
+            )}
           </div>
+
+          <ModalFooter>
+            <Button type="button" variant="secondary" onClick={close} disabled={busy}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={busy}>
+              {busy ? 'Saving…' : `Apply to ${count}`}
+            </Button>
+          </ModalFooter>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={discarding}
+        title="Discard your changes?"
+        confirmLabel="Discard changes"
+        onConfirm={() => { setDiscarding(false); onClose() }}
+        onClose={() => setDiscarding(false)}
+      >
+        Nothing has been applied yet.
+      </ConfirmDialog>
 
       {/* Beside the form rather than inside it, so it is not clipped by the
           panel's own scroll area. */}

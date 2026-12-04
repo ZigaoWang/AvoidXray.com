@@ -30,7 +30,7 @@ const messages: Record<'like' | 'comment' | 'follow', string> = {
  * check is often wrong, and its mistakes should not read as accusations.
  */
 const SITE_NOTICES: Partial<Record<NotificationType, string>> = {
-  held: 'The automatic check flagged your photo for possible nudity. Only you can see it until an admin reviews it.',
+  held: 'Your photo is waiting for review: the automatic check found possible nudity. Only you can see it until an admin reviews it.',
   approved: 'An admin reviewed your photo and it is now public.',
   rejected: 'An admin reviewed your photo and it stays hidden for breaking the guidelines. Only you can see it.',
   deleted: 'An admin removed one of your photos for breaking the guidelines.',

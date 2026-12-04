@@ -12,11 +12,12 @@ import { hiddenUserIds } from '@/lib/blocks'
 import { recentMix, type RelatedPhoto } from '@/lib/relatedPhotos'
 import { heroPools, siteCounts } from '@/lib/publicCache'
 import PageShell from '@/components/PageShell'
+import { pageColumnClass, pagePaddingClass } from '@/components/PageMain'
 
 export const dynamic = 'force-dynamic'
 
 const description =
-  'Film photography organized by film stock and camera. Unedited scans of Kodak, Fujifilm, Ilford and CineStill stocks, uploaded by the people who shot them.'
+  'Film photography organized by film stock and camera. Unedited photos on Kodak, Fujifilm, Ilford and CineStill film, uploaded by the people who shot them.'
 
 export const metadata: Metadata = {
   // Absolute, or the root layout's "%s – AvoidXray" template appends the brand
@@ -99,7 +100,7 @@ export default async function Home() {
       ? await recentMix({ fromUserIds: follows.map(f => f.followingId), hidden, take: LATEST_COUNT })
       : []
     latest = fromFollowing.length > 0
-      ? { heading: 'Recently from people you follow', href: '/explore?tab=following', photos: fromFollowing }
+      ? { heading: 'From people you follow', href: '/explore?tab=following', photos: fromFollowing }
       : { heading: 'Recently on AvoidXray', href: '/explore?tab=recent', photos: await recentMix({ hidden, take: LATEST_COUNT }) }
   }
 
@@ -150,7 +151,7 @@ export default async function Home() {
         />
 
         {latest && latest.photos.length > 0 && (
-          <section className="max-w-7xl mx-auto px-6 py-12">
+          <section className={`${pageColumnClass('wide')} ${pagePaddingClass}`}>
             <SectionHeader title={latest.heading} link={{ href: latest.href, label: 'See all' }} />
             <PhotoStrip photos={latest.photos} />
           </section>

@@ -3,8 +3,9 @@
 import { useEffect, useState } from 'react'
 import Button from './ui/Button'
 import SectionError from './ui/SectionError'
-import { UserRow } from './ui/Modal'
 import FollowButton from './FollowButton'
+import PersonRow from './PersonRow'
+import Spinner from './ui/Spinner'
 
 export interface Person {
   username: string
@@ -89,7 +90,11 @@ export default function PeopleList({
   }
 
   if (people === null && !failed) {
-    return <p className="py-8 text-center text-sm text-neutral-500">Loading…</p>
+    return (
+      <div className="flex justify-center py-8 text-neutral-500">
+        <Spinner label="Loading" />
+      </div>
+    )
   }
   if (people === null || (failed && people.length === 0)) {
     return <SectionError className="py-8" message="Could not load this list." onRetry={retry} />
@@ -100,24 +105,20 @@ export default function PeopleList({
 
   return (
     <>
-      {people.map(person => action ? (
-        <div key={person.username} className="flex items-center">
-          <div className="min-w-0 flex-1">
-            <UserRow user={person} onNavigate={onNavigate ?? (() => {})} />
-          </div>
-          <div className="shrink-0 pr-4">
-            {action(person, () => setPeople(current => (current ?? []).filter(p => p.username !== person.username)))}
-          </div>
-        </div>
-      ) : (
-        <UserRow key={person.username} user={person} onNavigate={onNavigate ?? (() => {})} />
+      {people.map(person => (
+        <PersonRow
+          key={person.username}
+          user={person}
+          onNavigate={onNavigate}
+          action={action?.(person, () => setPeople(current => (current ?? []).filter(p => p.username !== person.username)))}
+        />
       ))}
       {failed ? (
         <SectionError className="py-4" message="Could not load more." onRetry={loadMore} />
       ) : cursor ? (
         <div className="py-3 text-center">
           <Button variant="outline" size="sm" onClick={loadMore} disabled={loadingMore}>
-            {loadingMore ? 'Loading…' : 'Load more'}
+            {loadingMore ? <><Spinner size="sm" />Loading…</> : 'Load more'}
           </Button>
         </div>
       ) : null}

@@ -147,9 +147,14 @@ async function exists(request: NextRequest, segments: string[]): Promise<boolean
   if (first === 'labs') {
     return isPage && !!(await prisma.lab.findUnique({ where: { slug: second }, select: { id: true } }))
   }
-  // A roll is public while anything in it is published, for everyone alike.
+  // A roll is public while anything in it is published. One with nothing
+  // published is still a page for its owner, and answers 404 to everyone else.
   if (first === 'rolls') {
-    return isPage && !!(await prisma.photo.findFirst({ where: { ...PUBLIC_PHOTO, rollId: second }, select: { id: true } }))
+    if (!isPage) return false
+    if (await prisma.photo.findFirst({ where: { ...PUBLIC_PHOTO, rollId: second }, select: { id: true } })) return true
+    const roll = await prisma.roll.findUnique({ where: { id: second }, select: { ownerId: true } })
+    if (!roll) return false
+    return roll.ownerId === (await viewerId(request))
   }
   return !!(await prisma.user.findUnique({ where: { username: first }, select: { id: true } }))
 }

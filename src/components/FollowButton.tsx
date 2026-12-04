@@ -19,7 +19,16 @@ export default function FollowButton({ username, initialFollowing }: { username:
 
   // Signed out, the button is still offered and leads to sign-in, as Like
   // does. Hiding it left a visitor no sign that following was possible.
-  if (status === 'loading' || currentUsername === username) return null
+  if (currentUsername === username) return null
+  // While the session loads, the same button, inert, so nothing beside it
+  // moves when it arrives.
+  if (status === 'loading') {
+    return (
+      <Button size="sm" variant={initialFollowing ? 'secondary' : 'primary'} disabled>
+        {initialFollowing ? 'Following' : 'Follow'}
+      </Button>
+    )
+  }
 
   const handleFollow = async () => {
     if (loading) return

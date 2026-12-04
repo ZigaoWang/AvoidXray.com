@@ -11,6 +11,7 @@ import { useDialogBehavior } from '@/components/ui/dialog'
 import { loginHref } from '@/lib/loginHref'
 import Avatar from '@/components/ui/Avatar'
 import { eyebrowClass } from '@/components/ui/PageHeader'
+import { LabsFooterLink } from './SiteFacts'
 
 interface MobileMenuProps {
   isLoggedIn: boolean
@@ -64,13 +65,17 @@ export default function MobileMenu({ isLoggedIn, username, name, avatar }: Mobil
     return () => wide.removeEventListener('change', onWide)
   }, [open])
 
+  // 48px rows: 24px of line and 12px above and below.
   const rowClass = (current: boolean) =>
-    `py-3 pl-3 text-base transition-colors border-l-2 ${
+    `py-3 pl-3 text-base transition-colors border-l-2 ${focusRing} ${
       current ? 'text-white border-brand' : 'text-neutral-400 border-transparent hover:text-white'
     }`
 
-  // The menu is phone only, so its small links are always 44px rows.
-  const smallLinkClass = `inline-flex min-h-11 items-center transition-colors hover:text-neutral-300 ${focusRing}`
+  // The footer's links: quieter, and still 44px rows for a thumb.
+  const smallRowClass = (current: boolean) =>
+    `flex min-h-11 items-center pl-3 text-sm transition-colors border-l-2 ${focusRing} ${
+      current ? 'text-white border-brand' : 'text-neutral-500 border-transparent hover:text-neutral-300'
+    }`
 
   return (
     <div ref={wrapperRef} className="md:hidden">
@@ -110,7 +115,9 @@ export default function MobileMenu({ isLoggedIn, username, name, avatar }: Mobil
                   links, so "Cameras" — a place on the site — sat in the same
                   list as "Settings", which is yours. */}
               <SectionLabel>Browse</SectionLabel>
-              {PRIMARY_NAV.map(item => (
+              {/* The header's sections and then the two only the footer
+                  carries, so the phone has the whole map of the site. */}
+              {[...PRIMARY_NAV, { href: '/collections', label: 'Collections' }].map(item => (
                 <Link
                   key={item.href}
                   href={item.href}
@@ -121,6 +128,9 @@ export default function MobileMenu({ isLoggedIn, username, name, avatar }: Mobil
                   {item.label}
                 </Link>
               ))}
+              {/* Only once the catalog has a lab, as in the footer. Closed by
+                  the navigation like every link here. */}
+              <LabsFooterLink className={rowClass(isCurrentSection(pathname, '/labs'))} />
 
               <div className="my-4 h-px bg-neutral-800" />
 
@@ -129,23 +139,29 @@ export default function MobileMenu({ isLoggedIn, username, name, avatar }: Mobil
                   {/* Which account you are on. The menu never said, so on a
                       shared phone the only way to find out was to open your
                       profile. */}
-                  <Link
-                    href={`/${username}`}
-                    onClick={close}
-                    className="mb-2 flex items-center gap-3 py-2 transition-opacity hover:opacity-80"
-                  >
+                  <div className="mb-2 flex items-center gap-3 py-2 pl-3">
                     <Avatar src={avatar} name={name || username || ''} size={40} />
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium text-white">{name || username}</span>
                       <span className="block truncate text-xs text-neutral-500">@{username}</span>
                     </span>
-                  </Link>
+                  </div>
 
+                  {/* A labeled row, as the desktop account menu has. The
+                      avatar block above was the only way to the profile, and
+                      nothing said it was a link. */}
+                  <Link href={`/${username}`} onClick={close} className={rowClass(pathname === `/${username}`)}>
+                    Profile
+                  </Link>
                   <Link href="/manage" onClick={close} className={rowClass(pathname === '/manage')}>
                     Your photos
                   </Link>
                   <Link href="/albums" onClick={close} className={rowClass(isCurrentSection(pathname, '/albums'))}>
                     Your albums
+                  </Link>
+                  {/* The bell shows the latest; the page holds them all. */}
+                  <Link href="/notifications" onClick={close} className={rowClass(pathname === '/notifications')}>
+                    Notifications
                   </Link>
                   <Link href="/settings" onClick={close} className={rowClass(pathname === '/settings')}>
                     Settings
@@ -173,7 +189,7 @@ export default function MobileMenu({ isLoggedIn, username, name, avatar }: Mobil
                     Sign in
                   </Link>
                   <ButtonLink href="/register" onClick={close} size="lg" fullWidth className="mt-4">
-                    Join
+                    Create account
                   </ButtonLink>
                 </>
               )}
@@ -181,17 +197,16 @@ export default function MobileMenu({ isLoggedIn, username, name, avatar }: Mobil
               {/* The same secondary links the footer carries, so the menu is a
                   complete map of the site rather than most of one. */}
               <div className="my-4 h-px bg-neutral-800" />
-              <div className="flex flex-wrap gap-x-5 pl-3 text-xs text-neutral-500">
-                <Link href="/guidelines" onClick={close} className={smallLinkClass}>
-                  Guidelines
-                </Link>
-                <Link href="/feedback" onClick={close} className={smallLinkClass}>
-                  Feedback
-                </Link>
-                <Link href="/legal" onClick={close} className={smallLinkClass}>
-                  Terms and privacy
-                </Link>
-              </div>
+              <SectionLabel>About</SectionLabel>
+              <Link href="/guidelines" onClick={close} className={smallRowClass(pathname === '/guidelines')}>
+                Guidelines
+              </Link>
+              <Link href="/feedback" onClick={close} className={smallRowClass(isCurrentSection(pathname, '/feedback'))}>
+                Feedback
+              </Link>
+              <Link href="/legal" onClick={close} className={smallRowClass(pathname === '/legal')}>
+                Terms and privacy
+              </Link>
             </nav>
           </div>
         </>

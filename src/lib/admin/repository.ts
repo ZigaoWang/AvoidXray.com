@@ -410,7 +410,7 @@ export async function updateResource(
     }
     if (data.filmStockId) {
       const exists = await prisma.filmStock.findUnique({ where: { id: String(data.filmStockId) }, select: { id: true } })
-      if (!exists) return { error: 'No film stock with that ID' }
+      if (!exists) return { error: 'No film with that ID' }
     }
   }
 
@@ -539,19 +539,38 @@ export async function createResource(
  */
 export const MAX_BULK_IDS = 200
 
+/** A record a bulk edit left unchanged, and why, for the admin to act on. */
+export interface BulkFailure {
+  name: string
+  reason: string
+}
+
+/** What to call each record in a list of failures: its name, or its id when it has none. */
+async function recordNames(resource: 'cameras' | 'films' | 'labs', ids: string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map()
+  const where = { id: { in: ids } }
+  const select = { id: true, name: true } as const
+  const rows =
+    resource === 'cameras' ? await prisma.camera.findMany({ where, select })
+    : resource === 'films' ? await prisma.filmStock.findMany({ where, select })
+    : await prisma.lab.findMany({ where, select })
+  return new Map(rows.map(r => [r.id, r.name]))
+}
+
 /**
  * Applies one change to every named record.
  *
  * Runs the submitted body through the same allowlist and coercion as the
  * single-record path, so a bulk edit cannot write a field an individual edit
  * would refuse. Reports the number of rows actually matched rather than
- * assuming every id still exists.
+ * assuming every id still exists, and for the catalog, which is edited one
+ * record at a time, names each record that was not changed and why.
  */
 export async function bulkUpdateResource(
   resource: ResourceName,
   ids: string[],
   body: Record<string, unknown>
-): Promise<{ error: string } | { updated: number }> {
+): Promise<{ error: string } | { updated: number; failed: BulkFailure[] }> {
   if (ids.length === 0) return { error: 'Nothing selected' }
 
   const spec = ADMIN_RESOURCES[resource]
@@ -583,7 +602,7 @@ export async function bulkUpdateResource(
     }
     if (data.filmStockId) {
       const exists = await prisma.filmStock.findUnique({ where: { id: String(data.filmStockId) }, select: { id: true } })
-      if (!exists) return { error: 'No film stock with that ID' }
+      if (!exists) return { error: 'No film with that ID' }
     }
   }
 
@@ -595,9 +614,9 @@ export async function bulkUpdateResource(
 
   try {
     switch (resource) {
-      case 'users': return { updated: (await prisma.user.updateMany({ where, data })).count }
-      case 'photos': return { updated: await updatePhotos(ids, data) }
-      case 'comments': return { updated: (await prisma.comment.updateMany({ where, data })).count }
+      case 'users': return { updated: (await prisma.user.updateMany({ where, data })).count, failed: [] }
+      case 'photos': return { updated: await updatePhotos(ids, data), failed: [] }
+      case 'comments': return { updated: (await prisma.comment.updateMany({ where, data })).count, failed: [] }
       // Film stocks and cameras go one at a time through the revision
       // pipeline rather than through updateMany. A batch is still an edit, and
       // twenty records changed with no diff and no provenance is the same hole
@@ -610,17 +629,31 @@ export async function bulkUpdateResource(
         const editor = await currentUserId()
         if (!editor) return { error: 'Sign in to do that' }
 
+        // Each record's outcome is kept. Counting only the successes reported
+        // "3 updated" over 197 refusals with nothing to say which or why.
         let updated = 0
+        const refused: { id: string; reason: string }[] = []
         for (const id of ids) {
-          const result = await applyAdminEdit(entityType, id, body, editor)
-          if (!('error' in result) && result.applied.length > 0) updated++
+          try {
+            const result = await applyAdminEdit(entityType, id, body, editor)
+            if ('error' in result) refused.push({ id, reason: result.error })
+            else if (result.applied.length > 0) updated++
+            else refused.push({ id, reason: result.stale.length > 0 ? 'Changed while you were editing' : 'Already had these values' })
+          } catch (error) {
+            console.error(`[admin] bulk update ${resource}/${id} failed:`, error)
+            refused.push({ id, reason: 'Could not save the change' })
+          }
         }
-        return { updated }
+        const names = await recordNames(resource, refused.map(r => r.id))
+        return {
+          updated,
+          failed: refused.map(r => ({ name: names.get(r.id) ?? 'A deleted record', reason: r.reason })),
+        }
       }
-      case 'albums': return { updated: (await prisma.collection.updateMany({ where, data })).count }
-      case 'notes': return { updated: (await prisma.communityNote.updateMany({ where, data })).count }
-      case 'reports': return { updated: (await prisma.report.updateMany({ where, data })).count }
-      case 'brands': return { updated: (await prisma.brand.updateMany({ where, data })).count }
+      case 'albums': return { updated: (await prisma.collection.updateMany({ where, data })).count, failed: [] }
+      case 'notes': return { updated: (await prisma.communityNote.updateMany({ where, data })).count, failed: [] }
+      case 'reports': return { updated: (await prisma.report.updateMany({ where, data })).count, failed: [] }
+      case 'brands': return { updated: (await prisma.brand.updateMany({ where, data })).count, failed: [] }
     }
   } catch (error) {
     if (isUniqueViolation(error)) return { error: 'A record with that value already exists' }
@@ -751,14 +784,11 @@ const photoKeys = storedKeys
 async function updatePhotos(ids: string[], data: Record<string, unknown>): Promise<number> {
   const before = await prisma.photo.findMany({
     where: { id: { in: ids } },
-    select: { id: true, userId: true, visibility: true, uploadComplete: true },
+    select: { id: true, userId: true, visibility: true },
   })
   const { count } = await prisma.photo.updateMany({ where: { id: { in: ids } }, data })
   const visibility = data.visibility as 'PUBLIC' | 'PRIVATE' | undefined
   if (visibility) await afterVisibilityChange(before.filter(p => p.visibility !== visibility), visibility)
-  if (data.uploadComplete === false) {
-    await refreshPublicCards(before.filter(p => p.uploadComplete).flatMap(p => (p.userId ? [p.userId] : [])))
-  }
   return count
 }
 

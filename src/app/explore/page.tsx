@@ -12,11 +12,14 @@ import { feedOrderBy, feedScopeQuery, feedWhere, isFeedPeriod, isFeedTab, RANDOM
 import { withLikeCounts } from '@/lib/counts'
 import { hiddenUserIds } from '@/lib/blocks'
 import { OG_BASE, OG_DEFAULT_IMAGE } from '@/lib/seo/site'
-import UnderlineTabs from '@/components/ui/UnderlineTabs'
-import SegmentedLinks from '@/components/ui/SegmentedLinks'
+import GridToolbar from '@/components/GridToolbar'
+import { FilterGroups, type FilterChoiceGroup } from '@/components/FilterDisclosure'
+import { AppliedFilterChip } from '@/components/ui/FilterPill'
+import { plural } from '@/lib/plural'
 import SuggestedPhotographers from '@/components/SuggestedPhotographers'
 import PageShell from '@/components/PageShell'
 import PageMain from '@/components/PageMain'
+import { publicFeedCount } from '@/lib/publicCache'
 
 const description = 'Film photographs from the AvoidXray community, each tagged with the film stock and camera it was shot on.'
 
@@ -37,12 +40,19 @@ export const metadata: Metadata = {
 
 export const dynamic = 'force-dynamic'
 
-/** Popular's windows, most recent first. All time is the default. */
-const PERIODS: { value: FeedPeriod | 'all'; label: string; description: string }[] = [
-  { value: 'week', label: 'This week', description: 'Photos posted this week, most liked first.' },
-  { value: 'month', label: 'This month', description: 'Photos posted this month, most liked first.' },
-  { value: 'year', label: 'This year', description: 'Photos posted this year, most liked first.' },
-  { value: 'all', label: 'All time', description: 'Every photo on the site, most liked first.' },
+/** Named as every sort on the site names these orders. */
+const SORTS = [
+  { value: 'random', label: 'Random' },
+  { value: 'recent', label: 'Newest' },
+  { value: 'popular', label: 'Most liked' },
+] as const
+
+/** Most liked's windows, most recent first. All time is the default. */
+const PERIODS: { value: FeedPeriod | 'all'; label: string }[] = [
+  { value: 'week', label: 'This week' },
+  { value: 'month', label: 'This month' },
+  { value: 'year', label: 'This year' },
+  { value: 'all', label: 'All time' },
 ]
 
 export default async function ExplorePage({ searchParams }: { searchParams: Promise<{ tab?: string; period?: string }> }) {
@@ -122,42 +132,72 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
   const initialPhotos = (hasMore ? photos.slice(0, 20) : photos).map(p => ({ ...p, liked: likedIds.has(p.id) }))
   const nextOffset = hasMore ? 20 : null
 
-  const tabs = [
-    { id: 'random', label: 'Random' },
-    { id: 'recent', label: 'Recent' },
-    { id: 'popular', label: 'Popular' },
-    ...(userId ? [{ id: 'following', label: 'Following' }] : [])
-  ]
+  // The count of what this view holds, as every grid's toolbar carries.
+  // Shared between visits where it is the same for everyone; Following and a
+  // viewer with blocks count their own.
+  const total = activeTab !== 'following' && hidden.length === 0
+    ? await publicFeedCount(activeTab, period)
+    : await prisma.photo.count({ where: feedWhere(activeTab, followingIds, scope, hidden) })
 
-  // The header names the order the grid below is actually in, which changes
-  // with the tab.
-  const descriptions: Record<FeedTab, string> = {
-    random: 'Every photo on the site, shuffled on each visit.',
-    recent: 'Every photo on the site, newest first.',
-    popular: PERIODS.find(p => p.value === (period ?? 'all'))!.description,
-    following: 'Frames from the photographers you follow, newest first.',
-  }
+  // Explore's orders are a sort like every other grid's, in the same control.
+  // Following and the Most liked window narrow what is shown, so they sit
+  // behind Filters.
+  //
+  // Following keeps one order. The feed treats it as a tab of its own
+  // (FeedTab 'following', ordered newest first by feedOrderBy), and
+  // /api/photos and the photo page's prev/next read the order from that same
+  // tab value, so a following feed in Most liked or Random order would need a
+  // following flag in the feed scope, which lives outside this page. Until
+  // then the sort stays in view, fixed on Newest, and says why. Old
+  // ?tab=following addresses are this same view.
+  const sortHref = (tab: string) => (tab === 'random' ? '/explore' : `/explore?tab=${tab}`)
+  const periodHref = (value: FeedPeriod | null) => (value ? `/explore?tab=popular&period=${value}` : '/explore?tab=popular')
+  const onFollowing = activeTab === 'following'
+
+  const groups: FilterChoiceGroup[] = [
+    ...(userId ? [{
+      key: 'from',
+      label: 'From',
+      choices: [{ value: 'following', label: 'People you follow', active: onFollowing, href: onFollowing ? '/explore' : '/explore?tab=following' }],
+    }] : []),
+    ...(activeTab === 'popular' ? [{
+      key: 'period',
+      label: 'Posted',
+      choices: PERIODS.filter(p => p.value !== 'all').map(p => ({
+        value: p.value,
+        label: p.label,
+        active: period === p.value,
+        href: periodHref(period === p.value ? null : (p.value as FeedPeriod)),
+      })),
+    }] : []),
+  ]
 
   return (
     <PageShell header={<Header />}>
 
       <PageMain>
-        <PageHeader title="Explore" description={descriptions[activeTab]} />
-        <UnderlineTabs
-          label="Photo feeds"
-          tabs={tabs.map(t => ({ href: `/explore?tab=${t.id}`, label: t.label, current: activeTab === t.id }))}
+        <PageHeader title="Explore" />
+        <GridToolbar
+          count={plural(total, 'photo')}
+          sort={{
+            label: 'Sort',
+            active: onFollowing ? 'recent' : activeTab,
+            options: SORTS.map(option => ({ ...option, href: sortHref(option.value) })),
+            disabled: onFollowing ? { note: 'Photos from people you follow are shown newest first.' } : undefined,
+          }}
+          filters={groups.length > 0 ? {
+            applied: (onFollowing ? 1 : 0) + (period ? 1 : 0),
+            panel: <FilterGroups groups={groups} />,
+          } : undefined}
+          chips={onFollowing || period ? (
+            <>
+              {onFollowing && <AppliedFilterChip group="From" label="People you follow" href="/explore" />}
+              {period && (
+                <AppliedFilterChip group="Posted" label={PERIODS.find(p => p.value === period)!.label} href={periodHref(null)} />
+              )}
+            </>
+          ) : undefined}
         />
-
-        {activeTab === 'popular' && (
-          <div className="mb-6">
-            <SegmentedLinks
-              label="Posted"
-              options={PERIODS}
-              active={period ?? 'all'}
-              hrefFor={value => (value === 'all' ? '/explore?tab=popular' : `/explore?tab=popular&period=${value}`)}
-            />
-          </div>
-        )}
 
         <MasonryGrid
           initialPhotos={initialPhotos}
@@ -171,7 +211,7 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
             : 'No photos yet'
           }
           emptyLink={
-            activeTab === 'following' && followingIds.length > 0 ? { href: '/explore?tab=random', text: 'Browse every photo' }
+            activeTab === 'following' && followingIds.length > 0 ? { href: '/explore', text: 'Browse every photo' }
             : period ? { href: '/explore?tab=popular', text: 'See all time' }
             : undefined
           }

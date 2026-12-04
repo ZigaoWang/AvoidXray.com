@@ -1,12 +1,19 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db'
-import { PUBLIC_PHOTO } from '@/lib/photoVisibility'
+import { PUBLIC_PHOTO, visibleToViewer } from '@/lib/photoVisibility'
 import { hiddenFilter } from '@/lib/blocks'
 import { applyFacets } from '@/lib/facets'
 
 /**
  * Photo search: which public photos match a query, in what order, and what
  * the film and camera filters would leave if pressed.
+ *
+ * One exception to "public": a signed-in person searching inside their own
+ * profile searches all of their own photos, private and waiting for review
+ * included, as the profile grid and its count show them. That widening is
+ * decided once, in `ownSearch`, and only ever adds photos whose owner is the
+ * viewer; every other search, including a search of someone else's profile
+ * or of the viewer's own album, stays public only.
  *
  * Three sources are merged. Word matches (the caption, the roll's title, the
  * lab's name), and photos shot on the films and cameras the query names, come
@@ -79,7 +86,7 @@ const FACET_OPTIONS = 20
  * "this", "shirt" and "China", 54 photos for a greeting. Other scripts match
  * anywhere, since Chinese and Japanese do not separate words with spaces.
  */
-async function wordMatches(query: string): Promise<string[]> {
+async function wordMatches(query: string, ownerId: string | null): Promise<string[]> {
   const wholeWords = /^[\p{Script=Latin}\d\s'.-]+$/u.test(query)
   const pattern = wholeWords
     ? `\\m${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\M`
@@ -89,7 +96,8 @@ async function wordMatches(query: string): Promise<string[]> {
     SELECT p.id FROM "Photo" p
     LEFT JOIN "Roll" r ON r.id = p."rollId"
     LEFT JOIN "Lab" l ON l.id = p."labId"
-    WHERE p.kind = 'community' AND p."uploadComplete" AND p."deletedAt" IS NULL AND p.visibility = 'public' AND p.screening = 'clear'
+    WHERE p.kind = 'community' AND p."uploadComplete" AND p."deletedAt" IS NULL
+      AND ${ownerId ? Prisma.sql`p."userId" = ${ownerId}` : Prisma.sql`p.visibility = 'public' AND p.screening = 'clear'`}
       AND (${matches(Prisma.sql`p.caption`)} OR ${matches(Prisma.sql`r.title`)} OR ${matches(Prisma.sql`l.name`)})
     ORDER BY p."createdAt" DESC, p.id DESC
     LIMIT ${MAX_RANKED_PHOTOS}
@@ -97,12 +105,15 @@ async function wordMatches(query: string): Promise<string[]> {
   return rows.map(r => r.id)
 }
 
-/** Public photos shot on any of the named films or cameras, newest first. */
-async function gearMatches(gear: { filmIds: string[]; cameraIds: string[] } | undefined): Promise<string[]> {
+/**
+ * Public photos shot on any of the named films or cameras, newest first, or,
+ * with `ownerId`, that person's own photos of any visibility.
+ */
+async function gearMatches(gear: { filmIds: string[]; cameraIds: string[] } | undefined, ownerId: string | null): Promise<string[]> {
   if (!gear || (!gear.filmIds.length && !gear.cameraIds.length)) return []
   const rows = await prisma.photo.findMany({
     where: {
-      ...PUBLIC_PHOTO,
+      ...(ownerId ? { ...visibleToViewer(ownerId), userId: ownerId } : PUBLIC_PHOTO),
       OR: [
         ...(gear.filmIds.length ? [{ filmStockId: { in: gear.filmIds } }] : []),
         ...(gear.cameraIds.length ? [{ cameraId: { in: gear.cameraIds } }] : []),
@@ -123,9 +134,9 @@ async function gearMatches(gear: { filmIds: string[]; cameraIds: string[] } | un
 async function scopeWhere(scope: PhotoSearchScope, viewerId: string | null): Promise<Prisma.PhotoWhereInput | null> {
   const where: Prisma.PhotoWhereInput = {}
   if (scope.user) {
-    const user = await prisma.user.findUnique({ where: { username: scope.user.toLowerCase() }, select: { id: true } })
-    if (!user) return null
-    where.userId = user.id
+    const userId = await scopeUserId(scope)
+    if (!userId) return null
+    where.userId = userId
   }
   if (scope.album) {
     const album = await prisma.collection.findUnique({ where: { id: scope.album }, select: { public: true, userId: true } })
@@ -135,6 +146,24 @@ async function scopeWhere(scope: PhotoSearchScope, viewerId: string | null): Pro
   if (scope.film) where.filmStockId = scope.film
   if (scope.camera) where.cameraId = scope.camera
   return where
+}
+
+/** The id of the photographer the scope names, or null when it names none or nobody. */
+async function scopeUserId(scope: PhotoSearchScope): Promise<string | null> {
+  if (!scope.user) return null
+  const user = await prisma.user.findUnique({ where: { username: scope.user.toLowerCase() }, select: { id: true } })
+  return user?.id ?? null
+}
+
+/**
+ * The viewer's id when this is a search of their own profile, else null.
+ * Only then does the search include photos nobody else may see, and only the
+ * viewer's own: the scope's photographer is the viewer, so every row it can
+ * add is theirs.
+ */
+async function ownSearch(scope: PhotoSearchScope, viewerId: string | null): Promise<string | null> {
+  if (!viewerId || !scope.user) return null
+  return (await scopeUserId(scope)) === viewerId ? viewerId : null
 }
 
 export async function searchPhotos(input: {
@@ -153,9 +182,10 @@ export async function searchPhotos(input: {
   const { query, contentIds, gear, scope, sort, viewerId, hidden, skip, take } = input
   const empty: PhotoSearchResult = { ids: [], total: 0, unfilteredTotal: 0, lookalikeStart: 0, films: [], cameras: [] }
 
+  const ownerId = await ownSearch(scope, viewerId)
   const [wordIds, gearIds, scoped] = await Promise.all([
-    wordMatches(query),
-    gearMatches(gear),
+    wordMatches(query, ownerId),
+    gearMatches(gear, ownerId),
     scopeWhere(scope, viewerId),
   ])
   if (!scoped) return empty
@@ -168,7 +198,7 @@ export async function searchPhotos(input: {
     // filter's, so searching inside a profile showed the photos of someone the
     // viewer had blocked.
     where: {
-      AND: [PUBLIC_PHOTO, hiddenFilter(hidden), scopeRest],
+      AND: [ownerId ? visibleToViewer(ownerId) : PUBLIC_PHOTO, hiddenFilter(hidden), scopeRest],
       id: { in: [...new Set([...contentIds, ...wordIds, ...gearIds])] },
     },
     select: { id: true, filmStockId: true, cameraId: true, createdAt: true, _count: { select: { likes: true } } },

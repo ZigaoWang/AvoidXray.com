@@ -3,10 +3,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { apiErrorMessage } from '@/lib/apiError'
+import { plural } from '@/lib/plural'
 import { useToast } from '@/components/ui/Toast'
 import { textLinkClass } from '@/components/ui/TextLink'
 import Button from '@/components/ui/Button'
 import EmptyState from '@/components/ui/EmptyState'
+import SectionError from '@/components/ui/SectionError'
+import FieldLabel from '@/components/ui/FieldLabel'
+import { FieldError, FieldInput } from '@/components/ui/Field'
+import { eyebrowClass } from '@/components/ui/PageHeader'
+import { Bar } from '@/components/ui/Skeleton'
 
 /**
  * Working through proposed changes.
@@ -72,21 +78,6 @@ function hostOf(url: string): string {
   }
 }
 
-/**
- * How much weight a source carries, shown beside it.
- *
- * A manufacturer's own document outranks a reference wiki, which outranks a lab
- * or a review. The pass has been wrong once via each of the lower two, so the
- * tier is worth seeing at the moment of judging rather than inferring from a
- * domain the reviewer may not recognize.
- */
-function tierOf(url: string): string {
-  const host = hostOf(url)
-  if (/ilfordphoto|kodak|fujifilm|pentax|canon|olympus|harman|digitaltruth/.test(host)) return 'manufacturer'
-  if (/wikipedia|camera-wiki|camerapedia/.test(host)) return 'wiki'
-  return 'secondary'
-}
-
 /** How a proposal's origin reads. The wording matters more than the code. */
 const SOURCE_LABEL: Record<string, string> = {
   USER: 'Suggested by a contributor',
@@ -100,8 +91,13 @@ const SOURCE_LABEL: Record<string, string> = {
 export default function RevisionQueue() {
   const { toast } = useToast()
   const [revisions, setRevisions] = useState<Revision[]>([])
+  const [waiting, setWaiting] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  // Proposals whose Apply was pressed with a refusal still missing its reason,
+  // so the box that needs one says so.
+  const [attempted, setAttempted] = useState<Set<string>>(new Set())
 
   /**
    * Decisions, keyed by revision then field. A field absent from the map is
@@ -111,22 +107,26 @@ export default function RevisionQueue() {
     Record<string, Record<string, { verdict: 'accept' | 'refuse'; reason: string }>>
   >({})
 
+  // A failed load is kept as a failure. It used to toast and then render
+  // "Nothing waiting", so a server error looked like an empty queue.
   const load = useCallback(async () => {
     setLoading(true)
     try {
       const res = await fetch('/api/admin/revisions')
       if (!res.ok) {
-        toast(await apiErrorMessage(res, 'Could not load the queue'), 'error')
+        setError(await apiErrorMessage(res, 'Could not load the queue'))
         return
       }
       const data = await res.json()
       setRevisions(data.revisions ?? [])
+      setWaiting(data.waiting ?? 0)
+      setError(null)
     } catch {
-      toast('Could not reach the server', 'error')
+      setError('Could not reach the server')
     } finally {
       setLoading(false)
     }
-  }, [toast])
+  }, [])
 
   useEffect(() => { load() }, [load])
 
@@ -170,9 +170,8 @@ export default function RevisionQueue() {
       if (d.verdict === 'refuse') reject[field] = d.reason
     }
 
-    const missingReason = Object.entries(reject).find(([, reason]) => !reason.trim())
-    if (missingReason) {
-      toast('Say why a field is being refused, so the next person can act on it', 'error')
+    if (Object.values(reject).some(reason => !reason.trim())) {
+      setAttempted(prev => new Set(prev).add(revision.id))
       return
     }
 
@@ -198,9 +197,8 @@ export default function RevisionQueue() {
 
       toast(
         applied === 0
-          ? 'Nothing applied'
-          : `${applied} field${applied === 1 ? '' : 's'} applied` +
-            (refusedCount ? `, ${refusedCount} refused` : ''),
+          ? refusedCount ? `${plural(refusedCount, 'field')} refused` : 'Nothing applied'
+          : `${plural(applied, 'field')} applied` + (refusedCount ? `, ${refusedCount} refused` : ''),
         'success'
       )
 
@@ -208,12 +206,10 @@ export default function RevisionQueue() {
       // worth saying out loud. The alternative is leaving it attached to text
       // it never stood behind, which is the failure this whole thing guards.
       if (orphaned > 0) {
-        toast(
-          `${orphaned} citation${orphaned === 1 ? '' : 's'} dropped: the words they supported are gone`,
-          'info'
-        )
+        toast(`${plural(orphaned, 'citation')} dropped: the words they supported are gone`, 'info')
       }
       setRevisions(prev => prev.filter(r => r.id !== revision.id))
+      setWaiting(w => Math.max(0, w - 1))
     } catch {
       toast('Could not reach the server', 'error')
     } finally {
@@ -221,16 +217,43 @@ export default function RevisionQueue() {
     }
   }
 
-  if (loading) {
-    return <p className="text-neutral-500 text-sm">Loading…</p>
+  if (loading && revisions.length === 0) {
+    return (
+      <div aria-busy="true" className="space-y-4">
+        <span className="sr-only" role="status">Loading</span>
+        {[0, 1].map(i => (
+          <div key={i} className="border border-neutral-800">
+            <div className="border-b border-neutral-800 px-4 py-3">
+              <Bar className="h-5 w-48" delay={i * 160} />
+              <Bar className="mt-1 h-4 w-32" delay={i * 160 + 80} />
+            </div>
+            {[0, 1, 2].map(j => (
+              <div key={j} className="px-4 py-3">
+                <Bar className="h-4 w-24" delay={(i + j) * 120} />
+                <Bar className="mt-2 h-5 w-full" delay={(i + j) * 120 + 80} />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    )
+  }
+
+  if (error) {
+    return <SectionError className="border border-neutral-800 py-12" message={error} onRetry={load} />
   }
 
   if (revisions.length === 0) {
-    return <EmptyState size="compact" message="Nothing waiting." />
+    return <EmptyState size="compact" message="No proposed changes waiting" />
   }
 
   return (
     <div className="space-y-4">
+      {waiting > revisions.length && (
+        <p className="text-sm text-neutral-400">
+          Showing the oldest {revisions.length} of {waiting.toLocaleString('en-US')}. The rest appear as these are decided.
+        </p>
+      )}
       {revisions.map(revision => {
         const made = decisions[revision.id] ?? {}
         const acceptCount = Object.values(made).filter(d => d.verdict === 'accept').length
@@ -284,8 +307,8 @@ export default function RevisionQueue() {
                 const isRefused = verdict === 'refuse'
                 return (
                   <div key={f.field} className="px-4 py-3">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <span className="text-xs uppercase tracking-wide text-neutral-500">{f.label}</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className={eyebrowClass}>{f.label}</span>
                       <span className="-my-2 flex gap-1">
                         <Button
                           variant="ghost"
@@ -335,7 +358,6 @@ export default function RevisionQueue() {
                               >
                                 {hostOf(c.url ?? '')}
                               </a>
-                              <span className="ml-1.5 text-neutral-500">{tierOf(c.url ?? '')}</span>
                             </>
                           )}
                         </li>
@@ -352,25 +374,31 @@ export default function RevisionQueue() {
                       </p>
                     )}
 
-                    {isRefused && (
-                      <input
-                        value={made[f.field]?.reason ?? ''}
-                        onChange={e => setReason(revision.id, f.field, e.target.value)}
-                        placeholder={
-                          f.editorial
-                            ? 'Why? If they have shot it and disagree, point them at community notes.'
-                            : 'Why is this wrong? The next person reads this.'
-                        }
-                        className="mt-2 w-full border border-neutral-800 bg-neutral-950 px-3 py-2 text-base sm:text-sm
-                                   text-white placeholder:text-neutral-500 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
-                      />
-                    )}
+                    {isRefused && (() => {
+                      const id = `reason-${revision.id}-${f.field}`
+                      const missing = attempted.has(revision.id) && !(made[f.field]?.reason ?? '').trim()
+                      return (
+                        <div className="mt-3">
+                          <FieldLabel htmlFor={id} required>Why it is refused</FieldLabel>
+                          <FieldInput
+                            id={id}
+                            value={made[f.field]?.reason ?? ''}
+                            onChange={e => setReason(revision.id, f.field, e.target.value)}
+                            maxLength={300}
+                            aria-invalid={missing || undefined}
+                            aria-describedby={missing ? `${id}-error` : undefined}
+                            placeholder={f.editorial ? 'Reads as opinion; better as a community note' : 'The datasheet says ISO 400'}
+                          />
+                          {missing && <FieldError id={`${id}-error`}>Say why, so the next person can act on it.</FieldError>}
+                        </div>
+                      )
+                    })()}
                   </div>
                 )
               })}
             </div>
 
-            <footer className="flex items-center justify-between border-t border-neutral-800 px-4 py-3">
+            <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-800 px-4 py-3">
               <p className="text-xs text-neutral-500">
                 {allDecided
                   ? `${acceptCount} of ${revision.fields.length} accepted`

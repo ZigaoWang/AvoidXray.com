@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { useSearchParams } from 'next/navigation'
+import { touchLink } from '@/components/ui/touch'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { ADMIN_RESOURCES, VALUE_LABELS, displayValue, type BulkAction, type ResourceName, type ResourceSpec } from '@/lib/admin/resources'
 import { apiErrorMessage } from '@/lib/apiError'
+import { plural } from '@/lib/plural'
 import { useToast } from '@/components/ui/Toast'
 import PageHeader from '@/components/ui/PageHeader'
 import Pager from '@/components/ui/Pager'
@@ -13,11 +15,17 @@ import SelectionBar, { SELECTION_BAR_ROOM } from '@/components/SelectionBar'
 import SegmentedButtons from '@/components/ui/SegmentedButtons'
 import Button, { ButtonLink } from '@/components/ui/Button'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
-import FilterPill from '@/components/ui/FilterPill'
+import UnderlineTabs from '@/components/ui/UnderlineTabs'
+import EmptyState from '@/components/ui/EmptyState'
+import SectionError from '@/components/ui/SectionError'
+import FieldLabel from '@/components/ui/FieldLabel'
+import { FieldInput, checkboxClass } from '@/components/ui/Field'
+import { toolbarFieldClass } from '@/components/ui/toolbarField'
+import { Bar } from '@/components/ui/Skeleton'
 import EditRecordModal from './EditRecordModal'
 import BulkEditModal from './BulkEditModal'
 import { textLinkClass } from '@/components/ui/TextLink'
-import { formatDate } from '@/lib/formatDate'
+import { formatDate, formatDateTime } from '@/lib/formatDate'
 import ManufacturerValue from '@/components/ManufacturerValue'
 import type { ManufacturerStatus } from '@prisma/client'
 
@@ -41,7 +49,7 @@ interface Props<F extends string = string> {
  * How many rows a page shows.
  *
  * Adjustable because the selection is the point: working through a few hundred
- * frames twenty-five at a time is most of the tedium the batch actions exist to
+ * photos twenty-five at a time is most of the tedium the batch actions exist to
  * remove. Capped at what the list endpoint accepts.
  */
 const PAGE_SIZES = [25, 50, 100] as const
@@ -49,40 +57,104 @@ const PAGE_SIZES = [25, 50, 100] as const
 const ROW_ACTION = 'px-2!'
 const DEFAULT_PAGE_SIZE = 25
 
+/**
+ * The actions column from md, held at the right edge of the table while the
+ * other columns scroll under it. Photos has eight columns, and at 1440px Edit
+ * and Delete sat past the edge of the scroller where nobody would look.
+ */
+const STICKY_ACTIONS = 'sticky right-0 z-10 border-l border-neutral-900'
+
 /** The most rows one batch request may carry, matching the server's own cap. */
 const MAX_BULK_IDS = 200
 
 /** Long enough that a fast typist sends one request, not one per keystroke. */
 const SEARCH_DEBOUNCE_MS = 350
 
+/**
+ * `?filter=all` names the unfiltered view outright, so a section that opens on
+ * a preset (Reports opens on Open) can still be linked to as a whole.
+ */
+const ALL = 'all'
+
+/** How many failed records a result names before it says "and N more". */
+const NAMED_FAILURES = 5
+
+/** The words for a batch that did not fully land: how many did, and which did not. */
+function partialResult(
+  done: number,
+  requested: number,
+  verb: string,
+  failed: { name: string; reason: string }[] = []
+): string {
+  const head = `${done.toLocaleString('en-US')} of ${requested.toLocaleString('en-US')} ${verb}.`
+  if (failed.length > 0) {
+    const named = failed.slice(0, NAMED_FAILURES).map(f => `${f.name} (${f.reason})`).join('; ')
+    const more = failed.length > NAMED_FAILURES ? ` and ${failed.length - NAMED_FAILURES} more` : ''
+    return `${head} Not changed: ${named}${more}.`
+  }
+  const missing = requested - done
+  return `${head} ${missing === 1 ? '1 no longer exists' : `${missing.toLocaleString('en-US')} no longer exist`}.`
+}
+
 export default function ResourceTable<F extends string>({ resource, filters, defaultFilter }: Props<F>) {
   // Widened from the const-asserted literal: the table treats every resource
   // the same way, and optional members like quickActions are only visible
   // through the interface.
   const spec: ResourceSpec = ADMIN_RESOURCES[resource]
+  const noun = (count: number) => plural(count, spec.label.toLowerCase(), spec.plural.toLowerCase())
   const { toast } = useToast()
+  const router = useRouter()
+  const pathname = usePathname() ?? ''
+  const params = useSearchParams()
+
+  // The search, the preset and the page live in the URL, so the overview and
+  // Find can link straight to a filtered table, and a reload keeps your place.
+  const search = params?.get('q') ?? ''
+  const rawFilter = params?.get('filter') ?? null
+  const filter =
+    rawFilter === ALL ? ''
+    : rawFilter && filters?.some(f => f.value === rawFilter) ? rawFilter
+    // A search is for one record wherever it is, so it does not inherit the
+    // preset: Find's link to a resolved report used to land on Open and say
+    // nothing matched.
+    : search ? ''
+    : (defaultFilter ?? '')
+  const page = Math.max(1, Number.parseInt(params?.get('page') ?? '', 10) || 1)
+
+  /** This page's URL with some parameters changed; null removes one. */
+  const hrefWith = useCallback((changes: Record<string, string | number | null>) => {
+    const next = new URLSearchParams(params?.toString() ?? '')
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === null || value === '') next.delete(key)
+      else next.set(key, String(value))
+    }
+    const query = next.toString()
+    return query ? `${pathname}?${query}` : pathname
+  }, [params, pathname])
+
+  /** The filter as the URL should carry it once something else changes. */
+  const filterParam = (value: string) => (value ? value : defaultFilter ? ALL : null)
+  const currentFilterParam = filterParam(filter)
 
   const [rows, setRows] = useState<Row[]>([])
   const [total, setTotal] = useState(0)
-  const [page, setPage] = useState(1)
+  const [counts, setCounts] = useState<Record<string, number>>({})
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE)
-  // ?q= opens the table already searched, which is how Find links to a row.
-  const initialSearch = useSearchParams()?.get('q') ?? ''
-  const [search, setSearch] = useState(initialSearch)
-  const [filter, setFilter] = useState<string>(defaultFilter ?? '')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<Row | null>(null)
   const [creating, setCreating] = useState(false)
   const [confirming, setConfirming] = useState<Row | null>(null)
   const [busy, setBusy] = useState(false)
+  // Bumped after every change, so the table and the tab counts read again.
+  const [version, setVersion] = useState(0)
 
   /**
    * Which rows the batch actions apply to.
    *
    * Held as ids rather than rows, and deliberately kept across paging and
-   * searching: gathering a set that spans pages — a roll shot over two days,
-   * everything by one person that a search turns up — is the case the one-row-
+   * searching: gathering a set that spans pages (a roll shot over two days,
+   * everything by one person that a search turns up) is the case the one-row-
    * at-a-time table could not do at all. The count and its Clear button stay on
    * screen the whole time, so a selection is never acted on unseen.
    */
@@ -104,16 +176,16 @@ export default function ResourceTable<F extends string>({ resource, filters, def
     // immediate refetch replaces.
     let clamping = false
     try {
-      const params = new URLSearchParams({
+      const query = new URLSearchParams({
         page: String(page),
         pageSize: String(pageSize),
         search,
         ...(filter ? { filter } : {}),
       })
-      const res = await fetch(`/api/admin/resources/${resource}?${params}`)
+      const res = await fetch(`/api/admin/resources/${resource}?${query}`)
       if (id !== requestId.current) return
       if (!res.ok) {
-        setError(await apiErrorMessage(res, 'Could not load this section'))
+        setError(await apiErrorMessage(res, `Could not load ${spec.plural.toLowerCase()}`))
         return
       }
       const data = await res.json()
@@ -133,28 +205,67 @@ export default function ResourceTable<F extends string>({ resource, filters, def
       const last = Math.max(1, Math.ceil((data.total ?? 0) / pageSize))
       if (page > last) {
         clamping = true
-        setPage(last)
+        router.replace(hrefWith({ page: last === 1 ? null : last }), { scroll: false })
       }
     } catch {
       if (id === requestId.current) setError('Could not reach the server')
     } finally {
       if (id === requestId.current && !clamping) setLoading(false)
     }
-  }, [resource, page, pageSize, search, filter])
+    // `version` is read so a change made here reloads the page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resource, page, pageSize, search, filter, version, router, hrefWith, spec.plural])
 
   useEffect(() => { load() }, [load])
 
-  // Debounced so each keystroke does not become a query.
-  const [searchInput, setSearchInput] = useState(initialSearch)
+  // The count on each preset tab, for the same search. A failed count leaves
+  // the tab without a number rather than showing a wrong one.
+  const filterKey = filters?.map(f => f.value).join(',') ?? ''
   useEffect(() => {
+    if (!filterKey) return
+    let canceled = false
+    const values = ['', ...filterKey.split(',')]
+    Promise.all(values.map(async value => {
+      const query = new URLSearchParams({ page: '1', pageSize: '1', search, ...(value ? { filter: value } : {}) })
+      const res = await fetch(`/api/admin/resources/${resource}?${query}`).catch(() => null)
+      if (!res?.ok) return null
+      const data = await res.json().catch(() => null)
+      return typeof data?.total === 'number' ? [value, data.total] as const : null
+    })).then(entries => {
+      if (!canceled) setCounts(Object.fromEntries(entries.filter(e => e !== null)))
+    })
+    return () => { canceled = true }
+  }, [resource, filterKey, search, version])
+
+  // The box holds what is being typed; the URL holds what was searched. A
+  // search changed from outside (Back, a link) is copied into the box. One
+  // this box sent is not, or letters typed while it was on its way would be
+  // overwritten by the shorter search arriving.
+  const [searchInput, setSearchInput] = useState(search)
+  const [searchSeen, setSearchSeen] = useState(search)
+  const [searchSent, setSearchSent] = useState<string | null>(null)
+  if (search !== searchSeen) {
+    setSearchSeen(search)
+    if (search !== searchSent) setSearchInput(search)
+  }
+  useEffect(() => {
+    const next = searchInput.trim()
+    if (next === search) return
     const timer = setTimeout(() => {
-      setSearch(searchInput)
-      setPage(1)
+      setSearchSent(next)
+      router.replace(
+        hrefWith({ q: next || null, page: null, filter: currentFilterParam }),
+        { scroll: false }
+      )
     }, SEARCH_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [searchInput])
+    // The address is read again when it changes, so a tab clicked while a
+    // search is on its way is kept rather than replaced by the address the
+    // search started from. Once the search lands, `next === search` stops it.
+  }, [searchInput, search, hrefWith, currentFilterParam, router])
 
-  const save = async (id: string, changes: Record<string, unknown>) => {
+  /** Writes one record. Returns the server's reason when it refuses, or null. */
+  const save = async (id: string, changes: Record<string, unknown>): Promise<string | null> => {
     setBusy(true)
     try {
       const res = await fetch(`/api/admin/resources/${resource}`, {
@@ -162,23 +273,25 @@ export default function ResourceTable<F extends string>({ resource, filters, def
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, ...changes }),
       })
-      if (!res.ok) {
-        toast(await apiErrorMessage(res, 'Could not save'), 'error')
-        return false
-      }
+      if (!res.ok) return await apiErrorMessage(res, 'Could not save')
       toast(`${spec.label} updated`, 'success')
       setEditing(null)
-      await load()
-      return true
+      setVersion(v => v + 1)
+      return null
     } catch {
-      toast('Could not reach the server', 'error')
-      return false
+      return 'Could not reach the server'
     } finally {
       setBusy(false)
     }
   }
 
-  const create = async (fields: Record<string, unknown>) => {
+  /** A row's one-tap action, which has no form to show a refusal in. */
+  const quickSave = async (id: string, changes: Record<string, unknown>) => {
+    const failure = await save(id, changes)
+    if (failure) toast(failure, 'error')
+  }
+
+  const create = async (fields: Record<string, unknown>): Promise<string | null> => {
     setBusy(true)
     try {
       const res = await fetch(`/api/admin/resources/${resource}`, {
@@ -186,17 +299,13 @@ export default function ResourceTable<F extends string>({ resource, filters, def
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(fields),
       })
-      if (!res.ok) {
-        toast(await apiErrorMessage(res, 'Could not create that'), 'error')
-        return false
-      }
+      if (!res.ok) return await apiErrorMessage(res, 'Could not create that')
       toast(`${spec.label} created`, 'success')
       setCreating(false)
-      await load()
-      return true
+      setVersion(v => v + 1)
+      return null
     } catch {
-      toast('Could not reach the server', 'error')
-      return false
+      return 'Could not reach the server'
     } finally {
       setBusy(false)
     }
@@ -214,7 +323,7 @@ export default function ResourceTable<F extends string>({ resource, filters, def
       }
       toast(`${spec.label} deleted`, 'success')
       setConfirming(null)
-      await load()
+      setVersion(v => v + 1)
     } catch {
       toast('Could not reach the server', 'error')
     } finally {
@@ -225,15 +334,14 @@ export default function ResourceTable<F extends string>({ resource, filters, def
   /**
    * Applies one change to the whole selection.
    *
-   * The server reports how many rows it actually matched, which is what gets
-   * shown: a selection can outlive the records in it — something deleted in
-   * another tab, a photo whose id came from a page since re-sorted — and
-   * reporting the number asked for rather than the number changed would hide
-   * that.
+   * The server reports how many rows it actually changed and which it did not,
+   * and that is what gets shown: a selection can outlive the records in it,
+   * and a catalog edit can be refused per record. "3 updated" over 197
+   * refusals is how a batch used to report.
    */
-  const bulkSave = async (changes: Record<string, unknown>) => {
+  const bulkSave = async (changes: Record<string, unknown>): Promise<string | null> => {
     const ids = [...selected]
-    if (ids.length === 0) return false
+    if (ids.length === 0) return null
     setBusy(true)
     try {
       const res = await fetch(`/api/admin/resources/${resource}/bulk`, {
@@ -241,19 +349,16 @@ export default function ResourceTable<F extends string>({ resource, filters, def
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ids, changes }),
       })
-      if (!res.ok) {
-        toast(await apiErrorMessage(res, 'Could not apply that change'), 'error')
-        return false
-      }
-      const { updated } = await res.json()
-      toast(`${updated} ${updated === 1 ? spec.label.toLowerCase() : spec.plural.toLowerCase()} updated`, 'success')
+      if (!res.ok) return await apiErrorMessage(res, 'Could not apply that change')
+      const { updated, requested = ids.length, failed = [] } = await res.json()
+      if (updated === requested && failed.length === 0) toast(`${noun(updated)} updated`, 'success')
+      else toast(partialResult(updated, requested, 'updated', failed), 'error')
       setBulkEditing(false)
       setSelected(new Set())
-      await load()
-      return true
+      setVersion(v => v + 1)
+      return null
     } catch {
-      toast('Could not reach the server', 'error')
-      return false
+      return 'Could not reach the server'
     } finally {
       setBusy(false)
     }
@@ -273,11 +378,12 @@ export default function ResourceTable<F extends string>({ resource, filters, def
         toast(await apiErrorMessage(res, 'Could not delete those'), 'error')
         return
       }
-      const { deleted } = await res.json()
-      toast(`${deleted} ${deleted === 1 ? spec.label.toLowerCase() : spec.plural.toLowerCase()} deleted`, 'success')
+      const { deleted, requested = ids.length } = await res.json()
+      if (deleted === requested) toast(`${noun(deleted)} deleted`, 'success')
+      else toast(partialResult(deleted, requested, 'deleted'), 'error')
       setConfirmingBulkDelete(false)
       setSelected(new Set())
-      await load()
+      setVersion(v => v + 1)
     } catch {
       toast('Could not reach the server', 'error')
     } finally {
@@ -290,7 +396,8 @@ export default function ResourceTable<F extends string>({ resource, filters, def
       setConfirmingBulkAction(action)
       return
     }
-    await bulkSave(action.patch)
+    const failure = await bulkSave(action.patch)
+    if (failure) toast(failure, 'error')
   }
 
   const toggleRow = (id: string) => {
@@ -328,6 +435,65 @@ export default function ResourceTable<F extends string>({ resource, filters, def
 
   const atCap = selected.size >= MAX_BULK_IDS
   const lastPage = Math.max(1, Math.ceil(total / pageSize))
+  // The checkbox and the actions' two cells (one shows below md, the other
+  // from md) besides the data columns.
+  const columnCount = spec.columns.length + 3
+  /**
+   * Nothing in the section at all, as opposed to nothing in this view. The
+   * All tab's count says so when there are tabs; a queue that opens on a
+   * preset (Reports on Open) would otherwise say "Nothing matches this
+   * filter" with nothing anywhere for it to match.
+   */
+  const sectionEmpty = !search && (filter === '' || counts[''] === 0)
+  const empty = !loading && !error && rows.length === 0
+
+  /**
+   * A row's actions. Drawn in the first column on a phone and the last from
+   * md: at the end of a table that scrolls sideways they sat off screen at
+   * 390px on every section with more than three columns. One line, never
+   * wrapped: wrapped, they stacked and made every phone row three buttons
+   * tall.
+   */
+  const rowActions = (row: Row) => (
+    <div className="flex flex-nowrap gap-1 md:justify-end">
+      {/* Navigations, before the field-changing actions. */}
+      {spec.rowLinks?.map(link => (
+        <ButtonLink
+          key={link.label}
+          href={link.href(row)}
+          title={link.title}
+          aria-label={link.title}
+          variant="ghost"
+          size="sm"
+          className={ROW_ACTION}
+        >
+          {link.label}
+        </ButtonLink>
+      ))}
+      {spec.quickActions
+        ?.filter(a => !a.when || a.when(row))
+        .map(a => (
+          <Button
+            key={a.label}
+            onClick={() => quickSave(String(row.id), a.patch)}
+            disabled={busy}
+            variant="ghost"
+            size="sm"
+            className={`${ROW_ACTION} ${a.tone === 'primary' ? 'text-success-light!' : ''}`}
+          >
+            {a.label}
+          </Button>
+        ))}
+      <Button variant="ghost" size="sm" className={ROW_ACTION} onClick={() => setEditing(row)}>
+        Edit
+      </Button>
+      {spec.deletable && (
+        <Button variant="ghost" size="sm" className={`${ROW_ACTION} hover:text-brand!`} onClick={() => setConfirming(row)}>
+          Delete
+        </Button>
+      )}
+    </div>
+  )
 
   return (
     <div className={selected.size > 0 ? SELECTION_BAR_ROOM : undefined}>
@@ -339,15 +505,28 @@ export default function ResourceTable<F extends string>({ resource, filters, def
         )}
       />
 
-      <div className="flex flex-wrap items-center gap-3 mb-4">
+      {filters && (
+        <UnderlineTabs
+          label={`Filter ${spec.plural.toLowerCase()}`}
+          tabs={[{ value: '', label: 'All' }, ...filters].map(f => ({
+            href: hrefWith({ filter: filterParam(f.value), page: null }),
+            label: counts[f.value] === undefined ? f.label : `${f.label} ${counts[f.value].toLocaleString('en-US')}`,
+            current: filter === f.value,
+          }))}
+        />
+      )}
+
+      <div className="mb-4 flex flex-wrap items-center gap-3">
         <input
           type="search"
           value={searchInput}
           onChange={e => setSearchInput(e.target.value)}
-          placeholder={`Search ${spec.plural.toLowerCase()}…`}
-          aria-label={`Search ${spec.plural}`}
-          className="flex-1 min-w-[200px] bg-neutral-900 border border-neutral-800 px-3 py-2 text-base sm:text-sm text-white
-                     placeholder:text-neutral-500 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
+          placeholder={`Search ${spec.plural.toLowerCase()}`}
+          aria-label={`Search ${spec.plural.toLowerCase()}`}
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          className={`${toolbarFieldClass()} min-w-[200px] flex-1`}
         />
         <span className="flex items-center gap-2 text-xs text-neutral-500">
           <span id="rows-per-page">Per page</span>
@@ -355,33 +534,13 @@ export default function ResourceTable<F extends string>({ resource, filters, def
             labelledBy="rows-per-page"
             options={PAGE_SIZES.map(n => ({ value: n, label: n }))}
             active={pageSize}
-            onChange={n => { setPageSize(n); setPage(1) }}
+            onChange={n => { setPageSize(n); router.replace(hrefWith({ page: null }), { scroll: false }) }}
           />
         </span>
-        <span className="text-xs text-neutral-500 tabular-nums">
-          {loading ? 'Loading…' : `${total.toLocaleString()} ${total === 1 ? spec.label.toLowerCase() : spec.plural.toLowerCase()}`}
+        <span className="text-xs tabular-nums text-neutral-500">
+          {loading && rows.length === 0 ? <Bar className="h-4 w-16" /> : noun(total)}
         </span>
       </div>
-
-      {filters && (
-        <div className="flex flex-wrap gap-2 mb-4">
-          {[{ value: '', label: 'All' }, ...filters].map(f => (
-            <FilterPill
-              key={f.value}
-              pressed={filter === f.value}
-              onClick={() => { setFilter(f.value); setPage(1) }}
-            >
-              {f.label}
-            </FilterPill>
-          ))}
-        </div>
-      )}
-
-      {error && (
-        <div className="border border-brand/40 bg-brand/10 text-brand-light text-sm px-4 py-3 mb-4">
-          {error}
-        </div>
-      )}
 
       <SelectionBar
         count={selected.size}
@@ -405,111 +564,111 @@ export default function ResourceTable<F extends string>({ resource, filters, def
         )}
       </SelectionBar>
 
-      <div className="border border-neutral-800 overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="bg-neutral-900 text-left">
-              <th className="px-3 py-2 w-px">
-                <input
-                  ref={headerCheckbox}
-                  type="checkbox"
-                  checked={allOnPageSelected}
-                  onChange={togglePage}
-                  disabled={rows.length === 0}
-                  aria-label={allOnPageSelected ? 'Deselect this page' : 'Select this page'}
-                  className="w-4 h-4 accent-brand align-middle disabled:opacity-30"
-                />
-              </th>
-              {spec.columns.map(col => (
-                <th key={col} className="px-3 py-2 font-medium text-neutral-400 text-xs uppercase tracking-wide whitespace-nowrap">
-                  {humanize(col)}
+      {error ? (
+        <SectionError className="border border-neutral-800 py-12" message={error} onRetry={load} />
+      ) : empty ? (
+        // In place of the table rather than in a row of it: a row spans the
+        // full scrolling width, so on a phone its message sat off to the right.
+        <EmptyState
+          size="compact"
+          message={search
+            ? `No ${spec.plural.toLowerCase()} match “${search}”`
+            : sectionEmpty
+              ? `No ${spec.plural.toLowerCase()} yet`
+              : 'Nothing matches this filter'}
+        />
+      ) : (
+        // Scrolls sideways inside its own border, so the page itself never does.
+        <div className="overflow-x-auto overscroll-x-contain border border-neutral-800">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="bg-neutral-900 text-left">
+                <th className="w-px px-3 py-2">
+                  {/* The label is the 44px target around the 20px box. */}
+                  <label className="-m-3 flex cursor-pointer p-3">
+                    <input
+                      ref={headerCheckbox}
+                      type="checkbox"
+                      checked={allOnPageSelected}
+                      onChange={togglePage}
+                      disabled={rows.length === 0}
+                      aria-label={allOnPageSelected ? 'Clear this page' : 'Select this page'}
+                      className={checkboxClass}
+                    />
+                  </label>
                 </th>
-              ))}
-              <th className="px-3 py-2 w-px" />
-            </tr>
-          </thead>
-          <tbody>
-            {loading && rows.length === 0 && (
-              <tr><td colSpan={spec.columns.length + 2} className="px-3 py-10 text-center text-neutral-500">Loading…</td></tr>
-            )}
-            {!loading && rows.length === 0 && (
-              <tr>
-                <td colSpan={spec.columns.length + 2} className="px-3 py-10 text-center text-neutral-500">
-                  {search ? `No ${spec.plural.toLowerCase()} match “${search}”` : `No ${spec.plural.toLowerCase()} yet`}
-                </td>
-              </tr>
-            )}
-            {rows.map(row => {
-              const id = String(row.id)
-              const isSelected = selected.has(id)
-              return (
-              <tr
-                key={id}
-                className={`border-t border-neutral-900 ${isSelected ? 'bg-neutral-800/40' : 'hover:bg-neutral-900/50'}`}
-              >
-                <td className="px-3 py-2 align-middle">
-                  <input
-                    type="checkbox"
-                    checked={isSelected}
-                    onChange={() => toggleRow(id)}
-                    // Only the ticked box is disabled at the cap; an already
-                    // selected row can always be unticked to make room.
-                    disabled={atCap && !isSelected}
-                    aria-label={`Select ${spec.label.toLowerCase()}`}
-                    className="w-4 h-4 accent-brand align-middle disabled:opacity-30"
-                  />
-                </td>
+                <th className="w-px px-3 py-2 md:hidden">
+                  <span className="sr-only">Actions</span>
+                </th>
                 {spec.columns.map(col => (
-                  <td key={col} className="px-3 py-2 align-middle text-neutral-300 max-w-[22rem]">
-                    <Cell column={col} row={row} />
-                  </td>
+                  <th key={col.key} className="whitespace-nowrap px-3 py-2 text-xs font-medium text-neutral-400">
+                    {col.label}
+                  </th>
                 ))}
-                <td className="px-3 py-2 whitespace-nowrap text-right">
-                  {/* Navigations, before the field-changing actions. */}
-                  {spec.rowLinks?.map(link => (
-                    <ButtonLink
-                      key={link.label}
-                      href={link.href(row)}
-                      title={link.title}
-                      aria-label={link.title}
-                      variant="ghost"
-                      size="sm"
-                      className={ROW_ACTION}
-                    >
-                      {link.label}
-                    </ButtonLink>
-                  ))}
-                  {spec.quickActions
-                    ?.filter(a => !a.when || a.when(row))
-                    .map(a => (
-                      <Button
-                        key={a.label}
-                        onClick={() => save(String(row.id), a.patch)}
-                        disabled={busy}
-                        variant="ghost"
-                        size="sm"
-                        className={`${ROW_ACTION} ${a.tone === 'primary' ? 'text-success-light!' : ''}`}
-                      >
-                        {a.label}
-                      </Button>
-                    ))}
-                  <Button variant="ghost" size="sm" className={ROW_ACTION} onClick={() => setEditing(row)}>
-                    Edit
-                  </Button>
-                  {spec.deletable && (
-                    <Button variant="ghost" size="sm" className={`${ROW_ACTION} hover:text-brand!`} onClick={() => setConfirming(row)}>
-                      Delete
-                    </Button>
-                  )}
-                </td>
+                <th className={`hidden w-px px-3 py-2 md:table-cell ${STICKY_ACTIONS} bg-neutral-900`}>
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {loading && rows.length === 0 && Array.from({ length: 5 }).map((_, i) => (
+                <tr key={i} className="border-t border-neutral-900" aria-hidden>
+                  <td colSpan={columnCount} className="px-3 py-3">
+                    <Bar className="h-5 w-full" delay={i * 120} />
+                  </td>
+                </tr>
+              ))}
+              {rows.map(row => {
+                const id = String(row.id)
+                const isSelected = selected.has(id)
+                return (
+                  <tr
+                    key={id}
+                    className={`group border-t border-neutral-900 ${isSelected ? 'bg-neutral-800/40' : 'hover:bg-neutral-900/50'}`}
+                  >
+                    <td className="px-3 py-2 align-middle">
+                      <label className="-m-3 flex cursor-pointer p-3">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleRow(id)}
+                          // Only the ticked box is disabled at the cap; an already
+                          // selected row can always be unticked to make room.
+                          disabled={atCap && !isSelected}
+                          aria-label={`Select ${spec.label.toLowerCase()}`}
+                          className={checkboxClass}
+                        />
+                      </label>
+                    </td>
+                    <td className="px-1 py-1 align-middle md:hidden">{rowActions(row)}</td>
+                    {spec.columns.map(col => (
+                      <td key={col.key} className="max-w-[22rem] px-3 py-2 align-middle text-neutral-300">
+                        <Cell column={col.key} row={row} />
+                      </td>
+                    ))}
+                    <td
+                      className={`hidden whitespace-nowrap px-3 py-2 text-right md:table-cell ${STICKY_ACTIONS} bg-page ${
+                        // The row's tint, drawn over the opaque page color as a
+                        // gradient layer, so the cell matches its row and the
+                        // columns scrolling beneath it stay hidden.
+                        isSelected
+                          ? 'bg-linear-to-r from-neutral-800/40 to-neutral-800/40'
+                          : 'group-hover:bg-linear-to-r group-hover:from-neutral-900/50 group-hover:to-neutral-900/50'
+                      }`}
+                    >
+                      {rowActions(row)}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
 
-      <Pager className="mt-4" page={page} lastPage={lastPage} busy={loading} onPage={setPage} />
+      {!error && (
+        <Pager className="mt-4" page={page} lastPage={lastPage} hrefFor={p => hrefWith({ page: p === 1 ? null : p })} />
+      )}
 
       {editing && (
         <EditRecordModal
@@ -544,13 +703,15 @@ export default function ResourceTable<F extends string>({ resource, filters, def
       {confirmingBulkAction && (
         <ConfirmDialog
           open
-          title={`${confirmingBulkAction.label} ${selected.size} ${selected.size === 1 ? spec.label.toLowerCase() : spec.plural.toLowerCase()}?`}
+          title={`${confirmingBulkAction.label}: ${noun(selected.size)}?`}
           confirmLabel={`${confirmingBulkAction.label} ${selected.size}`}
           busyLabel="Applying…"
           // Left open when the request fails, so the toast explaining why sits
           // next to the action that produced it.
           onConfirm={async () => {
-            if (await bulkSave(confirmingBulkAction.patch)) setConfirmingBulkAction(null)
+            const failure = await bulkSave(confirmingBulkAction.patch)
+            if (failure) toast(failure, 'error')
+            else setConfirmingBulkAction(null)
           }}
           onClose={() => setConfirmingBulkAction(null)}
         >
@@ -579,6 +740,18 @@ export default function ResourceTable<F extends string>({ resource, filters, def
   )
 }
 
+/** What deleting a record of this section takes with it, said before it goes. */
+function deleteConsequence(resource: ResourceName): string | null {
+  switch (resource) {
+    case 'photos': return 'The original, medium and thumbnail files are deleted from storage too.'
+    case 'users': return 'This also removes their photos, albums, comments and likes, and the image files behind them.'
+    case 'cameras':
+    case 'films':
+    case 'labs': return 'Photos that name it keep their other details but lose the link.'
+    default: return null
+  }
+}
+
 /**
  * Confirms a batch deletion by asking for the count to be typed back.
  *
@@ -586,11 +759,6 @@ export default function ResourceTable<F extends string>({ resource, filters, def
  * screen and names what is about to go. A selection does not: it is a number,
  * possibly gathered across several pages, and every one of these takes storage
  * with it. Typing the count is the one thing that cannot be done by reflex.
- *
- * Built on ConfirmDialog rather than its own overlay. Both dialogs in this file
- * used to draw their own, which meant they were the two dialogs on the site
- * where Escape did nothing, the page behind kept scrolling and focus never
- * came back to where it started.
  */
 function ConfirmBulkDelete({
   resource, count, onCancel, onConfirm,
@@ -601,40 +769,38 @@ function ConfirmBulkDelete({
   onConfirm: () => void | Promise<void>
 }) {
   const spec: ResourceSpec = ADMIN_RESOURCES[resource]
+  const noun = plural(count, spec.label.toLowerCase(), spec.plural.toLowerCase())
   const [typed, setTyped] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
   const expected = String(count)
+  const consequence = deleteConsequence(resource)
 
   return (
     <ConfirmDialog
       open
-      title={`Delete ${count} ${count === 1 ? spec.label.toLowerCase() : spec.plural.toLowerCase()}?`}
-      confirmLabel={`Delete ${count}`}
+      title={`Delete ${noun}?`}
+      confirmLabel={`Delete ${noun}`}
       busyLabel="Deleting…"
       confirmDisabled={typed.trim() !== expected}
       initialFocus={inputRef}
       onConfirm={onConfirm}
       onClose={onCancel}
     >
-      <p className="text-brand-light mb-4">
-        {resource === 'photos' && 'The original, medium and thumbnail files are deleted from storage too. '}
-        {resource === 'users' && 'This also removes their photos, albums, comments and likes, and the image files behind them. '}
-        This cannot be undone.
+      <p className="mb-4">
+        {consequence && `${consequence} `}This cannot be undone.
       </p>
 
-      <label className="block">
-        <span className="text-xs uppercase tracking-wide text-neutral-500">
-          Type <span className="text-white font-mono">{expected}</span> to confirm
-        </span>
-        <input
-          ref={inputRef}
-          value={typed}
-          onChange={e => setTyped(e.target.value)}
-          inputMode="numeric"
-          className="mt-1 w-full bg-neutral-950 border border-neutral-800 px-3 py-2 text-base sm:text-sm text-white
-                     focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
-        />
-      </label>
+      <FieldLabel htmlFor="bulk-delete-count">
+        Type <span className="font-mono text-white">{expected}</span> to confirm
+      </FieldLabel>
+      <FieldInput
+        id="bulk-delete-count"
+        ref={inputRef}
+        value={typed}
+        onChange={e => setTyped(e.target.value)}
+        inputMode="numeric"
+        autoComplete="off"
+      />
     </ConfirmDialog>
   )
 }
@@ -652,39 +818,53 @@ function relativeDate(date: Date): string {
   return formatDate(date)
 }
 
-function humanize(column: string): string {
-  if (column === 'madeBy') return 'Made by'
-  return column
-    .replace(/([A-Z])/g, ' $1')
-    .replace(/^./, c => c.toUpperCase())
-    .trim()
+/** A report's status, in its tone. Words carry it; the color only repeats them. */
+const STATUS_TONE: Record<string, string> = {
+  OPEN: 'text-brand-light',
+  RESOLVED: 'text-success-light',
+  DISMISSED: 'text-neutral-500',
 }
 
 /** Renders one cell, with the few columns that need more than text. */
 function Cell({ column, row }: { column: string; row: Row }) {
   const value = row[column]
 
-  // A comment's photo, as a thumbnail linking to it.
-  if (column === 'photoThumb' && typeof value === 'string') {
+  // What a comment is on: the photo's thumbnail and caption, one link.
+  if (column === 'photo' && typeof value === 'string') {
     return (
-      <Link href={`/photos/${row.photoId}`} target="_blank" className="block w-10 h-10 relative bg-neutral-900">
-        <Image src={value} alt="" fill sizes="40px" className="object-cover" />
+      <Link href={`/photos/${row.photoId}`} target="_blank" className="flex items-center gap-2 hover:text-white" title={value}>
+        {typeof row.photoThumb === 'string' && (
+          <span className="relative block h-10 w-10 shrink-0 bg-neutral-900">
+            <Image unoptimized src={row.photoThumb} alt="" fill sizes="40px" className="object-contain" />
+          </span>
+        )}
+        <span className="min-w-0 truncate">{value}</span>
       </Link>
     )
   }
 
-  // What a comment or note is about, named rather than identified.
-  if ((column === 'photo' || column === 'about') && typeof value === 'string') {
-    const href = column === 'photo' ? `/photos/${row.photoId}` : row.aboutHref
+  // What a note is about, named rather than identified.
+  if (column === 'about' && typeof value === 'string') {
+    const href = row.aboutHref
     return typeof href === 'string'
       ? <Link href={href} target="_blank" className="block truncate hover:text-white" title={value}>{value}</Link>
-      : <span className="text-neutral-500 italic">{value}</span>
+      : <span className="italic text-neutral-500">{value}</span>
   }
 
+  // Community photos are served as stored, never through the optimizer (see
+  // src/lib/photoImage.ts and next.config.ts), the way Your photos and Find
+  // draw them. Optimized, a private thumb's address or the storage host's
+  // thumbs/ folder is refused by the image config and the page fails to load.
   if (column === 'thumbnail' && typeof value === 'string') {
+    const caption = typeof row.caption === 'string' && row.caption.trim() ? row.caption.trim() : null
     return (
-      <Link href={`/photos/${row.id}`} target="_blank" className="block w-12 h-12 relative bg-neutral-900">
-        <Image src={value} alt="" fill sizes="48px" className="object-cover" />
+      <Link
+        href={`/photos/${row.id}`}
+        target="_blank"
+        aria-label={caption ? `Open photo: ${caption.slice(0, 80)}` : 'Open photo'}
+        className="relative block h-12 w-12 bg-neutral-900"
+      >
+        <Image unoptimized src={value} alt="" fill sizes="48px" className="object-contain" />
       </Link>
     )
   }
@@ -709,16 +889,25 @@ function Cell({ column, row }: { column: string; row: Row }) {
   // that is marked. The public pages do the reverse.
   if (column === 'sources' && typeof value === 'number') {
     return value === 0
-      ? <span className="text-brand-light">none</span>
-      : <span className="text-neutral-400 tabular-nums">{value}</span>
+      ? <span className="text-brand-light">None</span>
+      : <span className="tabular-nums text-neutral-400">{value}</span>
   }
 
+  // The account, with its email under it rather than in a column of its own.
   if (column === 'username' && typeof value === 'string') {
-    return <Link href={`/${value}`} target="_blank" className={textLinkClass}>@{value}</Link>
+    return (
+      <span className="block min-w-0">
+        <Link href={`/${value}`} target="_blank" className={`${textLinkClass} ${touchLink}`}>@{value}</Link>
+        {typeof row.email === 'string' && (
+          <span className="block truncate text-xs text-neutral-500" title={row.email}>{row.email}</span>
+        )}
+      </span>
+    )
   }
 
   if (column === 'owner' && typeof value === 'string') {
-    return <Link href={`/${value}`} target="_blank" className="hover:text-white">@{value}</Link>
+    // 44px under a finger, as every link standing alone in a cell is.
+    return <Link href={`/${value}`} target="_blank" className={`hover:text-white ${touchLink}`}>@{value}</Link>
   }
 
   // A report's summary is the fastest way in: click it and you are looking at
@@ -727,12 +916,11 @@ function Cell({ column, row }: { column: string; row: Row }) {
     const href = row.targetHref
     return typeof href === 'string'
       ? <Link href={href} target="_blank" className="block truncate hover:text-white" title={value}>{value}</Link>
-      : <span className="text-neutral-500 italic">{value}</span>
+      : <span className="italic text-neutral-500">{value}</span>
   }
 
   if (column === 'status' && typeof value === 'string') {
-    const tone = value === 'OPEN' ? 'text-brand-light' : value === 'RESOLVED' ? 'text-success-light' : 'text-neutral-500'
-    return <span className={`text-xs uppercase tracking-wide ${tone}`}>{displayValue(column, value)}</span>
+    return <span className={STATUS_TONE[value] ?? 'text-neutral-400'}>{displayValue(column, value)}</span>
   }
 
   // Any other column with a known vocabulary reads as words, not codes.
@@ -754,10 +942,10 @@ function Cell({ column, row }: { column: string; row: Row }) {
 
   if (column.endsWith('At') && typeof value === 'string') {
     const date = new Date(value)
-    // "3 days ago" is what you actually want to know when triaging a queue;
-    // the exact timestamp stays available on hover for when you need it.
+    // "3 days ago" is what you want to know when triaging a queue; the exact
+    // timestamp stays available on hover for when you need it.
     return (
-      <span className="text-neutral-500 whitespace-nowrap" title={date.toLocaleString()}>
+      <span className="whitespace-nowrap text-neutral-500" title={formatDateTime(date)}>
         {relativeDate(date)}
       </span>
     )
@@ -787,63 +975,49 @@ function ConfirmDelete({
   onCancel: () => void
   onConfirm: () => void | Promise<void>
 }) {
-  // Widened from the const-asserted literal: the table treats every resource
-  // the same way, and optional members like quickActions are only visible
-  // through the interface.
   const spec: ResourceSpec = ADMIN_RESOURCES[resource]
   const label = String(row.username ?? row.name ?? row.caption ?? row.content ?? row.id ?? '')
-  // Removing an account takes its photos, likes and comments with it, and a
-  // camera or film stock is referenced by other people's uploads.
+  // Removing an account takes its photos, likes and comments with it.
   const heavy = resource === 'users'
   const [typed, setTyped] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
   const expected = String(row.username ?? row.id ?? '')
+  const consequence = deleteConsequence(resource)
 
   return (
     <ConfirmDialog
       open
       title={`Delete this ${spec.label.toLowerCase()}?`}
-      confirmLabel="Delete"
+      confirmLabel={`Delete ${spec.label.toLowerCase()}`}
       busyLabel="Deleting…"
       confirmDisabled={heavy && typed !== expected}
       initialFocus={heavy ? inputRef : undefined}
       onConfirm={onConfirm}
       onClose={onCancel}
     >
-      <p className="mb-4 break-words">
-        <span className="text-neutral-300">{label.slice(0, 140) || '(untitled)'}</span>
-      </p>
+      <p className="mb-4 break-words text-neutral-300">{label.slice(0, 140) || 'Untitled'}</p>
 
-      {resource === 'users' && (
-        <p className="text-brand-light mb-4">
-          This also removes their photos, albums, comments and likes, and the image files behind them.
-          It cannot be undone.
-        </p>
-      )}
-      {(resource === 'cameras' || resource === 'films' || resource === 'labs') && (
+      {consequence && (
         <p className="mb-4">
-          Photos referencing this will keep their other details but lose the link.
-        </p>
-      )}
-      {resource === 'photos' && (
-        <p className="mb-4">
-          The original, medium and thumbnail files are deleted from storage too.
+          {consequence}{heavy && ' This cannot be undone.'}
         </p>
       )}
 
       {heavy && (
-        <label className="block">
-          <span className="text-xs uppercase tracking-wide text-neutral-500">
-            Type <span className="text-white font-mono">{expected}</span> to confirm
-          </span>
-          <input
+        <>
+          <FieldLabel htmlFor="delete-confirm">
+            Type <span className="font-mono text-white">{expected}</span> to confirm
+          </FieldLabel>
+          <FieldInput
+            id="delete-confirm"
             ref={inputRef}
             value={typed}
             onChange={e => setTyped(e.target.value)}
-            className="mt-1 w-full bg-neutral-950 border border-neutral-800 px-3 py-2 text-base sm:text-sm text-white
-                       focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
           />
-        </label>
+        </>
       )}
     </ConfirmDialog>
   )

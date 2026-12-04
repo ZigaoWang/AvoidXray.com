@@ -2,13 +2,13 @@
  * The label above a form control. One component for every form on the site.
  *
  * There were eight different label styles and three different ways of marking
- * a field required — "(required)" in gray, a bare "*", and nothing at all
+ * a field required: "(required)" in gray, a bare "*", and nothing at all
  * beyond the HTML attribute. This is the single answer: sentence case, and a
  * red asterisk for required, which is what a reader already knows how to read.
  *
  * The asterisk is decorative, so it is hidden from assistive technology and
  * the word "required" is announced instead. The control itself should still
- * carry `required` — this only communicates the requirement visually.
+ * carry `required`; this only communicates the requirement visually.
  */
 /**
  * The look of the line above a control, for the one case that is neither a
@@ -21,12 +21,19 @@ export const fieldLabelClass = 'block text-xs font-medium text-neutral-400 mb-2'
 export default function FieldLabel({
   children,
   required = false,
+  optional = false,
   hint,
   htmlFor,
   className = '',
 }: {
   children: React.ReactNode
   required?: boolean
+  /**
+   * Marks a field that can be left empty, as "(optional)". The one way every
+   * form says it; the album form wrote "Optional" while the rest wrote
+   * "(optional)" by hand.
+   */
+  optional?: boolean
   /** Secondary note shown after the label, e.g. "comma separated". */
   hint?: React.ReactNode
   htmlFor?: string
@@ -46,6 +53,7 @@ export default function FieldLabel({
           <span className="sr-only"> (required)</span>
         </>
       )}
+      {optional && <span className="ml-1.5 font-normal text-neutral-500">(optional)</span>}
       {hint && <span className="ml-1.5 font-normal text-neutral-500">{hint}</span>}
     </label>
   )

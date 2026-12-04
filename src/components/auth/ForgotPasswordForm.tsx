@@ -1,80 +1,122 @@
 'use client'
 
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import FieldLabel from '@/components/ui/FieldLabel'
-import { fieldClass } from '@/components/ui/Field'
+import { FieldError, FieldInput } from '@/components/ui/Field'
 import Button from '@/components/ui/Button'
 import { textLinkClass } from '@/components/ui/TextLink'
+import { touchLink } from '@/components/ui/touch'
 import Alert from '@/components/ui/Alert'
+import { apiErrorMessage } from '@/lib/apiError'
+import AuthNotice from './AuthNotice'
 
-export default function ForgotPasswordForm() {
-  const [email, setEmail] = useState('')
+const OFFLINE = 'Could not reach the server. Check your connection and try again.'
+
+function ForgotPasswordFields() {
+  // Carried over from the sign-in form, so the address is not typed twice.
+  const searchParams = useSearchParams()
+  const [email, setEmail] = useState(() => searchParams.get('email') ?? '')
   const [loading, setLoading] = useState(false)
   const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
+  const [fieldError, setFieldError] = useState('')
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const send = async () => {
     setLoading(true)
     setError('')
     try {
-      // The response is deliberately not inspected for whether the address
-      // exists — the endpoint answers the same either way, so that this form
-      // cannot be used to find out who has an account here.
-      await fetch('/api/forgot-password', {
+      // A 2xx says nothing about whether the address has an account: the
+      // endpoint answers the same either way. Anything else is a real refusal,
+      // usually the rate limit, and is shown.
+      const res = await fetch('/api/forgot-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email: email.trim() }),
       })
-      setSent(true)
+      if (res.ok) setSent(true)
+      else setError(await apiErrorMessage(res, 'Could not send the link. Try again shortly.'))
     } catch {
-      // Previously unhandled: a dropped connection left the button on
-      // "Sending…" and then claimed the mail had been sent.
-      setError('Could not reach the server. Check your connection and try again.')
+      setError(OFFLINE)
     } finally {
       setLoading(false)
     }
   }
 
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!/^[^\s@]+@[^\s@]+$/.test(email.trim())) {
+      setFieldError('Enter an email address, like name@example.com')
+      document.getElementById('forgot-email')?.focus()
+      return
+    }
+    send()
+  }
+
   if (sent) {
     return (
-      <div role="status">
-        <p className="mb-2 text-lg font-medium text-white">Check your email</p>
-        <p className="mb-6 text-neutral-400">
-          If an account exists for <span className="text-white">{email}</span>, a reset link is on its
-          way. The link expires in an hour.
+      <AuthNotice
+        title="Check your email"
+        actions={
+          <>
+            {error && <Alert>{error}</Alert>}
+            <Button onClick={send} disabled={loading} variant="outline" size="lg" fullWidth>
+              {loading ? 'Sending…' : 'Send the link again'}
+            </Button>
+            <p className="text-sm text-neutral-500">
+              Wrong address?{' '}
+              <button type="button" onClick={() => { setSent(false); setError('') }} className={`${textLinkClass} ${touchLink}`}>
+                Use a different one
+              </button>
+            </p>
+          </>
+        }
+      >
+        <p>
+          If <span className="text-white">{email.trim()}</span> has an account, a link to set a new password is on its
+          way. It works for an hour.
         </p>
-        <p className="text-sm text-neutral-500">
-          <Link href="/login" className={textLinkClass}>
-            Back to sign in
-          </Link>
-        </p>
-      </div>
+      </AuthNotice>
     )
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      {error && <Alert>{error}</Alert>}
-
+    <form onSubmit={handleSubmit} noValidate className="space-y-4">
       <div>
         <FieldLabel htmlFor="forgot-email" required>Email</FieldLabel>
-        <input
+        <FieldInput
           id="forgot-email"
           type="email"
+          inputMode="email"
           autoComplete="email"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          maxLength={254}
           value={email}
-          onChange={e => setEmail(e.target.value)}
-          className={fieldClass}
-          required
+          onChange={e => { setEmail(e.target.value); setFieldError('') }}
+          aria-invalid={fieldError ? true : undefined}
+          aria-describedby={fieldError ? 'forgot-email-error' : undefined}
         />
+        {fieldError && <FieldError id="forgot-email-error">{fieldError}</FieldError>}
       </div>
 
-      <Button type="submit" disabled={loading} fullWidth className="mt-6">
-        {loading ? 'Sending…' : 'Send reset link'}
+      {error && <Alert className="mt-6">{error}</Alert>}
+
+      <Button type="submit" size="lg" disabled={loading} fullWidth className="mt-6">
+        {loading ? 'Sending…' : 'Send link'}
       </Button>
     </form>
+  )
+}
+
+/** Suspense, because it reads the query string. */
+export default function ForgotPasswordForm() {
+  return (
+    <Suspense fallback={<div className="h-40" />}>
+      <ForgotPasswordFields />
+    </Suspense>
   )
 }
 
@@ -83,7 +125,7 @@ export function ForgotPasswordFooter() {
   return (
     <p>
       Remembered it?{' '}
-      <Link href="/login" className={textLinkClass}>
+      <Link href="/login" className={`${textLinkClass} ${touchLink}`}>
         Sign in
       </Link>
     </p>

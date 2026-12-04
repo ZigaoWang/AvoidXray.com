@@ -10,17 +10,18 @@ import { enforceLimit } from '@/lib/rateLimit'
 import { LIMITS } from '@/lib/rateLimitPolicy'
 import { ALBUM_NAME_MAX, ALBUM_DESCRIPTION_MAX } from '@/lib/validation'
 import { hasBlockedWords, blockedWordsMessage } from '@/lib/wordFilter'
+import { MAX_ALBUM_ORDER_IDS } from '@/lib/albumLimits'
 
 /**
  * Upper bound on the membership rows GET returns.
  *
  * The nested read carried no LIMIT, so asking for an album meant hydrating
- * every photo in it. Twice what a single write may add (MAX_ALBUM_PHOTO_IDS),
+ * every photo in it. The same bound as the order endpoint (MAX_ALBUM_ORDER_IDS),
  * and well past the largest album on the site — an album beyond this would be
  * edited against a truncated list, so it is the number to revisit if albums
  * that size ever appear.
  */
-const ALBUM_PHOTOS_MAX = 1000
+const ALBUM_PHOTOS_MAX = MAX_ALBUM_ORDER_IDS
 
 // GET /api/albums/[id] - Get album details
 export async function GET(

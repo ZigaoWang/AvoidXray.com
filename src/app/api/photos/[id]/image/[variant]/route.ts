@@ -4,6 +4,7 @@ import { currentUserId } from '@/lib/admin/auth'
 import { canOpenPhotoPage } from '@/lib/photoVisibility'
 import { publicObjectUrl, signedObjectUrl, signedUrlWindowEnd } from '@/lib/oss'
 import type { PhotoVariant } from '@/lib/photoStorage'
+import { originalDownloadName } from '@/lib/originalDownloadName'
 
 /**
  * One version of a photo, for a viewer allowed to see it.
@@ -34,7 +35,8 @@ export async function GET(
     select: {
       kind: true, userId: true, uploadComplete: true, visibility: true, screening: true, deletedAt: true,
       imagesPublic: true, originalKey: true, thumbKey: true, mediumKey: true, largeKey: true,
-      originalFilename: true,
+      originalFilename: true, takenDate: true, createdAt: true,
+      user: { select: { username: true } },
     },
   })
   if (!photo) return notFound()
@@ -44,7 +46,11 @@ export async function GET(
 
   if (variant === 'original') {
     if (!isOwner || !photo.originalKey) return notFound()
-    const url = await signedObjectUrl(photo.originalKey, { download: photo.originalFilename ?? undefined })
+    const download = originalDownloadName({
+      id, username: photo.user?.username ?? 'photo', originalFilename: photo.originalFilename,
+      originalKey: photo.originalKey, takenDate: photo.takenDate, createdAt: photo.createdAt,
+    })
+    const url = await signedObjectUrl(photo.originalKey, { download })
     return redirect(url)
   }
 

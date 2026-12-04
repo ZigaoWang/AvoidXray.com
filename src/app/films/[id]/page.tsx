@@ -1,9 +1,7 @@
 import { prisma } from '@/lib/db'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import Image from 'next/image'
 import Header from '@/components/Header'
-import SuggestEditButton from '@/components/SuggestEditButton'
 import MasonryGrid from '@/components/MasonryGrid'
 import SamplePhotosHeader from '@/components/SamplePhotosHeader'
 import CommunityNotes from '@/components/CommunityNotes'
@@ -14,9 +12,10 @@ import type { Metadata } from 'next'
 import { resolveFilmSlug, lookupFilm, canonicalCameraPath } from '@/lib/seo/resolve'
 import { breadcrumbJsonLd, collectionJsonLd, gearJsonLd } from '@/lib/seo/jsonld'
 import { article, displayName, gearImageAlt } from '@/lib/seo/alt'
+import { plural } from '@/lib/plural'
 import { MIN_PAIR_PHOTOS } from '@/lib/seo/pairs'
 import { photographersPhrase, sampleCountSentence } from '@/lib/seo/hubCopy'
-import GearIdentity from '@/components/GearIdentity'
+import GearHero from '@/components/GearHero'
 import { SITE_URL, comboUrl } from '@/lib/seo/site'
 import { feedScopeQuery } from '@/lib/photoFeed'
 import { scopedFirstPage, toSampleOrder } from '@/lib/feedFirstPage'
@@ -29,7 +28,7 @@ import {
   filmTypeLabel,
 } from '@/lib/filmFields'
 import { usefulAliases } from '@/lib/filmSearch'
-import type { FilmProcess } from '@prisma/client'
+import type { Chromaticity, Polarity } from '@prisma/client'
 import { descriptionParagraphs, summaryFromDescription } from '@/lib/catalogForm'
 import { PUBLIC_PHOTO } from '@/lib/photoVisibility'
 import { hiddenFilter, hiddenUserIds } from '@/lib/blocks'
@@ -37,13 +36,9 @@ import { photoCountsByCamera } from '@/lib/counts'
 import ManufacturerValue from '@/components/ManufacturerValue'
 import { textLinkClass } from '@/components/ui/TextLink'
 import { FilmIcon } from '@/components/ui/EmptyState'
-import SpecChip from '@/components/SpecChip'
-import DetailSpecs from '@/components/DetailSpecs'
-import { MANUFACTURER_EXPLAINER } from '@/lib/manufacturer'
 import Breadcrumb from '@/components/ui/Breadcrumb'
 import GearLinks from '@/components/GearLinks'
 import { noteList } from '@/lib/communityNotes'
-import CollapsibleProse from '@/components/CollapsibleProse'
 import ScopedSearch from '@/components/ScopedSearch'
 import PageShell from '@/components/PageShell'
 import PageMain from '@/components/PageMain'
@@ -55,18 +50,23 @@ export const dynamic = 'force-dynamic'
 
 type Params = { params: Promise<{ id: string }> }
 
-/** "35mm, C-41, ISO 200" — the spec string used in titles. */
-function specString(film: {
+/**
+ * What the stock is, from its own fields, for a stock with no description
+ * yet: "Kodak Gold 200 is a color negative film rated at ISO 200, sold in
+ * 35mm and 120." The page and its metadata print the same sentence.
+ */
+function generatedSummary(name: string, film: {
   format: string[]
-  process: FilmProcess | null
   iso: number | null
+  chromaticity: Chromaticity | null
+  polarity: Polarity | null
 }): string {
-  const specs = [
-    film.format.join('/') || null,
-    filmProcessLabel(film.process),
-    film.iso ? `ISO ${film.iso}` : null,
-  ].filter(Boolean)
-  return specs.length ? ` (${specs.join(', ')})` : ''
+  const typeLabel = filmTypeLabel(film.chromaticity, film.polarity)?.toLowerCase()
+  const kind = typeLabel ? `${typeLabel} film` : 'film'
+  return `${name} is ${article(kind)} ${kind}` +
+    (film.iso ? ` rated at ISO ${film.iso}` : '') +
+    (film.format.length > 0 ? `, sold in ${film.format.join(' and ')}` : '') +
+    '.'
 }
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
@@ -86,17 +86,14 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   })
   const photoCount = byPhotographer.reduce((sum, row) => sum + row._count._all, 0)
 
-  const title = `${name} Sample Photos`
+  const title = `${name} sample photos`
 
   // The summary exists for this: a link preview and a search result want the
   // sentence that says what the thing is. Where a stock has no summary yet,
-  // the record's own columns stand in for it.
-  const typeLabel = filmTypeLabel(filmStock.chromaticity, filmStock.polarity)?.toLowerCase()
-  const kind = typeLabel ? `${typeLabel} film` : 'film stock'
+  // the record's own columns stand in for it, as on the page.
   const description = [
     sampleCountSentence(name, photoCount, byPhotographer.length),
-    summaryFromDescription(filmStock.description) ??
-      `${name} is ${article(kind)} ${kind}${specString(filmStock)}.`,
+    summaryFromDescription(filmStock.description) ?? generatedSummary(name, filmStock),
   ]
     .filter(Boolean)
     .join(' ')
@@ -263,6 +260,9 @@ export default async function FilmDetailPage({
   const displayDescription = filmStock.description
   // Derived, not stored. See the camera page.
   const leadSentence = summaryFromDescription(displayDescription)
+  // A stock with no description shows the sentence its own fields make, as
+  // plain copy, and nothing that says a description is missing.
+  const summary = leadSentence ?? (displayDescription ? null : generatedSummary(name, filmStock))
   const canonicalPath = `/films/${filmStock.slug ?? filmStock.id}`
 
   // Aliases that add something the name does not already say.
@@ -314,22 +314,14 @@ export default async function FilmDetailPage({
       // that disappears on the common case makes "not confirmed" and "never
       // filled in" look like the same thing, and they are different claims.
       label: 'Manufacturer',
+      // No explainer under it. It printed on every stock whose brand is not
+      // the maker; the value and its qualifier say what is known.
       value: (
-        <>
-          <ManufacturerValue
-            status={filmStock.manufacturerStatus}
-            brandName={brandName}
-            manufacturerName={manufacturerName}
-          />
-          {/* Explained only where there is something to explain. On a stock
-              whose brand coats its own film the row reads as the name under
-              the name, and needs no essay. */}
-          {filmStock.manufacturerStatus !== 'SAME_AS_BRAND' && (
-            <span className="mt-1 block text-xs leading-relaxed text-neutral-500">
-              {MANUFACTURER_EXPLAINER}
-            </span>
-          )}
-        </>
+        <ManufacturerValue
+          status={filmStock.manufacturerStatus}
+          brandName={brandName}
+          manufacturerName={manufacturerName}
+        />
       ),
     },
     ...(variants.length > 0
@@ -400,12 +392,12 @@ export default async function FilmDetailPage({
         data={[
           breadcrumbJsonLd([
             { name: 'Home', path: '/' },
-            { name: 'Film stocks', path: '/films' },
+            { name: 'Films', path: '/films' },
             { name, path: canonicalPath },
           ]),
           collectionJsonLd({
             name: `Photos shot on ${name}`,
-            description: `${totalPhotos} film photographs shot on ${name}.`,
+            description: `${plural(totalPhotos, 'photo')} shot on ${name}.`,
             path: canonicalPath,
             photos: initialPhotos,
             totalPhotos,
@@ -414,7 +406,7 @@ export default async function FilmDetailPage({
               name,
               description:
                 displayDescription ||
-                `${name} film stock. ${totalPhotos} sample photographs shot by the AvoidXray community.`,
+                `${name} film. ${plural(totalPhotos, 'sample photo')} shot by the AvoidXray community.`,
               path: canonicalPath,
               imageUrl: displayImage,
               category: 'Photographic film',
@@ -425,107 +417,29 @@ export default async function FilmDetailPage({
       />
 
       <PageMain>
-        <Breadcrumb trail={[{ href: '/', label: 'Home' }, { href: '/films', label: 'Film stocks' }]} current={name} />
+        <Breadcrumb trail={[{ href: '/', label: 'Home' }, { href: '/films', label: 'Films' }]} current={name} />
 
-        {/* Hero Section */}
-        <div className="bg-gradient-to-br from-neutral-900 to-neutral-950 border border-neutral-800 overflow-hidden mb-8">
-          <div className="flex flex-col md:flex-row">
-            <div className="w-full md:w-2/5 lg:w-1/3 bg-neutral-900/50 flex items-center justify-center min-h-[200px] p-6 md:p-0">
-              {displayImage ? (
-                <div className="relative w-full h-full min-h-[200px]">
-                  <Image
-                    src={displayImage}
-                    alt={gearImageAlt(filmStock, 'film')}
-                    fill
-                    className="object-contain"
-                    priority
-                  sizes="(max-width: 768px) 100vw, (max-width: 1024px) 40vw, (max-width: 1280px) 33vw, 410px" />
-                </div>
-              ) : (
-                <div className="w-full aspect-[4/3] flex items-center justify-center text-neutral-700">
-                  <FilmIcon size={24} />
-                </div>
-              )}
-            </div>
-
-            <div className="flex-1 p-6 md:p-8 flex flex-col justify-between">
-              <div>
-                {/* The brand from the relation rather than the text column:
-                    it is the one that is always set, and it is the name the
-                    manufacturer row below compares against. */}
-                <GearIdentity as="h1" variant="hero" gear={{ ...filmStock, brand: brandName }} />
-
-                <div className="flex flex-wrap items-center gap-2 mb-4">
-                  {specs.map((s) => (
-                    <SpecChip key={s.label} label={s.showLabel ? s.label : undefined}>
-                      {s.value}
-                    </SpecChip>
-                  ))}
-                  <span className="text-xs text-neutral-500">{totalPhotos} {totalPhotos === 1 ? 'photo' : 'photos'}</span>
-                </div>
-
-                {/* The stock's own description. Keywords for search live in the
-                    title, meta description and structured data, which readers
-                    never see — not in body copy written at the crawler. */}
-                {/* The summary leads and the description follows it. They do
-                    different jobs: this one answers "what is this" for someone
-                    who has never heard of it, which is also why it is what the
-                    metadata and link previews use instead of a truncated
-                    description. */}
-                {leadSentence && (
-                  <p className="mb-3 text-base leading-relaxed text-neutral-200">{leadSentence}</p>
-                )}
-
-                {displayDescription ? (
-                  <CollapsibleProse paragraphs={descriptionParagraphs(displayDescription, leadSentence)} />
-                ) : (
-                  /* Composed from the record's own columns, and said to be a
-                     stand-in. It used to be drawn exactly like real editorial
-                     copy, with "No description yet" printed a few rows below
-                     it — so the page contradicted itself about whether it had
-                     a description. */
-                  <p className="text-sm italic leading-relaxed text-neutral-500">
-                    No description yet. {name} is a {typeLabel?.toLowerCase() ?? 'film'} stock
-                    {filmStock.iso ? ` rated at ISO ${filmStock.iso}` : ''}
-                    {/* format became an array, and an empty one is still
-                        truthy — this read " in  format" for any stock without
-                        one, and "35mm,120" for any stock with two. */}
-                    {filmStock.format.length > 0 ? ` in ${filmStock.format.join(' and ')} format` : ''}.
-                  </p>
-                )}
-
-                {/* Every claim this page makes about the stock, as one table
-                    under the writing.
-
-                    Six of these rows used to be laid out by hand *above* the
-                    prose — the manufacturer with an 11px essay under it, what
-                    it is sold in, what it is respooled from, what it is sold
-                    as, what it comes loaded in, what else it is called — so a
-                    reader who arrived from a photograph wanting to know what
-                    the stock is crossed five label-and-value pairs to reach
-                    the first sentence, and the writing read as filling between
-                    metadata rather than as a passage. */}
-                <DetailSpecs specs={specRows} />
-              </div>
-
-              <div className="mt-6">
-                {/* The row itself: every claim this page makes about the stock
-                    is a column on it, including the manufacturer pair and the
-                    respool lineage, which were admin-only. */}
-                <SuggestEditButton
-                  type="filmstock"
-                  record={filmStock}
-                  currentImage={displayImage}
-                />
-              </div>
-            </div>
-          </div>
-        </div>
+        {/* The brand from the relation rather than the text column: it is the
+            one that is always set, and it is the name the manufacturer row
+            compares against. */}
+        <GearHero
+          image={{
+            src: displayImage,
+            alt: gearImageAlt(filmStock, 'film'),
+            placeholder: <FilmIcon size={24} />,
+          }}
+          gear={{ ...filmStock, brand: brandName }}
+          chips={specs.map(s => ({ label: s.showLabel ? s.label : undefined, value: s.value }))}
+          summary={summary}
+          paragraphs={descriptionParagraphs(displayDescription, leadSentence)}
+          specs={specRows}
+          suggestEdit={{ type: 'filmstock', record: filmStock, currentImage: displayImage }}
+        />
 
         {/* Cameras this film has been shot with, most used first, as internal
             links into the long-tail combination pages. A pairing too thin to
             have a page of its own links to the camera instead. */}
-        <GearLinks heading="Shot with" items={shotWith} />
+        <GearLinks heading="Cameras" items={shotWith} />
 
         <div className="mb-10">
           <CommunityNotes
@@ -539,16 +453,11 @@ export default async function FilmDetailPage({
         <div>
           <SamplePhotosHeader
             title={`${name} sample photos`}
-            summary={totalPhotos > 0 && (
-              <>
-                {totalPhotos} {totalPhotos === 1 ? 'photo' : 'photos'} from{' '}
-                {photographersPhrase(byPhotographer.length)}
-              </>
-            )}
+            summary={totalPhotos > 0 && `From ${photographersPhrase(byPhotographer.length)}`}
             search={totalPhotos > 0 && <ScopedSearch scope={{ film: filmStock.id, type: 'photos' }} placeholder="Search these photos" />}
+            count={totalPhotos}
             order={order}
             basePath={canonicalPath}
-            total={totalPhotos}
           />
 
           <MasonryGrid
@@ -558,7 +467,7 @@ export default async function FilmDetailPage({
             seed={order === 'random' ? seed : undefined}
             scopeQuery={feedScopeQuery({ filmStockId: filmStock.id })}
             emptyMessage={`No photos shot on ${name} yet`}
-            emptyLink={{ href: `/upload?film=${filmStock.id}`, text: 'Be the first to upload one' }}
+            emptyLink={{ href: `/upload?film=${filmStock.id}`, text: 'Upload photos' }}
           />
         </div>
       </PageMain>

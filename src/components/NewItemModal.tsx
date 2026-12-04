@@ -6,13 +6,15 @@ import type { NewItemPayload } from '@/lib/newItemForm'
 import FieldLabel, { FieldCaption } from '@/components/ui/FieldLabel'
 import { FieldError, FieldHint } from '@/components/ui/Field'
 import Button from '@/components/ui/Button'
-import Modal from '@/components/ui/Modal'
+import Modal, { ModalFooter } from '@/components/ui/Modal'
+import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import CatalogFields from '@/components/CatalogFields'
 import { catalogFields, emptyDraft, type CatalogDraft } from '@/lib/catalogForm'
 import { IMAGE_FILE_ACCEPT } from '@/lib/validation'
 import { isHeic } from '@/lib/previewImage'
 import { focusRing } from '@/components/ui/focus'
 import { displayName } from '@/lib/seo/alt'
+import { plural } from '@/lib/plural'
 import Alert from '@/components/ui/Alert'
 
 /** One entry the catalog already holds that resembles what is being typed. */
@@ -41,8 +43,11 @@ export default function NewItemModal({
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
-  /** A value the form could not read, named against the control that holds it. */
+  /** A value the form could not read, said above the button that found it. */
   const [fieldError, setFieldError] = useState<string | null>(null)
+  /** Required answers a pressed Add found missing, under their fields. */
+  const [missing, setMissing] = useState<Partial<Record<'name' | 'maker' | 'process', string>>>({})
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
   /**
    * Entries already in the catalog that look like the one being typed.
    *
@@ -53,7 +58,7 @@ export default function NewItemModal({
    */
   const [similar, setSimilar] = useState<Suggestion[]>([])
 
-  const typeLabel = type === 'camera' ? 'camera' : 'film stock'
+  const typeLabel = type === 'camera' ? 'camera' : 'film'
   const fieldId = useId()
   const nameRef = useRef<HTMLInputElement>(null)
 
@@ -64,7 +69,21 @@ export default function NewItemModal({
     }
   }, [previewUrl])
 
-  const update = (patch: Partial<CatalogDraft>) => setDraft(d => ({ ...d, ...patch }))
+  const update = (patch: Partial<CatalogDraft>) => {
+    setDraft(d => ({ ...d, ...patch }))
+    // An answer clears the complaint about it.
+    setMissing(m => {
+      const next = { ...m }
+      if ('name' in patch) delete next.name
+      if ('maker' in patch) delete next.maker
+      if ('process' in patch) delete next.process
+      return next
+    })
+  }
+
+  /** Anything typed or chosen. Closing then asks first. */
+  const dirty = Boolean(imageFile) || JSON.stringify(draft) !== JSON.stringify({ ...emptyDraft(), name: initialName })
+  const requestClose = () => (dirty ? setConfirmDiscard(true) : onCancel())
 
   /**
    * Asked on blur rather than on every keystroke: the endpoint scans the whole
@@ -119,15 +138,21 @@ export default function NewItemModal({
   /**
    * The fields the film form marks required really are required: process is
    * NOT NULL in the database, and the create endpoint rejects a request
-   * without a manufacturer it can resolve. Gating the button here means the
-   * requirement is visible before submitting rather than coming back as an
-   * error afterwards. Everything else is a nudge, not a gate.
+   * without a manufacturer it can resolve. Checked on press and said under
+   * each field, rather than a grayed-out button with no reason given.
+   * Everything else is a nudge, not a gate.
    */
-  const missingRequired = type === 'film' && (!draft.process || !draft.maker.trim())
-  const canSubmit = !!draft.name.trim() && !missingRequired && !loading
-
   const handleSubmit = () => {
-    if (!canSubmit) return
+    if (loading) return
+    const required: typeof missing = {}
+    if (!draft.name.trim()) required.name = 'Give it a name'
+    if (type === 'film' && !draft.maker.trim()) required.maker = 'Name the brand on the box'
+    if (type === 'film' && !draft.process) required.process = 'Pick a process'
+    setMissing(required)
+    if (Object.keys(required).length > 0) {
+      if (required.name) nameRef.current?.focus()
+      return
+    }
 
     // The same map the suggest-edit dialog diffs and the same one the create
     // route checks against the allowlist, so a control added to the form
@@ -151,20 +176,16 @@ export default function NewItemModal({
     // Every caller renders this modal only while it is open, so `open` is
     // constant. Escape, the backdrop and the close button are all held shut
     // while the create is in flight, matching the Cancel button beside it.
+    <>
     <Modal
       open
-      onClose={onCancel}
-      busy={loading}
+      onClose={requestClose}
+      busy={loading || confirmDiscard}
       size="lg"
       title={`Add a ${typeLabel}`}
-      description="It goes into the catalog for everyone, so fill in what you know."
       initialFocus={nameRef}
     >
       <div className="p-4 md:p-6">
-        {error && (
-          <Alert className="mb-4">{error}</Alert>
-        )}
-
         <div className="space-y-4 md:space-y-6">
           <CatalogFields
             type={type}
@@ -174,6 +195,7 @@ export default function NewItemModal({
             idPrefix={fieldId}
             nameRef={nameRef}
             onIdentityBlur={findSimilar}
+            errors={missing}
             /* Advisory, not a gate. Somebody adding a body the catalog already
                holds almost always does not know it is there, so showing it is
                the whole fix; the links open in a new tab so a half-filled form
@@ -214,16 +236,14 @@ export default function NewItemModal({
                               {displayName(item) ?? item.name}
                             </span>
                             <span className="block text-xs text-neutral-500">
-                              {item.photoCount} {item.photoCount === 1 ? 'photo' : 'photos'}
+                              {plural(item.photoCount, 'photo')}
+                              <span className="sr-only"> (opens in a new tab)</span>
                             </span>
                           </span>
                         </a>
                       </li>
                     ))}
                   </ul>
-                  <p className="mt-3 text-xs text-neutral-500">
-                    If none of these is it, carry on below.
-                  </p>
                 </div>
               )
             }
@@ -262,18 +282,29 @@ export default function NewItemModal({
             </div>
           )}
 
-          {fieldError && <FieldError>{fieldError}</FieldError>}
-
-          <div className="flex gap-3 pt-2">
-            <Button onClick={handleSubmit} disabled={!canSubmit} className="flex-1">
-              {loading ? 'Adding…' : `Add ${typeLabel}`}
-            </Button>
-            <Button onClick={onCancel} disabled={loading} variant="secondary">
-              Cancel
-            </Button>
-          </div>
+          {/* A form-level refusal, from this form or the server, above the
+              button that raised it. */}
+          {(fieldError || error) && <Alert>{fieldError ?? error}</Alert>}
         </div>
       </div>
+      <ModalFooter>
+        <Button onClick={requestClose} disabled={loading} variant="secondary">
+          Cancel
+        </Button>
+        <Button onClick={handleSubmit} disabled={loading}>
+          {loading ? 'Adding…' : `Add ${typeLabel}`}
+        </Button>
+      </ModalFooter>
     </Modal>
+    <ConfirmDialog
+      open={confirmDiscard}
+      title={`Discard this ${typeLabel}?`}
+      confirmLabel={`Discard ${typeLabel}`}
+      onConfirm={onCancel}
+      onClose={() => setConfirmDiscard(false)}
+    >
+      What you filled in here has not been added.
+    </ConfirmDialog>
+    </>
   )
 }

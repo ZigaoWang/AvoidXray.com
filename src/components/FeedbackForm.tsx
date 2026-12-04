@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useSession } from 'next-auth/react'
 import {
   FEEDBACK_KINDS,
@@ -10,7 +10,7 @@ import {
 } from '@/lib/feedback'
 import { apiErrorMessage } from '@/lib/apiError'
 import Button, { ButtonLink } from './ui/Button'
-import { FieldInput, FieldTextarea } from './ui/Field'
+import { FieldError, FieldHint, FieldInput, FieldTextarea } from './ui/Field'
 import FieldLabel, { FieldCaption } from './ui/FieldLabel'
 import Alert from '@/components/ui/Alert'
 import SegmentedButtons from './ui/SegmentedButtons'
@@ -34,9 +34,16 @@ export default function FeedbackForm() {
   const [error, setError] = useState<string | null>(null)
   const [reference, setReference] = useState<string | null>(null)
   const [page, setPage] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<{ message?: string; email?: string }>({})
+  const kindLabelId = useId()
+  const sentHeading = useRef<HTMLHeadingElement>(null)
 
   const signedIn = sessionStatus === 'authenticated'
   const accountEmail = (session?.user as { email?: string } | undefined)?.email ?? null
+
+  // The Send button is gone once this appears, so focus would fall to the
+  // page. It moves to the heading, which also has it read out.
+  useEffect(() => { if (reference) sentHeading.current?.focus() }, [reference])
 
   // Read after mount: document.referrer does not exist on the server, and
   // reading it during render would disagree with the HTML that was sent.
@@ -47,15 +54,22 @@ export default function FeedbackForm() {
 
   const trimmed = message.trim()
   const needed = FEEDBACK_MESSAGE_MIN - trimmed.length
-  // A signed-out sender must leave an address, since there is otherwise no way
-  // to answer them. The browser enforces this too, but the button reflects it
-  // so it is obvious why Send is unavailable.
-  const hasEmail = signedIn || email.trim().length > 0
-  const canSend = needed <= 0 && hasEmail && !busy
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (!canSend) return
+    if (busy) return
+    // Checked on press and said under the field, rather than a Send button
+    // that stays disabled. A signed-out sender must leave an address, since
+    // there is otherwise no way to answer them.
+    const found = {
+      message: needed > 0 ? `Write at least ${FEEDBACK_MESSAGE_MIN} characters.` : undefined,
+      email: !signedIn && !/^[^\s@]+@[^\s@]+$/.test(email.trim()) ? 'Enter an email address, like name@example.com' : undefined,
+    }
+    setFieldErrors(found)
+    if (found.message || found.email) {
+      document.getElementById(found.message ? 'feedback-message' : 'feedback-email')?.focus()
+      return
+    }
     setBusy(true)
     setError(null)
 
@@ -86,8 +100,8 @@ export default function FeedbackForm() {
   if (reference) {
     const willEmail = signedIn ? accountEmail : email.trim()
     return (
-      <div className="border border-neutral-800 bg-neutral-900/50 p-6">
-        <h2 className="text-white text-xl font-bold mb-4">Sent</h2>
+      <div role="status" className="border border-neutral-800 bg-neutral-900/50 p-6">
+        <h2 ref={sentHeading} tabIndex={-1} className="text-white text-xl font-bold mb-4 outline-none">Sent</h2>
 
         <p className={`${eyebrowClass} mb-1`}>Reference</p>
         <p className="text-white text-2xl font-bold font-mono tracking-tight mb-4">{reference}</p>
@@ -117,40 +131,35 @@ export default function FeedbackForm() {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-6">
-      <SegmentedButtons
-        label="What kind of message is this?"
-        options={FEEDBACK_KINDS}
-        active={kind}
-        onChange={setKind}
-      />
+    <form onSubmit={submit} noValidate className="space-y-6">
+      <div>
+        <FieldCaption id={kindLabelId}>What kind of message is this?</FieldCaption>
+        <SegmentedButtons
+          labelledBy={kindLabelId}
+          options={FEEDBACK_KINDS}
+          active={kind}
+          onChange={setKind}
+          size="md"
+        />
+      </div>
 
       <div>
-        <label htmlFor="feedback-message" className="sr-only">
-          Your message
-        </label>
+        {/* The kind's own question is the label, so it stays in view while
+            typing instead of vanishing as a placeholder did. */}
+        <FieldLabel htmlFor="feedback-message" required>{feedbackKindPlaceholder(kind)}</FieldLabel>
         <FieldTextarea
           id="feedback-message"
           value={message}
-          onChange={(e) => setMessage(e.target.value)}
+          onChange={(e) => { setMessage(e.target.value); setFieldErrors(f => ({ ...f, message: undefined })) }}
           rows={6}
           maxLength={FEEDBACK_MESSAGE_MAX}
-          required
-          aria-describedby="feedback-count"
-          placeholder={feedbackKindPlaceholder(kind)}
+          counter
+          aria-invalid={fieldErrors.message ? true : undefined}
+          aria-describedby={fieldErrors.message ? 'feedback-message-error' : 'feedback-message-hint'}
         />
-        {/* Says what is still missing rather than only that Send is disabled.
-            aria-live so it is announced as it changes, polite so it does not
-            interrupt every keystroke. */}
-        <p
-          id="feedback-count"
-          aria-live="polite"
-          className="mt-2 text-xs text-right text-neutral-500 tabular-nums"
-        >
-          {needed > 0
-            ? `${needed} more character${needed === 1 ? '' : 's'} to send`
-            : `${trimmed.length.toLocaleString('en-US')} / ${FEEDBACK_MESSAGE_MAX.toLocaleString('en-US')}`}
-        </p>
+        {fieldErrors.message
+          ? <FieldError id="feedback-message-error">{fieldErrors.message}</FieldError>
+          : <FieldHint id="feedback-message-hint">At least {FEEDBACK_MESSAGE_MIN} characters.</FieldHint>}
       </div>
 
       <div>
@@ -167,12 +176,18 @@ export default function FeedbackForm() {
             <FieldInput
               id="feedback-email"
               type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              inputMode="email"
               autoComplete="email"
-              required
-              placeholder="you@example.com"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              maxLength={254}
+              value={email}
+              onChange={(e) => { setEmail(e.target.value); setFieldErrors(f => ({ ...f, email: undefined })) }}
+              aria-invalid={fieldErrors.email ? true : undefined}
+              aria-describedby={fieldErrors.email ? 'feedback-email-error' : undefined}
             />
+            {fieldErrors.email && <FieldError id="feedback-email-error">{fieldErrors.email}</FieldError>}
           </>
         )}
       </div>
@@ -198,7 +213,7 @@ export default function FeedbackForm() {
       )}
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-2">
-        <Button type="submit" variant="primary" size="md" disabled={!canSend}>
+        <Button type="submit" variant="primary" size="md" disabled={busy} fullWidth="phone">
           {busy ? 'Sending…' : 'Send'}
         </Button>
         {/* One line rather than a panel. The request does carry the page and

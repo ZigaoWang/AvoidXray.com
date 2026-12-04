@@ -10,12 +10,8 @@ import PageMain from '@/components/PageMain'
 import MasonryGrid from '@/components/MasonryGrid'
 import SamplePhotosHeader from '@/components/SamplePhotosHeader'
 import JsonLd from '@/components/JsonLd'
-import GearIdentity from '@/components/GearIdentity'
+import GearHero from '@/components/GearHero'
 import GearLinks from '@/components/GearLinks'
-import DetailSpecs from '@/components/DetailSpecs'
-import CollapsibleProse from '@/components/CollapsibleProse'
-import SpecChip from '@/components/SpecChip'
-import SuggestEditButton from '@/components/SuggestEditButton'
 import Breadcrumb from '@/components/ui/Breadcrumb'
 import { textLinkClass } from '@/components/ui/TextLink'
 import { PUBLIC_PHOTO } from '@/lib/photoVisibility'
@@ -33,12 +29,21 @@ import { safeHttpUrl } from '@/lib/validation'
 import { usefulAliases } from '@/lib/aliases'
 import { SITE_URL } from '@/lib/seo/site'
 import { labPlace } from '@/lib/labFields'
+import { plural } from '@/lib/plural'
 
 export const dynamic = 'force-dynamic'
 
 type Params = { params: Promise<{ slug: string }> }
 
 const loadLab = cache((slug: string) => prisma.lab.findUnique({ where: { slug } }))
+
+/**
+ * What the lab is, for a lab with no description yet. The page and its
+ * metadata print the same sentence, as the film and camera pages do.
+ */
+function generatedSummary(name: string, place: string | null): string {
+  return `${name} is a film lab${place ? ` in ${place}` : ''}.`
+}
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params
@@ -56,10 +61,10 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const title = `${lab.name}${place ? `, ${place}` : ''}: film lab`
   const description = [
     photoCount > 0
-      ? `${photoCount === 1 ? 'One scan' : `${photoCount} scans`} developed by ${lab.name}, from ${photographersPhrase(byPhotographer.length)}.`
+      ? `${photoCount === 1 ? 'One photo' : plural(photoCount, 'photo')} developed by ${lab.name}, from ${photographersPhrase(byPhotographer.length)}.`
       : null,
-    summaryFromDescription(lab.description),
-  ].filter(Boolean).join(' ') || `${lab.name} is a film lab${place ? ` in ${place}` : ''}.`
+    summaryFromDescription(lab.description) ?? generatedSummary(lab.name, place || null),
+  ].filter(Boolean).join(' ')
   const canonical = `${SITE_URL}/labs/${lab.slug}`
 
   return {
@@ -123,6 +128,7 @@ export default async function LabPage({
   const place = labPlace(lab)
   const website = safeHttpUrl(lab.website)
   const leadSentence = summaryFromDescription(lab.description)
+  const summary = leadSentence ?? (lab.description ? null : generatedSummary(lab.name, place || null))
   const alternateNames = usefulAliases(lab.name, lab.aliases)
   const path = `/labs/${lab.slug}`
 
@@ -133,6 +139,7 @@ export default async function LabPage({
           value: (
             <a href={website} target="_blank" rel="nofollow noopener noreferrer" className={textLinkClass}>
               {website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}
+              <span className="sr-only"> (opens in a new tab)</span>
             </a>
           ),
         }]
@@ -151,7 +158,7 @@ export default async function LabPage({
           ]),
           collectionJsonLd({
             name: `Photos developed by ${lab.name}`,
-            description: `${totalPhotos} film photographs developed by ${lab.name}.`,
+            description: `${plural(totalPhotos, 'photo')} developed by ${lab.name}.`,
             path,
             photos: firstPage.photos,
             totalPhotos,
@@ -162,40 +169,26 @@ export default async function LabPage({
       <PageMain>
         <Breadcrumb trail={[{ href: '/', label: 'Home' }, { href: '/labs', label: 'Labs' }]} current={lab.name} />
 
-        {/* The camera page's panel, less the product shot a lab has none of. */}
-        <div className="bg-gradient-to-br from-neutral-900 to-neutral-950 border border-neutral-800 mb-8 p-6 md:p-8">
-          <GearIdentity as="h1" variant="hero" gear={lab} />
+        {/* No image column: a lab has no product to photograph. */}
+        <GearHero
+          gear={lab}
+          chips={place ? [{ value: place }] : []}
+          summary={summary}
+          paragraphs={descriptionParagraphs(lab.description, leadSentence)}
+          specs={specRows}
+          suggestEdit={{ type: 'lab', record: lab, currentImage: null }}
+        />
 
-          <div className="flex flex-wrap items-center gap-2 mb-4">
-            {place && <SpecChip>{place}</SpecChip>}
-            <span className="text-xs text-neutral-500">{totalPhotos} {totalPhotos === 1 ? 'photo' : 'photos'}</span>
-          </div>
-
-          {leadSentence && <p className="mb-3 text-base leading-relaxed text-neutral-200">{leadSentence}</p>}
-          {lab.description && <CollapsibleProse paragraphs={descriptionParagraphs(lab.description, leadSentence)} />}
-
-          <DetailSpecs specs={specRows} />
-
-          {/* Through the same dialog and review as a camera or a film. */}
-          <div className="mt-6 md:max-w-xs">
-            <SuggestEditButton type="lab" record={lab} currentImage={null} />
-          </div>
-        </div>
-
-        <GearLinks heading="Film stocks developed" items={filmLinks} />
+        <GearLinks heading="Films" items={filmLinks} />
         <GearLinks heading="Cameras" items={cameraLinks} />
 
         <div>
           <SamplePhotosHeader
             title={`Photos developed by ${lab.name}`}
-            summary={totalPhotos > 0 && (
-              <>
-                {totalPhotos} {totalPhotos === 1 ? 'photo' : 'photos'} from {photographersPhrase(byPhotographer.length)}
-              </>
-            )}
+            summary={totalPhotos > 0 && `From ${photographersPhrase(byPhotographer.length)}`}
+            count={totalPhotos}
             order={order}
             basePath={path}
-            total={totalPhotos}
           />
 
           <MasonryGrid
@@ -204,7 +197,7 @@ export default async function LabPage({
             tab={order}
             seed={order === 'random' ? seed : undefined}
             scopeQuery={feedScopeQuery({ labId: lab.id })}
-            emptyMessage={`No published photos developed by ${lab.name} yet`}
+            emptyMessage={`No photos developed by ${lab.name} yet`}
           />
         </div>
       </PageMain>

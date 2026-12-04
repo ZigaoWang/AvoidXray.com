@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
   // directly, and the record is the whole point of asking.
   if (body.acceptedTerms !== true) {
     return NextResponse.json(
-      { error: 'Please confirm your age and accept the terms, privacy policy and guidelines.' },
+      { error: 'Tick the box to agree to the terms.', field: 'terms' },
       { status: 400 }
     )
   }
@@ -47,29 +47,29 @@ export async function POST(req: NextRequest) {
   // else's username and shadow their account at sign-in. 254 is the most an
   // address can be delivered to.
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(email)) {
-    return NextResponse.json({ error: 'Enter a valid email address' }, { status: 400 })
+    return NextResponse.json({ error: 'Enter a valid email address', field: 'email' }, { status: 400 })
   }
 
   if (!/^[a-zA-Z0-9_-]+$/.test(username)) {
-    return NextResponse.json({ error: 'Username can only contain letters, numbers, underscores, and hyphens' }, { status: 400 })
+    return NextResponse.json({ error: 'Use only letters, numbers, _ and -', field: 'username' }, { status: 400 })
   }
 
   if (username.length < 3 || username.length > 20) {
-    return NextResponse.json({ error: 'Username must be 3-20 characters' }, { status: 400 })
+    return NextResponse.json({ error: 'Use 3 to 20 characters', field: 'username' }, { status: 400 })
   }
 
   // A profile lives at /{username}, so a name the app already uses for a page,
   // such as "explore", or one it redirects, would be a profile nobody could reach.
   const segment = username.toLowerCase()
   if (TOP_LEVEL_PAGES.has(segment) || TOP_LEVEL_PREFIXES.has(segment) || RETIRED_SEGMENTS.has(segment)) {
-    return NextResponse.json({ error: 'That username is not available' }, { status: 400 })
+    return NextResponse.json({ error: 'That username is not available', field: 'username' }, { status: 400 })
   }
   // Not explained: saying which word was refused teaches the next attempt.
   if (hasBlockedWords(username, 'username')) {
-    return NextResponse.json({ error: 'That username is not available' }, { status: 400 })
+    return NextResponse.json({ error: 'That username is not available', field: 'username' }, { status: 400 })
   }
   if (name && hasBlockedWords(name, 'displayName')) {
-    return NextResponse.json({ error: blockedWordsMessage('Name') }, { status: 400 })
+    return NextResponse.json({ error: blockedWordsMessage('Name'), field: 'name' }, { status: 400 })
   }
 
   // The display name is capped by PATCH /api/user but was unbounded on the way
@@ -77,13 +77,13 @@ export async function POST(req: NextRequest) {
   // an arbitrarily long name and have every profile and byline render it.
   if (name && name.length > VALIDATION_LIMITS.MAX_NAME_LENGTH) {
     return NextResponse.json(
-      { error: `Name must be ${VALIDATION_LIMITS.MAX_NAME_LENGTH} characters or fewer` }, { status: 400 }
+      { error: `Name must be ${VALIDATION_LIMITS.MAX_NAME_LENGTH} characters or fewer`, field: 'name' }, { status: 400 }
     )
   }
 
   const weakPassword = passwordProblem(password)
   if (weakPassword) {
-    return NextResponse.json({ error: weakPassword }, { status: 400 })
+    return NextResponse.json({ error: weakPassword, field: 'password' }, { status: 400 })
   }
 
   const emailLower = email.toLowerCase()
@@ -95,7 +95,7 @@ export async function POST(req: NextRequest) {
   // address gets the same answer as a new account, and its owner gets an
   // email saying someone tried, below.
   if (await prisma.user.findUnique({ where: { username: usernameLower }, select: { id: true } })) {
-    return NextResponse.json({ error: 'That username is taken' }, { status: 400 })
+    return NextResponse.json({ error: 'That username is taken', field: 'username' }, { status: 400 })
   }
 
   // Hashed whether or not the address is taken, so the two answers take as
@@ -133,7 +133,7 @@ export async function POST(req: NextRequest) {
     if (!isUniqueViolation(error)) throw error
     const target = String((error as { meta?: { target?: unknown } }).meta?.target ?? '')
     if (target.includes('username')) {
-      return NextResponse.json({ error: 'That username is taken' }, { status: 400 })
+      return NextResponse.json({ error: 'That username is taken', field: 'username' }, { status: 400 })
     }
     return accountExists(emailLower)
   }
@@ -146,7 +146,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       email: emailLower,
       needsVerification: true,
-      emailWarning: 'Account created but verification email failed to send. Please use "Resend verification email".'
+      emailWarning: 'Account created but the confirmation email failed to send.'
     })
   }
 

@@ -2,32 +2,28 @@ import { Prisma } from '@prisma/client'
 import type { Metadata } from 'next'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { prisma } from '@/lib/db'
 import Header from '@/components/Header'
 import PageShell from '@/components/PageShell'
 import PageMain from '@/components/PageMain'
-import PageHeader from '@/components/ui/PageHeader'
-import JsonLd from '@/components/JsonLd'
-import BrowseFilters from '@/components/BrowseFilters'
-import EmptyState from '@/components/ui/EmptyState'
-import { GearBrowseCard } from '@/components/GearCard'
+import { LabIcon } from '@/components/ui/EmptyState'
+import CatalogIndex, { knownValue } from '@/components/CatalogIndex'
 import { previewPhotosByGear, groupPreviews, VISIBLE_TO_ANYONE, notHidden } from '@/lib/previewPhotos'
 import { PUBLIC_PHOTO } from '@/lib/photoVisibility'
 import { photoCountsByLab, latestPhotoByGear } from '@/lib/counts'
-import { CATALOG_SORTS, CATALOG_SORT_LABELS, sortCatalog, toCatalogSort } from '@/lib/catalogSort'
+import { sortCatalog, toCatalogSort } from '@/lib/catalogSort'
 import { hiddenUserIds, hiddenFilter } from '@/lib/blocks'
 import { applyFacets } from '@/lib/facets'
-import { breadcrumbJsonLd } from '@/lib/seo/jsonld'
 import { OG_DEFAULT_IMAGE } from '@/lib/seo/site'
 import { labPlace } from '@/lib/labFields'
+import { labIndex, publicPhotoCounts } from '@/lib/publicCache'
 
-const DESCRIPTION = 'Film labs that developed and scanned the rolls people here have published, and photos from each.'
+const DESCRIPTION = 'Film labs, with the photos each one developed and scanned.'
 
 export const metadata: Metadata = {
-  title: 'Film labs',
+  title: 'Labs',
   description: DESCRIPTION,
   openGraph: {
-    title: 'Film labs – AvoidXray',
+    title: 'Labs – AvoidXray',
     description: DESCRIPTION,
     url: 'https://avoidxray.com/labs',
     images: [OG_DEFAULT_IMAGE],
@@ -38,28 +34,27 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic'
 
 /**
- * Every lab in the catalog, as /cameras lists every camera: a card each with
- * a strip of published photos it developed, filtered by country and sorted
- * the same three ways.
+ * Every lab in the catalog, as /cameras lists every camera.
+ *
+ * No add button in the header: a lab is added where it is needed, from the
+ * lab picker on a roll or a photo, so the catalog only holds labs somebody
+ * has used.
  */
 export default async function LabsPage({
   searchParams,
 }: {
   searchParams: Promise<{ country?: string; sort?: string }>
 }) {
-  const { country: countryParam, sort: sortParam } = await searchParams
-  const sort = toCatalogSort(sortParam)
+  const params = await searchParams
+  const sort = toCatalogSort(params.sort)
 
   const session = await getServerSession(authOptions)
   const hidden = await hiddenUserIds((session?.user as { id?: string } | undefined)?.id)
 
-  const allLabs = await prisma.lab.findMany({
-    select: { id: true, slug: true, name: true, city: true, country: true },
-  })
-  // Checked against the countries present, so a hand-written value filters
-  // nothing rather than everything.
-  const country = allLabs.some(l => l.country === countryParam) ? countryParam : undefined
-  const facets = applyFacets(allLabs, [{ key: 'country', active: country, valueOf: l => l.country }])
+  const { labs: allLabs } = await labIndex()
+  const countryOf = (l: (typeof allLabs)[number]) => l.country
+  const active = { country: knownValue(params.country, allLabs, countryOf) }
+  const facets = applyFacets(allLabs, [{ key: 'country', active: active.country, valueOf: countryOf }])
   const labs = facets.matches
   const ids = labs.map(l => l.id)
   const scope = { ...PUBLIC_PHOTO, ...hiddenFilter(hidden) }
@@ -71,62 +66,42 @@ export default async function LabsPage({
       where: Prisma.sql`${VISIBLE_TO_ANYONE} ${notHidden(hidden)}`,
       order: 'random',
     }),
-    photoCountsByLab(ids, scope),
+    // Shared between visits for a viewer who has blocked nobody, as on the
+    // film and camera indexes.
+    hidden.length === 0 ? publicPhotoCounts('lab') : photoCountsByLab(ids, scope),
     sort === 'recent' ? latestPhotoByGear('labId', ids, scope) : undefined,
   ])
   const photosByLab = groupPreviews(previews, 'labId')
-  const ordered = sortCatalog(labs, sort, photoCounts, latest)
 
   return (
     <PageShell header={<Header />}>
-      <JsonLd
-        data={breadcrumbJsonLd([
-          { name: 'Home', path: '/' },
-          { name: 'Labs', path: '/labs' },
-        ])}
-      />
-
       <PageMain>
-        <PageHeader
+        <CatalogIndex
+          kind="lab"
           title="Labs"
-          description="Labs people here have had their film developed and scanned at, and photos from each."
-        />
-
-        <BrowseFilters
+          // A lab joins the catalog when a photo names it, from Edit details
+          // in Your photos, so that is where an empty list sends you.
+          emptyHint="A lab is listed here once a photo names it."
+          emptyAction={{ href: '/manage', label: 'Your photos' }}
           basePath="/labs"
-          active={{ country, sort: sortParam === sort ? sort : undefined }}
-          shown={labs.length}
-          total={allLabs.length}
           noun={{ one: 'lab', other: 'labs' }}
-          sort={{ key: 'sort', values: CATALOG_SORTS, labels: CATALOG_SORT_LABELS, defaultValue: 'photos' }}
+          icon={<LabIcon />}
+          active={active}
+          sort={sort}
+          sortParam={params.sort}
+          total={allLabs.length}
+          items={sortCatalog(labs, sort, photoCounts, latest).map(lab => ({
+            id: lab.id,
+            href: `/labs/${lab.slug}`,
+            gear: lab,
+            previews: photosByLab.get(lab.id) ?? [],
+            photoCount: photoCounts.get(lab.id) ?? 0,
+            extraFact: labPlace(lab) || undefined,
+          }))}
           groups={[
             { key: 'country', label: 'Country', values: facets.present.country, counts: facets.counts.country },
           ]}
         />
-
-        {labs.length === 0 ? (
-          <EmptyState
-            message={country ? 'No labs match this filter' : 'No labs yet'}
-            hint={country ? undefined : 'Labs are added when someone names the lab that developed a roll.'}
-            action={country ? { href: sort === 'photos' ? '/labs' : `/labs?sort=${sort}`, label: 'Clear filters' } : undefined}
-          />
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {ordered.map((lab, cardIndex) => (
-              <GearBrowseCard
-                key={lab.id}
-                kind="lab"
-                gear={lab}
-                href={`/labs/${lab.slug}`}
-                previews={photosByLab.get(lab.id) ?? []}
-                photoCount={photoCounts.get(lab.id) ?? 0}
-                cardIndex={cardIndex}
-                extraFact={labPlace(lab) || undefined}
-                as="h2"
-              />
-            ))}
-          </div>
-        )}
       </PageMain>
     </PageShell>
   )

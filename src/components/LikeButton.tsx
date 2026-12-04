@@ -41,7 +41,7 @@ export default function LikeButton({
           // The heart is 20px, so the button around it was a 20px target,
           // under the 24px minimum, for the main thing you do to a photograph.
           // Negative margin so a bigger hit area costs no layout.
-          className={`-m-1.5 flex items-center gap-2 p-1.5 text-sm font-medium transition-colors ${focusRing}
+          className={`-m-1.5 flex items-center gap-2 p-1.5 pointer-coarse:min-h-11 text-sm font-medium transition-colors ${focusRing}
                       ${liked ? 'text-brand' : 'text-neutral-400 hover:text-white'}`}
         >
           <Heart filled={liked} className={`h-5 w-5 ${animating ? 'animate-heart-pop' : ''}`} />
@@ -62,7 +62,7 @@ export default function LikeButton({
           disabled={count === 0}
           aria-haspopup="dialog"
           aria-label={count === 0 ? 'No likes yet' : `See who liked this, ${count}`}
-          className={`text-sm tabular-nums transition-colors ${
+          className={`inline-flex items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11 text-sm tabular-nums transition-colors ${
             count > 0
               ? `text-neutral-400 hover:text-white ${focusRing}`
               : 'text-neutral-600'

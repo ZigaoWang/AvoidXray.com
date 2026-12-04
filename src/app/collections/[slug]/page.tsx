@@ -1,5 +1,4 @@
 import { cache } from 'react'
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 import { prisma } from '@/lib/db'
@@ -9,8 +8,10 @@ import PageMain from '@/components/PageMain'
 import MasonryGrid from '@/components/MasonryGrid'
 import JsonLd from '@/components/JsonLd'
 import DetailSpecs from '@/components/DetailSpecs'
+import SamplePhotosHeader from '@/components/SamplePhotosHeader'
 import { textLinkClass } from '@/components/ui/TextLink'
-import { pageTitleCompactClass, sectionHeadingClass } from '@/components/ui/PageHeader'
+import { pageTitleClass } from '@/components/ui/PageHeader'
+import Breadcrumb from '@/components/ui/Breadcrumb'
 import { FEED_FIRST_PAGE } from '@/lib/photoFeed'
 import { collectionPhotoCounts, collectionPhotoPage } from '@/lib/collections'
 import { breadcrumbJsonLd } from '@/lib/seo/jsonld'
@@ -64,12 +65,11 @@ export default async function CollectionPage({ params }: Params) {
       />
 
       <PageMain>
-        <Link href="/collections" className="text-neutral-500 hover:text-white text-sm mb-6 inline-block">
-          &larr; Collections
-        </Link>
+        <Breadcrumb trail={[{ href: '/', label: 'Home' }, { href: '/collections', label: 'Collections' }]} current={source.name} />
 
+        {/* The catalog's title size, as on a film, camera or lab. */}
         <div className="mb-8 max-w-3xl">
-          <h1 className={`${pageTitleCompactClass} leading-tight`}>{source.name}</h1>
+          <h1 className={`${pageTitleClass} break-words leading-tight`}>{source.name}</h1>
           <DetailSpecs
             specs={[
               { label: 'Credit', value: source.creditLine },
@@ -87,10 +87,7 @@ export default async function CollectionPage({ params }: Params) {
           />
         </div>
 
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <h2 className={sectionHeadingClass}>Photos</h2>
-          <span className="text-neutral-500 text-sm">{total.toLocaleString('en-US')} {total === 1 ? 'photo' : 'photos'}</span>
-        </div>
+        <SamplePhotosHeader title="Photos" count={total} />
 
         <MasonryGrid
           initialPhotos={hasMore ? photos.slice(0, FEED_FIRST_PAGE) : photos}

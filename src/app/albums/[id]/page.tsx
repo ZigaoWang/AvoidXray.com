@@ -5,8 +5,9 @@ import { notFound } from 'next/navigation'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import Header from '@/components/Header'
-import { pageTitleCompactClass, sectionHeadingClass } from '@/components/ui/PageHeader'
+import { pageTitleClass } from '@/components/ui/PageHeader'
 import Link from 'next/link'
+import Breadcrumb from '@/components/ui/Breadcrumb'
 import MasonryGrid from '@/components/MasonryGrid'
 import JsonLd from '@/components/JsonLd'
 import { breadcrumbJsonLd, collectionJsonLd } from '@/lib/seo/jsonld'
@@ -23,6 +24,8 @@ import Avatar from '@/components/ui/Avatar'
 import FollowButton from '@/components/FollowButton'
 import ItemActions from '@/components/ItemActions'
 import ScopedSearch from '@/components/ScopedSearch'
+import SamplePhotosHeader from '@/components/SamplePhotosHeader'
+import { touchLink } from '@/components/ui/touch'
 import PageShell from '@/components/PageShell'
 import PageMain from '@/components/PageMain'
 
@@ -187,34 +190,31 @@ export default async function AlbumPage({ params }: { params: Promise<{ id: stri
       )}
 
       <PageMain>
-        <Link href={isOwner ? "/albums" : "/discover/albums"} className="text-neutral-500 hover:text-white text-sm mb-6 inline-block">
-          &larr; {isOwner ? "Your albums" : "Albums"}
-        </Link>
+        <Breadcrumb
+          // From Home, as a roll and a collection start.
+          trail={[
+            { href: '/', label: 'Home' },
+            isOwner ? { href: '/albums', label: 'Your albums' } : { href: '/discover/albums', label: 'Albums' },
+          ]}
+          current={album.name}
+        />
 
         {/* Opened like the film and camera pages: the name at the hub scale,
             then quiet lines under it and no panel around any of it. An album
             has no cover image to fill a hero, so the gradient box was mostly
             padding, and the masonry below is the content anyway. */}
-        <div className="flex items-start justify-between gap-4 mb-8">
+        <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            {/* The same title and visibility pair as the albums index, so one
-                album reads the same wherever you meet it. Shown only to the
-                owner: they are the one who set it and the one about to send
-                the link, and a stranger can only ever reach a public album
-                here, so the badge would tell them nothing. */}
-            <div className="flex flex-wrap items-center gap-3">
-              {/* 2xl/3xl, not the 3xl/4xl the browse pages open at. A badge
-                  beside a 36px title is a chip hanging off the end of it
-                  however it is aligned; at this size the two read as one
-                  line. */}
-              <h1 className={`${pageTitleCompactClass} leading-tight`}>
+            {/* The same title and Private mark as the albums index, so one
+                album reads the same wherever you meet it. Only the exception
+                is marked, and only its owner can be looking at it. */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              {/* The full title size, as on a roll and a collection: the
+                  three are the same kind of page. */}
+              <h1 className={`${pageTitleClass} break-words leading-tight`}>
                 {album.name}
               </h1>
-              {isOwner && (
-                <Badge tone={album.public ? 'success' : 'neutral'}>
-                  {album.public ? 'Public' : 'Private'}
-                </Badge>
-              )}
+              {isOwner && !album.public && <Badge>Private</Badge>}
             </div>
 
             {album.description && (
@@ -238,7 +238,7 @@ export default async function AlbumPage({ params }: { params: Promise<{ id: stri
                       person twice in a row with no separator, while the photo
                       count after it had one. The handle stands in only when
                       there is no display name to use. */}
-                  <Link href={`/${album.user.username}`} className="group inline-flex items-center gap-2">
+                  <Link href={`/${album.user.username}`} className={`group inline-flex items-center gap-2 ${touchLink}`}>
                     <Avatar src={album.user.avatar} name={album.user.name || album.user.username} size={24} />
                     <span className="text-sm text-neutral-300 group-hover:text-white transition-colors">
                       {album.user.name || `@${album.user.username}`}
@@ -253,21 +253,23 @@ export default async function AlbumPage({ params }: { params: Promise<{ id: stri
             </div>
           </div>
 
-          {/* One control, as on the albums index: Edit album was both a button
-              here and an item in this menu, and the two boxes were different
-              heights. Copy link, Edit and Delete all live in the menu, which
-              is where every other item on the site keeps them. */}
+          {/* The owner's way to rename the album, change who sees it, and
+              add, remove or reorder its photos is one visible button. The
+              menu beside it keeps Copy link and Delete. */}
           {isOwner ? (
-            <AlbumActions
-              albumId={album.id}
-              albumName={album.name}
-              isPublic={album.public}
-              className="-mr-2 shrink-0"
-              afterDelete="/albums"
-            />
+            <div className="flex shrink-0 items-center gap-2">
+              <ButtonLink href={`/albums/${album.id}/edit`} variant="outline" size="sm">Edit album</ButtonLink>
+              <AlbumActions
+                albumId={album.id}
+                albumName={album.name}
+                isPublic={album.public}
+                showEdit={false}
+                className="-mr-2"
+                afterDelete="/albums"
+              />
+            </div>
           ) : (
-            // A visitor can still pass the album on. Only its owner had a
-            // menu, so sharing it meant copying the address bar.
+            // A visitor can still pass the album on.
             <div className="-mr-2 shrink-0">
               <ItemActions label={`Actions for ${album.name}`} copyLink={`/albums/${album.id}`} />
             </div>
@@ -276,20 +278,11 @@ export default async function AlbumPage({ params }: { params: Promise<{ id: stri
 
         {/* Photos */}
         <div>
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-            <h2 className={sectionHeadingClass}>Photos</h2>
-            <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto sm:gap-4">
-              {totalPhotos > 0 && (
-                <span className="text-neutral-500 text-sm">{totalPhotos} {totalPhotos === 1 ? 'photo' : 'photos'}</span>
-              )}
-              {totalPhotos > 0 && <ScopedSearch scope={{ album: album.id }} placeholder="Search this album" />}
-              {/* Visible once the album has photos too. Adding more was
-                  otherwise only reachable through the menu's Edit album. */}
-              {isOwner && totalPhotos > 0 && (
-                <ButtonLink href={`/albums/${album.id}/edit`} variant="outline" size="sm">Add photos</ButtonLink>
-              )}
-            </div>
-          </div>
+          <SamplePhotosHeader
+            title="Photos"
+            count={totalPhotos}
+            search={<ScopedSearch scope={{ album: album.id }} placeholder="Search this album" />}
+          />
 
           {initialPhotos.length === 0 ? (
             <EmptyState

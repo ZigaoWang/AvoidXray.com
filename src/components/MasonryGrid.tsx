@@ -11,6 +11,8 @@ import { storedVersionLoader } from '@/lib/photoImage'
 import EmptyState, { PhotoIcon } from './ui/EmptyState'
 import SectionError from './ui/SectionError'
 import { MasonrySkeleton } from './ui/Skeleton'
+import Badge from './ui/Badge'
+import Button from './ui/Button'
 
 /**
  * Tiles rendered before the reader scrolls, in static mode.
@@ -41,6 +43,26 @@ const FETCH_PAGE_SIZE = 30
  */
 const STATIC_REVEAL_MARGIN = '600px'
 const FETCH_AHEAD_MARGIN = '1000px'
+
+/**
+ * How many photos infinite mode loads on its own before it waits for "Load
+ * more": the first page and about two more.
+ *
+ * A feed that never ended kept the footer out of reach, and the footer is
+ * where Labs, Collections and the site's own pages are linked. Counted in
+ * photos rather than pages so a list restored from a previous visit, which
+ * may already be long, asks before it grows further.
+ */
+const AUTO_LOAD_LIMIT = 75
+
+/**
+ * A state marked on one tile, in the owner's own grids only: "Private",
+ * "Waiting for review". Public is never marked.
+ */
+export interface TileBadge {
+  label: string
+  tone: 'neutral' | 'warningSolid'
+}
 
 /** No-op subscription: the hydration snapshot never changes after mount. */
 const subscribeNever = () => () => {}
@@ -183,8 +205,15 @@ interface MasonryGridProps {
   onTotalChange?: (total: number | null) => void
   emptyMessage?: string
   emptyLink?: { href: string; text: string }
+  /** The empty state's controls, where the way out is not a link: "Clear filters" on a profile. */
+  emptyActions?: React.ReactNode
   /** False for photos nobody can like, the archive's on a Collection page. */
   likes?: boolean
+  /**
+   * Photo ids to the state marked on their tile. Given only to the owner of
+   * the photos, by the server, so nobody else learns which are private.
+   */
+  tileBadges?: Record<string, TileBadge>
 }
 
 export default function MasonryGrid({
@@ -198,7 +227,9 @@ export default function MasonryGrid({
   onTotalChange,
   emptyMessage,
   likes = true,
-  emptyLink
+  emptyLink,
+  emptyActions,
+  tileBadges,
 }: MasonryGridProps) {
   const feedKey = `${tab ?? ''}|${scopeQuery}|${seed ?? ''}`
 
@@ -480,6 +511,8 @@ export default function MasonryGrid({
     [photos, visibleCount, isInfiniteMode]
   )
   const hasMoreStatic = !isInfiniteMode && visibleCount < photos.length
+  // Past the limit, each further page waits for the button.
+  const autoLoad = photos.length < AUTO_LOAD_LIMIT
 
   const loadMore = useCallback(async () => {
     if (!isInfiniteMode || loading || offset === null || !tab) return
@@ -542,7 +575,8 @@ export default function MasonryGrid({
           offset !== null &&
           !loading &&
           failedOffset !== offset &&
-          !restoringScroll.current
+          !restoringScroll.current &&
+          autoLoad
         ) {
           loadMore()
         }
@@ -552,7 +586,7 @@ export default function MasonryGrid({
 
     if (loaderRef.current) observer.observe(loaderRef.current)
     return () => observer.disconnect()
-  }, [isInfiniteMode, offset, loading, loadMore, failedOffset, restoreTick])
+  }, [isInfiniteMode, offset, loading, loadMore, failedOffset, restoreTick, autoLoad])
 
   // Refetch from the first page when the caller changes what the feed is.
   //
@@ -692,6 +726,7 @@ export default function MasonryGrid({
         icon={<PhotoIcon />}
         message={emptyMessage || 'No photos yet'}
         action={emptyLink ? { href: emptyLink.href, label: emptyLink.text } : undefined}
+        actions={emptyActions}
       />
     )
   }
@@ -724,6 +759,13 @@ export default function MasonryGrid({
             {col.map(photo => (
               <div key={photo.id} className="group relative bg-neutral-900 overflow-hidden">
                 <Link href={`/photos/${photo.id}${photoContext}`} className="block" onClick={handlePhotoClick}>
+                  {tileBadges?.[photo.id] && (
+                    // Inside the link, so the state is part of what the
+                    // tile is announced as.
+                    <span className="pointer-events-none absolute left-2 top-2 z-[1]">
+                      <Badge tone={tileBadges[photo.id].tone}>{tileBadges[photo.id].label}</Badge>
+                    </span>
+                  )}
                   <Image
                     src={photo.mediumPath || photo.thumbnailPath}
                     loader={storedVersionLoader(photo)}
@@ -760,8 +802,9 @@ export default function MasonryGrid({
             </div>
           )}
           {!loading && loadFailed && retryNotice}
-          {offset === null && photos.length > 0 && (
-            <p className="text-neutral-500 text-sm">You&apos;ve seen all photos</p>
+          {/* Nothing is said at the end: the footer arriving says it. */}
+          {!loading && !loadFailed && offset !== null && !autoLoad && (
+            <Button variant="outline" onClick={() => loadMore()}>Load more</Button>
           )}
         </div>
       ) : hasMoreStatic ? (

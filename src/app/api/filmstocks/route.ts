@@ -274,7 +274,7 @@ export async function POST(req: NextRequest) {
 
     console.error('Create film stock error:', error)
     return NextResponse.json(
-      { error: 'Could not add that film stock' },
+      { error: 'Could not add that film' },
       { status: 500 }
     )
   }

@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { focusRing } from './focus'
 import { sectionHeadingClass } from './PageHeader'
+import { touchLink } from './touch'
 
 /**
  * A section's heading with, opposite it, the link to the rest: "Latest
@@ -19,7 +20,7 @@ export default function SectionHeader({ title, link, className = 'mb-6' }: {
     <div className={`flex items-baseline justify-between gap-4 ${className}`}>
       <h2 className={sectionHeadingClass}>{title}</h2>
       {link && (
-        <Link href={link.href} className={`shrink-0 text-sm text-neutral-500 transition-colors hover:text-brand ${focusRing}`}>
+        <Link href={link.href} className={`shrink-0 text-sm text-neutral-500 transition-colors hover:text-brand ${touchLink} ${focusRing}`}>
           {link.label} &rarr;
         </Link>
       )}

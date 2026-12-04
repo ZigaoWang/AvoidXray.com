@@ -221,9 +221,10 @@ export default function Lightbox({ photoId, src, mediumSrc, alt, width, height, 
   return (
     <>
       <button
+        type="button"
         onClick={() => setOverride(true)}
         className="absolute inset-0 cursor-zoom-in"
-        aria-label="View full size"
+        aria-label="Enlarge photo"
       />
 
       {/* The backdrop below is /95 rather than the /80 every dialog on the
@@ -243,24 +244,26 @@ export default function Lightbox({ photoId, src, mediumSrc, alt, width, height, 
         >
           {/* Tap targets sit clear of the notch and home indicator on phones. */}
           <button
+            type="button"
             ref={closeButtonRef}
             onClick={close}
             className={`absolute top-[max(1rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))]
                         h-11 w-11 ${chromeClass}`}
             aria-label="Close"
           >
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
 
           {prevId && (
             <button
+              type="button"
               onClick={e => { e.stopPropagation(); goTo(prevId) }}
               className={`${arrowClass} left-[max(0.5rem,env(safe-area-inset-left))]`}
               aria-label="Previous photo"
             >
-              <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
               </svg>
             </button>
@@ -268,11 +271,12 @@ export default function Lightbox({ photoId, src, mediumSrc, alt, width, height, 
 
           {nextId && (
             <button
+              type="button"
               onClick={e => { e.stopPropagation(); goTo(nextId) }}
               className={`${arrowClass} right-[max(0.5rem,env(safe-area-inset-right))]`}
               aria-label="Next photo"
             >
-              <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
               </svg>
             </button>

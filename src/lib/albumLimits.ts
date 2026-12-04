@@ -14,3 +14,10 @@
  * batch the upload flow produces.
  */
 export const MAX_ALBUM_PHOTO_IDS = 500
+
+/**
+ * How many ids one request may put in order. The album's own GET returns at
+ * most this many members, so the edit page can always send back what it was
+ * given.
+ */
+export const MAX_ALBUM_ORDER_IDS = 1000

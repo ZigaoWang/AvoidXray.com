@@ -45,11 +45,3 @@ export function publicRollText(roll: PublicRoll): { name: string; line: string }
   const gear = [film, camera].filter(Boolean).join(' · ')
   return { name: gear || 'Untitled roll', line: [shot, lab].filter(Boolean).join(' · ') }
 }
-
-/**
- * "12 photos". Every count on a public page is of published photos, so it
- * says photos, not published photos.
- */
-export function photoCount(count: number): string {
-  return `${count.toLocaleString('en-US')} ${count === 1 ? 'photo' : 'photos'}`
-}

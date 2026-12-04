@@ -10,31 +10,29 @@ import PageHeader from '@/components/ui/PageHeader'
 export default function MaintenancePage() {
   return (
     <div>
-      <PageHeader title="Maintenance" description="Storage and housekeeping. These actions are irreversible. Read what each one says before running it." />
+      <PageHeader title="Maintenance" description="Storage and housekeeping. Deletions here cannot be undone." />
 
       <div className="grid gap-4 sm:grid-cols-2">
         <section className="border border-neutral-800 p-4">
-          <h2 className="text-sm font-medium text-white mb-1">Object storage</h2>
-          <p className="text-xs text-neutral-500 mb-3">
-            Finds files in the bucket that no record points at. Photos, avatars, camera and film images and
-            pending moderation uploads are all accounted for; anything outside those prefixes is reported but
-            never deleted.
+          <h2 className="mb-1 text-sm font-medium text-white">Orphaned files</h2>
+          <p className="mb-3 text-xs text-neutral-400">
+            Files in storage that no photo, avatar, catalog image or image submission points at.
           </p>
           <OSSSyncButton />
         </section>
 
         <section className="border border-neutral-800 p-4">
-          <h2 className="text-sm font-medium text-white mb-1">Unpublished drafts</h2>
-          <p className="text-xs text-neutral-500 mb-3">
-            Removes photos that were uploaded but never published. A cron does this hourly; this runs it now.
+          <h2 className="mb-1 text-sm font-medium text-white">Unfinished uploads</h2>
+          <p className="mb-3 text-xs text-neutral-400">
+            Uploads left unfinished for over an hour. The hourly cleanup deletes these; this runs it now.
           </p>
           <CleanupButton />
         </section>
 
         <section className="border border-neutral-800 p-4 sm:col-span-2">
-          <h2 className="text-sm font-medium text-white mb-1">Orphaned records</h2>
-          <p className="text-xs text-neutral-500 mb-3">
-            Clears notifications and moderation submissions belonging to deleted accounts.
+          <h2 className="mb-1 text-sm font-medium text-white">Leftover records</h2>
+          <p className="mb-3 text-xs text-neutral-400">
+            Notifications and image submissions from deleted accounts.
           </p>
           <OrphanCleanupButton />
         </section>

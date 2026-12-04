@@ -33,7 +33,7 @@ export default function BlockDialog({
         body: JSON.stringify({ username }),
       })
       if (!res.ok) {
-        toast(await apiErrorMessage(res, 'Could not update'), 'error')
+        toast(await apiErrorMessage(res, `Could not block @${username}`), 'error')
         return
       }
       onClose()
@@ -48,7 +48,7 @@ export default function BlockDialog({
     <ConfirmDialog
       open={open}
       title={`Block @${username}?`}
-      confirmLabel="Block"
+      confirmLabel={`Block @${username}`}
       busyLabel="Blocking…"
       onConfirm={submit}
       onClose={onClose}

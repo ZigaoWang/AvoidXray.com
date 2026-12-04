@@ -1,152 +1,103 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import Image from 'next/image'
+import Button from '@/components/ui/Button'
 import EmptyState, { PhotoIcon } from '@/components/ui/EmptyState'
-import FilterPill from '@/components/ui/FilterPill'
+import SegmentedButtons from '@/components/ui/SegmentedButtons'
 import PhotoBrowser, { type BrowserPhoto } from '@/components/PhotoBrowser'
+import ReorderGrid from '@/components/ReorderGrid'
 
 export type PickerPhoto = BrowserPhoto
 
+type View = 'album' | 'all'
+
 /**
- * Choosing photos for an album.
+ * The photos of an album, on the form that creates one and the form that
+ * edits one.
  *
- * Creating an album and editing one are the same picker, and both were a grid
- * of `/api/photos/mine?pageSize=200` with the total thrown away: past two
- * hundred frames the grid simply stopped, with nothing on screen saying there
- * were more. On the edit page that was a correctness bug rather than an
- * inconvenience — a member photo older than the two hundredth was still counted
- * in "N photos selected" but had no tile, so it could not be taken out of the
- * album by any means the page offered.
+ * Two views of one list. "In this album" is the album itself: its photos in
+ * the order it shows them, each one movable and removable. "Add photos" is
+ * PhotoBrowser over everything the owner has uploaded, with the album's
+ * photos ticked.
  *
- * The browsing, the search, the filters and the paging are PhotoBrowser's now,
- * which the photo manager uses too. They were this file's before, copied there,
- * and the two copies had already come apart: one kept a selection across a page
- * turn and the other threw it away.
- *
- * What is left here is the part that is about albums. "This album" is built
- * from the members the album's own response carries plus whatever has been
- * picked up while browsing, so it never depends on paging — which is what makes
- * a photo added two years ago one click from being taken out.
+ * `photoIds` is the album in order, and the form owns it, so the order is
+ * saved with everything else by the form's one Save. Members are resolved to
+ * thumbnails from the album's own response (`pinned`) plus whatever has been
+ * browsed, so the album's grid never depends on paging.
  */
 export default function AlbumPhotoPicker({
-  selectedIds,
-  onToggle,
+  photoIds,
+  onChange,
   pinned = [],
-  emptyHint,
+  startOn,
 }: {
-  selectedIds: string[]
-  onToggle: (photoId: string) => void
-  /**
-   * Photos that must stay reachable however the browsing is paged or
-   * searched — an album's current members, which the album's own response
-   * already carries.
-   */
+  /** The album's photos, in the album's order. */
+  photoIds: string[]
+  onChange: (next: string[]) => void
+  /** The album's current members, which its own response already carries. */
   pinned?: PickerPhoto[]
-  /** Advice for the account that has no photos at all. */
-  emptyHint: string
+  /** A new album opens on everything there is to add; an existing one opens on itself. */
+  startOn: View
 }) {
-  /** Which set of photos the grid is showing. */
-  const [view, setView] = useState<'all' | 'album'>('all')
+  const [view, setView] = useState<View>(startOn)
   /** Photos the browser has shown, so a member has a tile whatever page it is on. */
   const [seen, setSeen] = useState<Record<string, PickerPhoto>>({})
 
-  const selected = useMemo(() => new Set(selectedIds), [selectedIds])
+  const selected = useMemo(() => new Set(photoIds), [photoIds])
 
   /**
-   * The album owns membership one photo at a time, so a set that arrives whole
-   * is reported as the difference from the one that was there. That is what
-   * lets a shift-click range, or Select all, reach an album form written
-   * against a single toggle.
+   * The browser hands back a whole set. What was in the album keeps its
+   * place, and what is new goes on the end in the order it was picked.
    */
   const applySelection = (next: Set<string>) => {
-    for (const id of next) if (!selected.has(id)) onToggle(id)
-    for (const id of selected) if (!next.has(id)) onToggle(id)
+    onChange([...photoIds.filter(id => next.has(id)), ...[...next].filter(id => !selected.has(id))])
   }
 
-  const inAlbum = useMemo(() => {
+  const items = useMemo(() => {
     const byId: Record<string, PickerPhoto> = { ...seen }
     for (const photo of pinned) byId[photo.id] = photo
-    // Members and picks together, and they stay listed after being deselected
-    // so taking one out by mistake does not send you hunting through the paging.
-    return [...new Set([...pinned.map(p => p.id), ...selectedIds])]
-      .map(id => byId[id])
-      .filter((photo): photo is PickerPhoto => Boolean(photo))
-  }, [seen, pinned, selectedIds])
+    return photoIds.map(id => ({ id, src: byId[id]?.thumbnailPath ?? '', label: byId[id]?.caption ?? undefined }))
+  }, [seen, pinned, photoIds])
 
   return (
     <div>
-      <div className="flex flex-wrap gap-2 mb-4">
-        {([
-          { value: 'all', label: 'All photos' },
-          { value: 'album', label: `This album (${selectedIds.length})` },
-        ] as const).map(tab => (
-          <FilterPill key={tab.value} pressed={view === tab.value} onClick={() => setView(tab.value)}>
-            {tab.label}
-          </FilterPill>
-        ))}
-      </div>
+      <SegmentedButtons
+        label="Photos"
+        className="mb-4"
+        active={view}
+        onChange={setView}
+        options={[
+          { value: 'album', label: `In this album (${photoIds.length.toLocaleString('en-US')})` },
+          { value: 'all', label: 'Add photos' },
+        ] as const}
+      />
 
-      {/* Both views stay mounted: the browser holds the filters and the page
-          somebody was in the middle of, and flipping to check what is in the
-          album should not throw that away. */}
+      {/* The browser stays mounted: it holds the filters and the page
+          somebody was on, and looking at the album should not lose them. */}
       <div className={view === 'all' ? '' : 'hidden'}>
         <PhotoBrowser
+          mode="pick"
           selected={selected}
           onSelectedChange={applySelection}
           pinned={pinned}
-          showState={false}
-          emptyHint={emptyHint}
           onSeen={setSeen}
         />
       </div>
 
       {view === 'album' && (
-        inAlbum.length === 0 ? (
+        items.length === 0 ? (
           <EmptyState
             icon={<PhotoIcon />}
             size="compact"
             message="No photos in this album yet"
-            hint={emptyHint}
+            actions={<Button variant="outline" size="sm" onClick={() => setView('all')}>Add photos</Button>}
           />
         ) : (
-          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
-            {inAlbum.map((photo, index) => {
-              const chosen = selected.has(photo.id)
-              return (
-                <button
-                  key={photo.id}
-                  type="button"
-                  onClick={() => onToggle(photo.id)}
-                  aria-pressed={chosen}
-                  aria-label={`${chosen ? 'Remove' : 'Add'} ${photo.caption?.trim() || `photo ${index + 1}`}`}
-                  className={`relative block w-full aspect-square overflow-hidden bg-neutral-900 transition-all ${
-                    chosen ? 'ring-2 ring-white' : 'opacity-40 hover:opacity-70'
-                  }`}
-                >
-                  <Image unoptimized
-                    src={photo.thumbnailPath}
-                    alt={photo.caption || ''}
-                    fill
-                    className="object-cover"
-                    sizes="(max-width: 640px) 33vw, (max-width: 768px) 25vw, (max-width: 1280px) 17vw, 200px"
-                  />
-                  <span
-                    className={`absolute top-1.5 left-1.5 w-5 h-5 grid place-items-center border ${
-                      chosen ? 'bg-white border-white' : 'bg-black/40 border-white/50'
-                    }`}
-                    aria-hidden
-                  >
-                    {chosen && (
-                      <svg className="w-3 h-3 text-black" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                      </svg>
-                    )}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
+          <ReorderGrid
+            items={items}
+            onReorder={next => onChange(next.map(item => item.id))}
+            onRemove={id => onChange(photoIds.filter(other => other !== id))}
+          />
         )
       )}
     </div>

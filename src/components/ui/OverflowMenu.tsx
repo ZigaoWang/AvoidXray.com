@@ -19,6 +19,11 @@ export type MenuItem = {
    * Copy link.
    */
   startsGroup?: boolean
+  /**
+   * Drawn beside the label when this is the menu's only item and so is shown
+   * as a button. Never drawn inside an open menu.
+   */
+  icon?: React.ReactNode
 } & (
   /** Something the menu does. Focus goes back to the trigger first. */
   | { onSelect: () => void; href?: never }
@@ -223,6 +228,25 @@ export default function OverflowMenu({
   const menu = useMenu(enabled.length)
 
   if (enabled.length === 0) return null
+
+  // A menu with one item is a button: three dots that open onto a single
+  // "Copy link" or "Report" hid the one thing there was to do behind a tap.
+  if (enabled.length === 1) {
+    const item = enabled[0]
+    const look = text
+      ? `${buttonClass(item.destructive ? 'destructive' : 'outline', 'sm')} ${fullWidth ? 'w-full' : ''}`
+      : `${buttonClass('ghost', 'sm')} ${item.destructive ? 'text-brand-light hover:text-brand' : ''}`
+    const content = <>{item.icon}{item.label}</>
+    return (
+      <div className={fullWidth ? 'flex w-full' : 'inline-flex'}>
+        {item.href !== undefined ? (
+          <Link href={item.href} className={look}>{content}</Link>
+        ) : (
+          <button type="button" onClick={item.onSelect} className={look}>{content}</button>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className={`relative ${fullWidth ? 'flex w-full' : 'inline-flex'}`}>

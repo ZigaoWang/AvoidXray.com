@@ -207,6 +207,20 @@ async function main() {
     const neighbors = await photoNeighbors({ photo: s.shown, order: 'recent', seed: null, scope: { filmStockId: s.film.id }, hidden: [], owner: null, followingIds: [] })
     strangerView(`prev and next${viewer ? ' as another account' : ''}`, [s.shown.id, neighbors.prevId, neighbors.nextId].filter((x): x is string => !!x))
   }
+  // The owner on their own private photo steps through their own photos, as
+  // the photo page arranges when the photo is outside the sequence it was
+  // opened in. A step must reverse: Next and then Previous comes back.
+  const privateRow = await prisma.photo.findUniqueOrThrow({ where: { id: s.hidden.private }, select: { id: true, createdAt: true } })
+  const ownScope = { username: s.owner.username }
+  const fromPrivate = await photoNeighbors({ photo: privateRow, order: 'recent', seed: null, scope: ownScope, hidden: [], owner: s.owner.id, followingIds: [] })
+  check('the owner\'s steps never reach a draft or the trash',
+    [fromPrivate.prevId, fromPrivate.nextId].every(id => !id || !neverIds.includes(id)))
+  check('the private photo has a next step for its owner', fromPrivate.nextId !== null)
+  if (fromPrivate.nextId) {
+    const nextRow = await prisma.photo.findUniqueOrThrow({ where: { id: fromPrivate.nextId }, select: { id: true, createdAt: true } })
+    const back = await photoNeighbors({ photo: nextRow, order: 'recent', seed: null, scope: ownScope, hidden: [], owner: s.owner.id, followingIds: [] })
+    check('Next and then Previous returns to the private photo', back.prevId === privateRow.id, `got ${back.prevId}`)
+  }
   const strangerAlbums = await albumsForPhoto(s.shown.id, s.stranger.id)
   check('albums holding the photo show a stranger the public count', strangerAlbums.every(a => !JSON.stringify(a).includes(s.hidden.private)))
 
@@ -240,6 +254,21 @@ async function main() {
     })
     strangerView(`caption, look-alike and gear matches${viewerId ? ' as another account' : ', signed out'}`, search.ids)
   }
+  // Searching inside a profile: the owner searches all of their own photos,
+  // as their profile grid shows them; anyone else, and the owner anywhere
+  // else, searches public photos only.
+  const profileSearch = (viewerId: string | null, scope: { user?: string; album?: string }) => searchPhotos({
+    query: CAPTION, contentIds: [...hiddenIds, s.shown.id], gear: { filmIds: [s.film.id], cameraIds: [s.camera.id] },
+    scope, sort: 'relevant', viewerId, hidden: [], skip: 0, take: 50,
+  })
+  ownerView('a search of your own profile', (await profileSearch(s.owner.id, { user: s.owner.username })).ids)
+  strangerView('a search of the profile as another account', (await profileSearch(s.stranger.id, { user: s.owner.username })).ids)
+  strangerView('a search of the profile, signed out', (await profileSearch(null, { user: s.owner.username })).ids)
+  strangerView('the owner searching the whole site', (await profileSearch(s.owner.id, {})).ids)
+  strangerView('the owner searching their own album', (await profileSearch(s.owner.id, { album: s.withPublic.id })).ids)
+  const strangerOwn = await profileSearch(s.stranger.id, { user: s.stranger.username })
+  check('another account searching its own profile finds its own private photo and none of the owner\'s',
+    strangerOwn.ids.length === 1 && strangerOwn.ids[0] === `${PREFIX}private_alone`, JSON.stringify(strangerOwn.ids))
   // The split the page labels: a photo the words find is a word match even
   // when the worker found it too; one only the worker found is a look-alike.
   const named = await searchPhotos({

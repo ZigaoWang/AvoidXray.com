@@ -5,11 +5,15 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { MIN_PASSWORD_LENGTH, passwordProblem } from '@/lib/password'
 import FieldLabel from '@/components/ui/FieldLabel'
-import { PasswordInput } from '@/components/ui/Field'
-import Button from '@/components/ui/Button'
+import { FieldError, FieldHint, PasswordInput } from '@/components/ui/Field'
+import Button, { ButtonLink } from '@/components/ui/Button'
 import { apiErrorMessage } from '@/lib/apiError'
 import { textLinkClass } from '@/components/ui/TextLink'
+import { touchLink } from '@/components/ui/touch'
 import Alert from '@/components/ui/Alert'
+import AuthNotice from './AuthNotice'
+
+const OFFLINE = 'Could not reach the server. Check your connection and try again.'
 
 function ResetPasswordFields() {
   const router = useRouter()
@@ -18,30 +22,29 @@ function ResetPasswordFields() {
 
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  // A missing token is known at mount and is cleared by the first submit.
-  const [error, setError] = useState(() => (token ? '' : 'This reset link is not valid.'))
+  const [errors, setErrors] = useState<{ password?: string; confirm?: string }>({})
+  const [formError, setFormError] = useState('')
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
-  // An expired or used link, which only the server can tell. It said so with
-  // nothing to click, and the only way out was Sign in.
-  const [linkDead, setLinkDead] = useState(false)
+  // Missing from the address, or expired or used, which only the server can
+  // tell. Either way the way on is a new link, not this form.
+  const [linkDead, setLinkDead] = useState<string | null>(token ? null : 'This link is missing its code.')
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (password !== confirmPassword) {
-      setError('Passwords do not match')
-      return
-    }
-    // The shared rule, so this form cannot accept something the server will
-    // then refuse for a reason it never mentioned.
     const problem = passwordProblem(password)
-    if (problem) {
-      setError(problem)
+    const found = {
+      password: problem ?? undefined,
+      confirm: !problem && password !== confirmPassword ? 'Passwords do not match' : undefined,
+    }
+    setErrors(found)
+    setFormError('')
+    if (found.password || found.confirm) {
+      document.getElementById(found.password ? 'new-password' : 'confirm-password')?.focus()
       return
     }
 
     setLoading(true)
-    setError('')
     try {
       const res = await fetch('/api/reset-password', {
         method: 'POST',
@@ -51,63 +54,54 @@ function ResetPasswordFields() {
       if (res.ok) {
         setSuccess(true)
         setTimeout(() => router.push('/login'), 2000)
-      } else {
-        if (res.status === 410) setLinkDead(true)
-        setError(await apiErrorMessage(res, 'Could not reset your password'))
+        return
       }
+      const message = await apiErrorMessage(res, 'Could not save your new password')
+      if (res.status === 410) setLinkDead(message)
+      else setFormError(message)
     } catch {
-      setError('Could not reach the server. Check your connection and try again.')
-    } finally {
-      setLoading(false)
+      setFormError(OFFLINE)
     }
+    setLoading(false)
   }
 
   if (success) {
     return (
-      <div role="status">
-        <p className="mb-2 text-lg font-medium text-white">Password changed</p>
-        <p className="mb-6 text-neutral-400">Taking you to the sign-in page…</p>
-        <p className="text-sm text-neutral-500">
-          <Link href="/login" className={textLinkClass}>
-            Go there now
-          </Link>
-        </p>
-      </div>
+      <AuthNotice
+        title="Password saved"
+        actions={<p className="text-sm text-neutral-500"><Link href="/login" className={`${textLinkClass} ${touchLink}`}>Sign in now</Link></p>}
+      >
+        <p>Taking you to sign in…</p>
+      </AuthNotice>
+    )
+  }
+
+  if (linkDead) {
+    return (
+      <AuthNotice
+        title="This link does not work"
+        actions={<ButtonLink href="/forgot-password" size="lg" fullWidth>Get a new link</ButtonLink>}
+      >
+        <p>{linkDead}</p>
+      </AuthNotice>
     )
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      {error && (
-        <Alert>
-          {error}
-          {(!token || linkDead) && (
-            <>
-              {' '}
-              <Link href="/forgot-password" className="underline hover:no-underline">
-                Request a new one
-              </Link>
-              .
-            </>
-          )}
-        </Alert>
-      )}
-
+    <form onSubmit={handleSubmit} noValidate className="space-y-4">
       <div>
         <FieldLabel htmlFor="new-password" required>New password</FieldLabel>
         <PasswordInput
           id="new-password"
           autoComplete="new-password"
           value={password}
-          onChange={e => setPassword(e.target.value)}
-          required
-          minLength={MIN_PASSWORD_LENGTH}
-          disabled={!token}
-          aria-describedby="password-hint"
+          onChange={e => { setPassword(e.target.value); setErrors(er => ({ ...er, password: undefined })) }}
+          aria-invalid={errors.password ? true : undefined}
+          aria-describedby={errors.password ? 'new-password-error' : 'new-password-hint'}
         />
-        <p id="password-hint" className="mt-1.5 text-xs text-neutral-500">
-          At least {MIN_PASSWORD_LENGTH} characters.
-        </p>
+        {errors.password
+          ? <FieldError id="new-password-error">{errors.password}</FieldError>
+          : <FieldHint id="new-password-hint">At least {MIN_PASSWORD_LENGTH} characters.</FieldHint>}
       </div>
 
       <div>
@@ -116,14 +110,17 @@ function ResetPasswordFields() {
           id="confirm-password"
           autoComplete="new-password"
           value={confirmPassword}
-          onChange={e => setConfirmPassword(e.target.value)}
-          required
-          disabled={!token}
+          onChange={e => { setConfirmPassword(e.target.value); setErrors(er => ({ ...er, confirm: undefined })) }}
+          aria-invalid={errors.confirm ? true : undefined}
+          aria-describedby={errors.confirm ? 'confirm-password-error' : undefined}
         />
+        {errors.confirm && <FieldError id="confirm-password-error">{errors.confirm}</FieldError>}
       </div>
 
-      <Button type="submit" disabled={loading || !token} fullWidth className="mt-6">
-        {loading ? 'Saving…' : 'Reset password'}
+      {formError && <Alert className="mt-6">{formError}</Alert>}
+
+      <Button type="submit" size="lg" disabled={loading} fullWidth className="mt-6">
+        {loading ? 'Saving…' : 'Save new password'}
       </Button>
     </form>
   )
@@ -142,7 +139,7 @@ export function ResetPasswordFooter() {
   return (
     <p>
       Remembered it?{' '}
-      <Link href="/login" className={textLinkClass}>
+      <Link href="/login" className={`${textLinkClass} ${touchLink}`}>
         Sign in
       </Link>
     </p>

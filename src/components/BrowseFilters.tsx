@@ -1,8 +1,9 @@
 import Link from 'next/link'
-import { AppliedFilterChip, filterPillClass } from '@/components/ui/FilterPill'
-import { touchLink } from '@/components/ui/touch'
-import FilterDisclosure from '@/components/FilterDisclosure'
-import SegmentedLinks from '@/components/ui/SegmentedLinks'
+import type { ReactNode } from 'react'
+import { AppliedFilterChip } from '@/components/ui/FilterPill'
+import { touchHeight } from '@/components/ui/touch'
+import { FilterGroups } from '@/components/FilterDisclosure'
+import GridToolbar from '@/components/GridToolbar'
 import { focusRing } from '@/components/ui/focus'
 
 /**
@@ -19,7 +20,8 @@ import { focusRing } from '@/components/ui/focus'
  *
  * The chip rows are folded behind a Filters button. Open, they took four rows
  * above the first card on every visit, for a control most visits never touch.
- * What is applied stays visible on the button's line either way.
+ * What is applied stays visible under the toolbar either way. The row itself
+ * is GridToolbar, the one every grid uses.
  */
 
 export interface FilterGroup {
@@ -32,8 +34,9 @@ export interface FilterGroup {
   /**
    * What pressing each value would show, with the other filters applied.
    *
-   * A value counted at zero is shown but cannot be pressed: hiding it would
-   * move every chip after it each time a filter changed.
+   * A value counted at zero is shown, dimmed with its 0, but cannot be
+   * pressed: hiding it would move every chip after it each time a filter
+   * changed.
    */
   counts: Record<string, number>
   /**
@@ -62,6 +65,7 @@ export default function BrowseFilters({
   total,
   noun,
   keep = {},
+  search,
 }: {
   /** Where the links point, e.g. "/films". */
   basePath: string
@@ -75,6 +79,8 @@ export default function BrowseFilters({
   noun: { one: string; other: string }
   /** Parameters every link carries unchanged, such as a search's query. */
   keep?: Record<string, string>
+  /** A search box over the same records, first in the toolbar. */
+  search?: ReactNode
 }) {
   const keys = [...groups.map(g => g.key), sort.key]
   const href = (changes: Record<string, string>) => {
@@ -94,17 +100,11 @@ export default function BrowseFilters({
   const filtered = usable.some(group => active[group.key])
   const currentSort = active[sort.key] ?? sort.defaultValue
 
-  // An applied chip is a state, not an invitation. It was once painted brand
-  // red, the color this site reserves for the one action a screen wants from
-  // you, so the loudest thing on the page was a filter already applied. Lit
-  // the way every other selected control here is lit.
-  //
-  // The focus ring is drawn inside: an outside ring is clipped by the row's
-  // scroller on a phone down to two short lines.
-
+  // An applied chip is a state, not an invitation, lit the way every other
+  // selected control here is lit rather than in brand red.
   const appliedGroups = usable.filter(group => active[group.key])
 
-  const toolbar = (
+  const chips = appliedGroups.length > 0 && (
     <>
       {appliedGroups.map(group => {
         const value = active[group.key]!
@@ -119,115 +119,57 @@ export default function BrowseFilters({
           />
         )
       })}
-      {filtered && (
+      {/* Only for two or more: a single filter is taken off by its own chip. */}
+      {appliedGroups.length > 1 && (
         <Link
           href={href(Object.fromEntries(usable.map(g => [g.key, ''])))}
-          className={`py-1 text-xs text-neutral-500 underline underline-offset-4 hover:text-white ${touchLink} ${focusRing}`}
+          className={`inline-flex h-8 items-center text-xs text-neutral-400 underline underline-offset-4 hover:text-white ${touchHeight} ${focusRing}`}
         >
           Clear filters
         </Link>
       )}
-
-      {/* Full width on a phone, so the count and the sort share a row of
-          their own instead of squeezing beside the Filters button. */}
-      <div className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2 sm:ml-auto sm:w-auto">
-        <p className="whitespace-nowrap text-sm text-neutral-400" aria-live="polite">
-          {filtered ? `${shown} of ${total} ` : `${total} `}
-          {total === 1 ? noun.one : noun.other}
-        </p>
-        <SegmentedLinks
-          label="Sort"
-          options={sort.values.map(value => ({ value, label: sort.labels[value] ?? value }))}
-          active={currentSort}
-          // The default order is the absence of the parameter, so the plain
-          // URL stays the canonical one.
-          hrefFor={value => href({ [sort.key]: value === sort.defaultValue ? '' : value })}
-        />
-      </div>
     </>
   )
 
-  // Nothing to choose between: the count and the sort, without a button that
-  // opens an empty panel.
-  if (usable.length === 0) {
-    return <div className="mb-8 flex flex-wrap items-center gap-3">{toolbar}</div>
-  }
-
   return (
-    <FilterDisclosure applied={appliedGroups.length} toolbar={toolbar}>
-      {/*
-        One grid rather than a stack of rows, so every group's chips start at
-        the same place. `auto` makes the first column as wide as the longest
-        label, and the second takes the rest. min-w-0 lets that column shrink
-        below its content, which is what allows a row to scroll instead of
-        pushing the page wider than the screen.
-      */}
-      <div className="grid gap-x-4 gap-y-2 sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-y-3">
-        {usable.map(group => {
-          const current = active[group.key]
-          return (
-            <div key={group.key} className="contents">
-              <span
-                id={`filter-${group.key}`}
-                className="flex items-center pt-2 text-xs uppercase tracking-widest text-neutral-500 sm:h-8 sm:pt-0 sm:pointer-coarse:h-11"
-              >
-                {group.label}
-              </span>
-              {/* On a phone a row scrolls sideways rather than wrapping, so
-                  each group stays one line. The negative margin lets it run
-                  to the edge of the panel. */}
-              <div
-                className="-mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
-                role="group"
-                aria-labelledby={`filter-${group.key}`}
-              >
-                {group.values.map(value => {
-                  const isActive = current === value
-                  const count = group.counts[value] ?? 0
-                  const label = group.labels?.[value] ?? value
-
-                  if (!isActive && count === 0) {
-                    return (
-                      <span
-                        key={value}
-                        aria-disabled="true"
-                        title={`No ${noun.other} match this with the other filters applied`}
-                        // Dimmed but legible. At neutral-700 on neutral-900 the
-                        // chip read as an empty box rather than an option that
-                        // has nothing right now.
-                        className={`${filterPillClass(false, { inset: true })} pointer-events-none text-neutral-600!`}
-                      >
-                        {label}
-                      </span>
-                    )
-                  }
-
-                  return (
-                    <Link
-                      key={value}
-                      // Pressing the applied chip clears it, so a filter is
-                      // undone where it was set.
-                      href={href({ [group.key]: isActive ? '' : value })}
-                      aria-current={isActive ? 'true' : undefined}
-                      aria-label={isActive ? `${label}, applied. Remove filter` : undefined}
-                      className={filterPillClass(isActive, { inset: true })}
-                    >
-                      {label}
-                      {isActive ? (
-                        <svg aria-hidden="true" viewBox="0 0 12 12" className="h-2.5 w-2.5 text-neutral-400">
-                          <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.5" />
-                        </svg>
-                      ) : (
-                        <span className="text-neutral-500">{count}</span>
-                      )}
-                    </Link>
-                  )
-                })}
-              </div>
-            </div>
-          )
-        })}
-      </div>
-    </FilterDisclosure>
+    <GridToolbar
+      search={search}
+      count={{ shown: filtered ? shown : undefined, total, noun }}
+      // The default order is the absence of the parameter, so the plain URL
+      // stays the canonical one.
+      sort={{
+        label: 'Sort',
+        active: currentSort,
+        options: sort.values.map(value => ({
+          value,
+          label: sort.labels[value] ?? value,
+          href: href({ [sort.key]: value === sort.defaultValue ? '' : value }),
+        })),
+      }}
+      // Nothing to choose between: no button that opens an empty panel.
+      filters={usable.length > 0 ? {
+        applied: appliedGroups.length,
+        panel: (
+          <FilterGroups
+            groups={usable.map(group => ({
+              key: group.key,
+              label: group.label,
+              choices: group.values.map(value => {
+                const isActive = active[group.key] === value
+                return {
+                  value,
+                  label: group.labels?.[value] ?? value,
+                  active: isActive,
+                  count: group.counts[value] ?? 0,
+                  // Pressing the applied chip clears it.
+                  href: href({ [group.key]: isActive ? '' : value }),
+                }
+              }),
+            }))}
+          />
+        ),
+      } : undefined}
+      chips={chips || undefined}
+    />
   )
 }

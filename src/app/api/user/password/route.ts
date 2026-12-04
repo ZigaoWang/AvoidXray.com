@@ -35,13 +35,13 @@ export async function POST(req: NextRequest) {
   }
 
   const weakPassword = passwordProblem(newPassword)
-  if (weakPassword) return NextResponse.json({ error: weakPassword }, { status: 400 })
+  if (weakPassword) return NextResponse.json({ error: weakPassword, field: 'newPassword' }, { status: 400 })
 
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { passwordHash: true } })
   if (!user) return NextResponse.json({ error: 'User not found' }, { status: 404 })
 
   const valid = await bcrypt.compare(currentPassword, user.passwordHash)
-  if (!valid) return NextResponse.json({ error: 'Current password is incorrect' }, { status: 400 })
+  if (!valid) return NextResponse.json({ error: 'That is not your current password', field: 'currentPassword' }, { status: 400 })
 
   const hash = await hashPassword(newPassword)
   // The version bump signs out every other session, and an outstanding reset

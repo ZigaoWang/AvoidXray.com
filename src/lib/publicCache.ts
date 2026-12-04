@@ -1,7 +1,8 @@
 import { unstable_cache } from 'next/cache'
 import { prisma } from './db'
 import { PUBLIC_PHOTO } from './photoVisibility'
-import { photoCountsByCamera, photoCountsByFilmStock } from './counts'
+import { photoCountsByCamera, photoCountsByFilmStock, photoCountsByLab } from './counts'
+import { feedWhere, type FeedPeriod } from './photoFeed'
 
 /**
  * Reads every visitor would get the same answer to, shared between visits.
@@ -61,6 +62,20 @@ export const siteCounts = unstable_cache(
   },
   ['site-counts'],
   { revalidate: REVALIDATE_SECONDS, tags: [PHOTOS_TAG, CATALOG_TAG] },
+)
+
+/**
+ * How many photos Explore's Random, Newest or Most liked view holds, for a
+ * viewer who has blocked nobody. Explore is the most visited feed, and its
+ * toolbar's count was a count over the whole Photo table on every visit.
+ * Following is per viewer, and a viewer with blocks gets their own count, so
+ * neither comes through here.
+ */
+export const publicFeedCount = unstable_cache(
+  async (tab: 'random' | 'recent' | 'popular', period: FeedPeriod | null) =>
+    prisma.photo.count({ where: feedWhere(tab, [], period ? { period } : {}) }),
+  ['public-feed-count'],
+  { revalidate: REVALIDATE_SECONDS, tags: [PHOTOS_TAG] },
 )
 
 /**
@@ -160,27 +175,43 @@ export const cameraIndex = unstable_cache(
   { revalidate: REVALIDATE_SECONDS, tags: [CATALOG_TAG] },
 )
 
+/** Every lab, with the fields the index's cards and filters read. */
+export const labIndex = unstable_cache(
+  async () => ({
+    labs: await prisma.lab.findMany({
+      select: { id: true, slug: true, name: true, city: true, country: true },
+      orderBy: { name: 'asc' },
+    }),
+  }),
+  ['lab-index'],
+  { revalidate: REVALIDATE_SECONDS, tags: [LABS_TAG, CATALOG_TAG] },
+)
+
+type CountedKind = 'film' | 'camera' | 'lab'
+
 /**
- * Public photo counts for every stock or every body, for a viewer who has
+ * Public photo counts for every stock, body or lab, for a viewer who has
  * blocked nobody. As entries: a Map does not survive the cache's JSON.
  *
  * A viewer with blocks gets their own count, without the blocked accounts'
  * photos, and does not come through here.
  */
 const publicGearCounts = unstable_cache(
-  async (kind: 'film' | 'camera') => {
-    const ids = kind === 'film'
-      ? (await prisma.filmStock.findMany({ select: { id: true } })).map(r => r.id)
-      : (await prisma.camera.findMany({ select: { id: true } })).map(r => r.id)
-    const counts = kind === 'film'
-      ? await photoCountsByFilmStock(ids, { ...PUBLIC_PHOTO })
-      : await photoCountsByCamera(ids, { ...PUBLIC_PHOTO })
-    return [...counts]
+  async (kind: CountedKind) => {
+    const select = { select: { id: true } } as const
+    const ids = (kind === 'film'
+      ? await prisma.filmStock.findMany(select)
+      : kind === 'camera'
+        ? await prisma.camera.findMany(select)
+        : await prisma.lab.findMany(select)
+    ).map(r => r.id)
+    const count = { film: photoCountsByFilmStock, camera: photoCountsByCamera, lab: photoCountsByLab }[kind]
+    return [...(await count(ids, { ...PUBLIC_PHOTO }))]
   },
   ['public-gear-counts'],
-  { revalidate: REVALIDATE_SECONDS, tags: [PHOTOS_TAG, CATALOG_TAG] },
+  { revalidate: REVALIDATE_SECONDS, tags: [PHOTOS_TAG, CATALOG_TAG, LABS_TAG] },
 )
 
-export async function publicPhotoCounts(kind: 'film' | 'camera'): Promise<Map<string, number>> {
+export async function publicPhotoCounts(kind: CountedKind): Promise<Map<string, number>> {
   return new Map(await publicGearCounts(kind))
 }

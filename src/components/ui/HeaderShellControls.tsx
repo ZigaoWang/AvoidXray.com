@@ -3,6 +3,7 @@
 import { useSession } from 'next-auth/react'
 import { buttonClass } from './Button'
 import Avatar from './Avatar'
+import { touchLink, touchSquare } from './touch'
 import { SearchGlyph } from '@/components/SearchButton'
 import { BellGlyph } from '@/components/NotificationBell'
 import { MenuGlyph } from '@/components/MobileMenu'
@@ -22,7 +23,8 @@ import type { HeaderUser } from '@/components/HeaderBar'
  * draws that set. On a first load it is not known yet: a phone gets the two
  * buttons every visitor has, and a wide screen gets nothing, as before.
  *
- * Keep this in step with HeaderBar. The glyphs are HeaderBar's own.
+ * Keep this in step with HeaderBar. The glyphs are HeaderBar's own; the
+ * "Upload" and "Join" labels and the touch sizes are copies of its.
  */
 const iconShape = 'grid h-11 w-11 place-items-center text-neutral-500'
 
@@ -52,13 +54,13 @@ export default function HeaderShellControls({ variant }: { variant: 'wide' | 'ph
         Upload
       </span>
       <span className={`${iconShape} pointer-fine:-m-1.5`}><BellGlyph /></span>
-      <span className="flex h-8 w-8 items-center justify-center overflow-hidden bg-neutral-800">
+      <span className={`flex h-8 w-8 ${touchSquare} items-center justify-center overflow-hidden bg-neutral-800`}>
         <Avatar src={user?.avatar} name={user?.name || user?.username || ''} size={32} className="bg-transparent" />
       </span>
     </>
   ) : (
     <>
-      <span className="py-2 text-xs font-medium uppercase tracking-wide text-neutral-400">Sign in</span>
+      <span className={`py-2 text-xs font-medium uppercase tracking-wide text-neutral-400 ${touchLink}`}>Sign in</span>
       <span className={buttonClass('primary', 'sm')}>Join</span>
     </>
   )

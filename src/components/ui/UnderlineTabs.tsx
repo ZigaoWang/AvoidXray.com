@@ -27,18 +27,28 @@ export default function UnderlineTabs({
   label,
   tabs,
   trailing,
+  className = 'mb-8',
 }: {
   label: string
-  tabs: { href: string; label: string; current: boolean }[]
+  /**
+   * Links, or buttons where the choice is a client component's state (a
+   * profile's sections): give `onSelect` instead of `href`, plus a `key`.
+   */
+  tabs: ({ label: string; current: boolean } & (
+    | { href: string; onSelect?: never; key?: string }
+    | { onSelect: () => void; href?: never; key: string }
+  ))[]
   /** Something to sit at the far end of the row, such as a create button. */
   trailing?: React.ReactNode
+  /** The row's outer spacing; a row stuck under the header wants none. */
+  className?: string
 }) {
   return (
-    <nav aria-label={label} className="mb-8 flex items-center gap-4 border-b border-neutral-800">
+    <nav aria-label={label} className={`flex items-center gap-4 border-b border-neutral-800 ${className}`}>
       {/* Pulled left by the tab padding, so the first label lines up with the
           page heading above it. */}
       <TabScroller className="-ml-2 flex min-w-0 gap-2">
-        {tabs.map(tab => (
+        {tabs.map(tab => tab.href !== undefined ? (
           <Link
             key={tab.href}
             href={tab.href}
@@ -47,6 +57,18 @@ export default function UnderlineTabs({
           >
             {tab.label}
           </Link>
+        ) : (
+          // aria-pressed rather than a tab list: these switch what the page
+          // shows without the arrow-key contract role="tablist" promises.
+          <button
+            key={tab.key}
+            type="button"
+            aria-pressed={tab.current}
+            onClick={tab.onSelect}
+            className={underlineTabClass(tab.current)}
+          >
+            {tab.label}
+          </button>
         ))}
       </TabScroller>
       {trailing && <div className="ml-auto shrink-0">{trailing}</div>}

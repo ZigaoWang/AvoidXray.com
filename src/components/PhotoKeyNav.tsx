@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { isDialogOpen } from '@/components/ui/dialog'
 
 /**
  * The left and right arrow keys step to the previous and next photo, as they
@@ -21,7 +22,7 @@ export default function PhotoKeyNav({ prevHref, nextHref }: { prevHref: string |
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
       const target = event.target as HTMLElement | null
       if (target?.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"]')) return
-      if (document.querySelector('[role="dialog"]')) return
+      if (isDialogOpen()) return
       const href = event.key === 'ArrowLeft' ? prevHref : nextHref
       if (!href) return
       event.preventDefault()

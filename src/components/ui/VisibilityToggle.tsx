@@ -17,12 +17,12 @@ import SegmentedButtons from './SegmentedButtons'
  */
 
 export type Visibility = 'PUBLIC' | 'PRIVATE'
-/** '' means "whatever the default for this batch is" — see `allowInherit`. */
+/** '' means "the same as the roll", or whatever `inheritLabel` names; see `allowInherit`. */
 export type VisibilityValue = Visibility | ''
 
 const COPY: Record<Visibility, string> = {
   PUBLIC: 'Anyone can find this on AvoidXray.',
-  PRIVATE: 'Only you can see this. It stays in your albums.',
+  PRIVATE: 'Only you can see this.',
 }
 
 function LockIcon({ open, className }: { open: boolean; className?: string }) {
@@ -45,10 +45,12 @@ export default function VisibilityToggle({
   value,
   onChange,
   label = 'Who can see this',
-  /** Adds a "Default" option, for per-photo overrides in a batch upload. */
+  /** Adds a "Same as roll" option, for a photo that follows its roll on the upload page. */
   allowInherit = false,
-  /** What "Default" resolves to, so the description can say what it means. */
+  /** What that option resolves to, so the description can say what it means. */
   inheritedValue = 'PUBLIC',
+  /** What the extra option is called. A bulk edit calls it "No change". */
+  inheritLabel = 'Same as roll',
   disabled = false,
   hint,
 }: {
@@ -57,11 +59,12 @@ export default function VisibilityToggle({
   label?: string | null
   allowInherit?: boolean
   inheritedValue?: Visibility
+  inheritLabel?: string
   disabled?: boolean
   hint?: string
 }) {
   const options: { value: VisibilityValue; text: string }[] = [
-    ...(allowInherit ? [{ value: '' as VisibilityValue, text: 'Default' }] : []),
+    ...(allowInherit ? [{ value: '' as VisibilityValue, text: inheritLabel }] : []),
     { value: 'PUBLIC', text: 'Public' },
     { value: 'PRIVATE', text: 'Private' },
   ]
@@ -93,7 +96,7 @@ export default function VisibilityToggle({
       {/* The shared hint slot, so this sits at the same distance below its
           control as every other field's note on the forms that render it. */}
       <FieldHint>
-        {hint ?? (value === '' ? `Default for this batch: ${COPY[effective].toLowerCase()}` : COPY[effective])}
+        {hint ?? (value === '' ? `Same as the roll: ${effective === 'PRIVATE' ? 'private' : 'public'}.` : COPY[effective])}
       </FieldHint>
     </div>
   )

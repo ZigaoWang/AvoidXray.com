@@ -10,6 +10,7 @@ import SpecChip from '@/components/SpecChip'
 import { focusRing } from '@/components/ui/focus'
 import { CameraIcon, FilmIcon, LabIcon } from '@/components/ui/EmptyState'
 import { blurPlaceholder, BLUR_SIZE, CARD_PREVIEW_BLUR_COUNT } from '@/lib/blurhash'
+import { plural } from '@/lib/plural'
 import type { PreviewPhoto } from '@/lib/previewPhotos'
 
 /**
@@ -144,11 +145,13 @@ export default function GearCard(props: GearCardProps) {
  */
 const PREVIEW_TILES = 4
 
+/** What a browse card reads off a record. `iso` is read for a film and absent on a camera, which has no speed. */
+export type BrowseCardGear = GearImage & { iso?: number | null }
+
 interface GearBrowseCardBase {
   /** A lab has no product shot, so its box always holds the icon. */
   kind: 'camera' | 'film' | 'lab'
-  /** `iso` is read for a film and absent on a camera, which has no speed. */
-  gear: GearImage & { iso?: number | null }
+  gear: BrowseCardGear
   /** Up to `PREVIEW_TILES` frames; the rest of the strip is left blank. */
   previews: PreviewPhoto[]
   photoCount: number
@@ -196,13 +199,13 @@ export function GearBrowseCard(props: GearBrowseCardProps) {
   const tileAlt = kind === 'camera'
     ? `Sample photo shot on ${article(name)} ${name}`
     : kind === 'lab'
-      ? `Film photograph developed by ${name}`
+      ? `Film photo developed by ${name}`
       : `Sample photo shot on ${name}`
 
   const facts: ReactNode[] = [
     // ISO leads a stock's line, as it does in its chips and on its own page.
     kind === 'film' && gear.iso ? `ISO ${gear.iso}` : null,
-    `${photoCount} photo${photoCount === 1 ? '' : 's'}`,
+    plural(photoCount, 'photo'),
     extraFact ?? null,
   ].filter(Boolean)
 
@@ -261,7 +264,9 @@ export function GearBrowseCard(props: GearBrowseCardProps) {
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-neutral-500">
             {facts.map((fact, i) => (
               <Fragment key={i}>
-                {i > 0 && <span>•</span>}
+                {/* The middle dot the roll page uses, hidden so a screen
+                    reader does not read it out between facts. */}
+                {i > 0 && <span aria-hidden="true">·</span>}
                 <span>{fact}</span>
               </Fragment>
             ))}
@@ -280,7 +285,7 @@ export function GearBrowseCard(props: GearBrowseCardProps) {
   // The tiles keep their descriptive alt text for image search, so the card
   // is named here instead. Without this a screen reader read the link as the
   // same sentence four times over before reaching the name.
-  const cardLabel = `${name}, ${photoCount} ${photoCount === 1 ? 'photo' : 'photos'}`
+  const cardLabel = `${name}, ${plural(photoCount, 'photo')}`
 
   return 'href' in props ? (
     <Link href={props.href} aria-label={cardLabel} className={shell}>{body}</Link>

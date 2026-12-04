@@ -12,6 +12,7 @@ import { authOptions } from '@/lib/auth'
 import { readJsonObject, invalidBody } from '@/lib/requestBody'
 import { enforceLimit } from '@/lib/rateLimit'
 import { LIMITS } from '@/lib/rateLimitPolicy'
+import { requireAdmin } from '@/lib/admin/auth'
 
 type Draft = { id: string } & Parameters<typeof storedKeys>[0]
 
@@ -87,7 +88,8 @@ export async function GET(req: NextRequest) {
   // Import items from the removed library uploader whose upload was abandoned.
   const expiredUploads = await expireAbandonedUploads()
 
-  // Photos in the Trash past their time, files and mirror copies included.
+  // Photos left in the old Trash (nothing puts them there any more) past
+  // their time, files and mirror copies included.
   const purgedTrash = await purgeExpiredTrash()
 
   return NextResponse.json({ success: true, deleted, checked: oldPhotos.length, storage, expiredUploads, purgedTrash })
@@ -148,18 +150,8 @@ export async function POST(req: NextRequest) {
 
 // DELETE: Admin endpoint to force cleanup all unpublished photos
 export async function DELETE() {
-  const session = await getServerSession(authOptions)
-  if (!session?.user) {
-    return NextResponse.json({ error: 'Sign in to do that' }, { status: 401 })
-  }
-
-  const user = await prisma.user.findUnique({
-    where: { id: (session.user as { id: string }).id }
-  })
-
-  if (!user?.isAdmin) {
-    return NextResponse.json({ error: 'Admin access required' }, { status: 403 })
-  }
+  const denied = await requireAdmin()
+  if (denied) return denied
 
   // The same age as the sweep. With no age at all this also took uploads
   // still in progress on somebody's upload page.

@@ -9,6 +9,7 @@ import MobileMenu from './MobileMenu'
 import NavLinks from './NavLinks'
 import { ButtonLink } from '@/components/ui/Button'
 import { focusRing } from '@/components/ui/focus'
+import { touchLink } from '@/components/ui/touch'
 import { loginHref } from '@/lib/loginHref'
 import { usePathname } from 'next/navigation'
 
@@ -48,13 +49,13 @@ export default function HeaderBar({ user }: { user?: HeaderUser }) {
             <Image src="/logo.svg" alt="AvoidXray" width={160} height={32} priority />
           </Link>
 
-          <nav className="hidden md:flex items-center gap-6">
+          <nav aria-label="Main" className="hidden md:flex items-center gap-6">
             <SearchButton variant="text" />
             <NavLinks />
             {signedIn && user?.username ? (
               <>
                 <ButtonLink href="/upload" size="sm">
-                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M12 4v16m8-8H4" />
                   </svg>
                   Upload
@@ -71,10 +72,13 @@ export default function HeaderBar({ user }: { user?: HeaderUser }) {
               <>
                 <Link
                   href={loginHref(pathname)}
-                  className={`py-2 text-xs text-neutral-400 hover:text-white transition-colors uppercase tracking-wide font-medium ${focusRing}`}
+                  className={`py-2 text-xs text-neutral-400 hover:text-white transition-colors uppercase tracking-wide font-medium ${touchLink} ${focusRing}`}
                 >
                   Sign in
                 </Link>
+                {/* "Join" rather than "Create account": the longer label does
+                    not fit beside the nav at md. HeaderShellControls draws
+                    the same word. */}
                 <ButtonLink href="/register" size="sm">
                   Join
                 </ButtonLink>

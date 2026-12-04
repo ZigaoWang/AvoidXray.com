@@ -5,24 +5,26 @@ import { signIn } from 'next-auth/react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import FieldLabel from '@/components/ui/FieldLabel'
-import { fieldClass, PasswordInput } from '@/components/ui/Field'
+import { FieldError, FieldInput, PasswordInput } from '@/components/ui/Field'
 import Button from '@/components/ui/Button'
-import { apiErrorMessage } from '@/lib/apiError'
 import { textLinkClass } from '@/components/ui/TextLink'
+import { touchLink } from '@/components/ui/touch'
 import { sameOriginPath } from '@/lib/validation'
 import Alert from '@/components/ui/Alert'
+import ConfirmEmailNotice from './ConfirmEmailNotice'
 
 /**
  * What confirming on /verify sends people back here with. It redirects instead
  * of rendering a result of its own, so this code is the only account of what
- * went wrong. Every code but one went unread, which left
- * the reader on a login page that gave no reason for sending them there.
+ * went wrong.
  */
 const VERIFY_ERRORS: Record<string, string> = {
-  invalid: 'That verification link is not valid. Sign in and we can send a new one.',
-  expired: 'That link has expired or was already used. Sign in, and if your email still needs confirming we will send a new link.',
+  invalid: 'That link is not valid. Sign in and we will offer to send a new one.',
+  expired: 'That link has expired or was already used. Sign in, and if your email still needs confirming we will offer a new link.',
   rate: 'Too many attempts. Wait a few minutes and open the link again.',
 }
+
+const OFFLINE = 'Could not reach the server. Check your connection and try again.'
 
 function LoginFormFields() {
   const router = useRouter()
@@ -30,161 +32,120 @@ function LoginFormFields() {
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  // Seeded from the query string the verification links redirect back with.
-  // Read once at mount rather than pushed in by an effect: both messages are
-  // cleared as soon as the form is submitted, so re-deriving them on every
-  // searchParams change would resurrect a notice the user had moved past.
+  // Seeded once from the query string the confirmation link redirects back
+  // with, and cleared by the first submit.
   const [error, setError] = useState(() => VERIFY_ERRORS[searchParams.get('error') ?? ''] ?? '')
   const [success, setSuccess] = useState(() =>
-    searchParams.get('verified') === 'true' ? 'Email verified. You can now sign in.' : ''
+    searchParams.get('verified') === 'true' ? 'Email confirmed. You can sign in now.' : ''
   )
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({})
   const [loading, setLoading] = useState(false)
-  const [showResend, setShowResend] = useState(false)
-  const [resending, setResending] = useState(false)
+  const [unconfirmed, setUnconfirmed] = useState(false)
 
   /**
-   * Where to land after signing in.
-   *
-   * Everything that sends a signed-out person here — liking a photo, following
-   * someone, opening a page that needs an account — did so from somewhere they
-   * were in the middle of, and every one of them was then dropped on the
-   * homepage with no way back except the history stack.
-   *
-   * Only same-origin paths are honoured. An absolute URL in a query parameter
-   * that the site obediently redirects to after authenticating is an open
-   * redirect, and a convincing one, because the reader has just typed their
-   * password into the real site.
+   * Where to land after signing in: the page that sent the reader here. Only
+   * same-origin paths, since an absolute URL here would be an open redirect
+   * right after the reader typed their password into the real site.
    */
   const destination = sameOriginPath(searchParams.get('callbackUrl')) ?? '/'
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setLoading(true)
+    const missing = {
+      email: email.trim() ? undefined : 'Enter your email or username',
+      password: password ? undefined : 'Enter your password',
+    }
+    setFieldErrors(missing)
     setError('')
     setSuccess('')
-    setShowResend(false)
+    if (missing.email || missing.password) {
+      document.getElementById(missing.email ? 'login-identifier' : 'login-password')?.focus()
+      return
+    }
+    setLoading(true)
 
     try {
-      const res = await signIn('credentials', { email, password, redirect: false })
-      if (res?.error) {
-        // authorize() throws for the two failures that are not simply a wrong
-        // password, because without this each surfaces as "invalid email or
-        // password" and sends the user round the loop retrying credentials
-        // that are probably correct.
-        //
-        // The unverified case used to be asked for separately, by posting the
-        // address to /api/check-verification before trying to sign in. That
-        // cost a round trip on every single sign-in, and it answered whether
-        // an address was registered and unconfirmed to anybody who asked,
-        // without their having to know the password. It comes from authorize()
-        // now, which only reaches that check once the password has matched.
-        if (res.error.includes('EMAIL_NOT_VERIFIED')) {
-          setError('Email not verified.')
-          setShowResend(true)
-        } else if (res.error.includes('RATE_LIMITED')) {
-          setError('Too many sign-in attempts. Please wait a few minutes and try again.')
-        } else {
-          setError('Invalid email or password')
-        }
-      } else {
+      const res = await signIn('credentials', { email: email.trim(), password, redirect: false })
+      if (!res?.error) {
+        // Busy stays on while the next page loads, so the button cannot be
+        // pressed a second time.
         router.push(destination)
+        return
       }
+      // authorize() throws these two rather than returning null, and only
+      // reaches the unconfirmed check once the password has matched.
+      if (res.error.includes('EMAIL_NOT_VERIFIED')) setUnconfirmed(true)
+      else if (res.error.includes('RATE_LIMITED')) setError('Too many sign-in attempts. Wait a few minutes and try again.')
+      else setError('That email, username or password is wrong.')
     } catch {
-      // A dropped connection used to reject out of this handler with `loading`
-      // still true, leaving the button reading "Signing in…" for good and no
-      // indication that anything had gone wrong.
-      setError('Could not reach the server. Check your connection and try again.')
-    } finally {
-      setLoading(false)
+      setError(OFFLINE)
     }
+    setLoading(false)
   }
 
-  const handleResend = async () => {
-    setResending(true)
-    try {
-      const res = await fetch('/api/resend-verification', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email })
-      })
-      if (res.ok) {
-        setSuccess('Verification email sent. Check your inbox.')
-        setError('')
-        setShowResend(false)
-      } else {
-        // A rejected resend — usually the per-address hourly limit — said
-        // nothing at all, so the button appeared to do nothing and people
-        // pressed it again.
-        setError(await apiErrorMessage(res, 'Could not send that email. Please try again shortly.'))
-        setShowResend(false)
-      }
-    } catch {
-      setError('Could not reach the server. Check your connection and try again.')
-    } finally {
-      setResending(false)
-    }
+  if (unconfirmed) {
+    return (
+      <ConfirmEmailNotice
+        identifier={email.trim()}
+        password={password}
+        address={email.includes('@') ? email.trim() : null}
+        emailSent
+        from="login"
+        onBack={() => { setUnconfirmed(false); setPassword('') }}
+      />
+    )
   }
+
+  const forgotHref = email.includes('@') ? `/forgot-password?email=${encodeURIComponent(email.trim())}` : '/forgot-password'
 
   return (
-    <>
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Announced, not just drawn. Everything this form has to say about a
-            failed attempt appears here, and a screen reader was told none of
-            it — the page simply sat there after Enter. */}
-        {success && <Alert tone="success">{success}</Alert>}
-        {error && (
-          <Alert>
-            {error}
-            {showResend && (
-              <button
-                type="button"
-                onClick={handleResend}
-                disabled={resending}
-                className="ml-2 underline hover:no-underline"
-              >
-                {resending ? 'Sending…' : 'Resend verification email'}
-              </button>
-            )}
-          </Alert>
-        )}
+    <form onSubmit={handleSubmit} noValidate className="space-y-4">
+      {success && <Alert tone="success">{success}</Alert>}
 
-        {/* Labels are tied to their controls and the fields say what they
-            hold, so a password manager can fill them and a screen reader
-            announces the label on focus. Neither was true before. */}
-        <div>
-          <FieldLabel htmlFor="login-identifier" required>Email or username</FieldLabel>
-          <input
-            id="login-identifier"
-            type="text"
-            autoComplete="username"
-            autoCapitalize="none"
-            autoCorrect="off"
-            value={email}
-            onChange={e => setEmail(e.target.value)}
-            className={fieldClass}
-            required
-          />
-        </div>
+      <div>
+        <FieldLabel htmlFor="login-identifier" required>Email or username</FieldLabel>
+        <FieldInput
+          id="login-identifier"
+          type="text"
+          inputMode="email"
+          autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          maxLength={254}
+          value={email}
+          onChange={e => { setEmail(e.target.value); setFieldErrors(f => ({ ...f, email: undefined })) }}
+          aria-invalid={fieldErrors.email ? true : undefined}
+          aria-describedby={fieldErrors.email ? 'login-identifier-error' : undefined}
+        />
+        {fieldErrors.email && <FieldError id="login-identifier-error">{fieldErrors.email}</FieldError>}
+      </div>
 
-        <div>
+      <div>
+        {/* "Forgot" beside the field it is about, where people look for it. */}
+        <div className="flex items-baseline justify-between gap-4">
           <FieldLabel htmlFor="login-password" required>Password</FieldLabel>
-          <PasswordInput
-            id="login-password"
-            autoComplete="current-password"
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            required
-          />
+          <Link href={forgotHref} className={`mb-2 text-xs ${textLinkClass} ${touchLink}`}>
+            Forgot your password?
+          </Link>
         </div>
+        <PasswordInput
+          id="login-password"
+          autoComplete="current-password"
+          value={password}
+          onChange={e => { setPassword(e.target.value); setFieldErrors(f => ({ ...f, password: undefined })) }}
+          aria-invalid={fieldErrors.password ? true : undefined}
+          aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
+        />
+        {fieldErrors.password && <FieldError id="login-password-error">{fieldErrors.password}</FieldError>}
+      </div>
 
-        <Button
-          type="submit"
-          disabled={loading} fullWidth className="mt-6">
-          {loading ? 'Signing in…' : 'Sign in'}
-        </Button>
-      </form>
+      {error && <Alert className="mt-6">{error}</Alert>}
 
-    </>
+      <Button type="submit" size="lg" disabled={loading} fullWidth className="mt-6">
+        {loading ? 'Signing in…' : 'Sign in'}
+      </Button>
+    </form>
   )
 }
 
@@ -201,21 +162,14 @@ export default function LoginForm() {
   )
 }
 
-/** The links under the form, rendered into the shell's footer slot. */
+/** The link under the form, rendered into the shell's footer slot. */
 export function LoginFooter() {
   return (
-    <>
-      <p>
-        <Link href="/forgot-password" className={textLinkClass}>
-          Forgot your password?
-        </Link>
-      </p>
-      <p className="mt-2">
-        No account?{' '}
-        <Link href="/register" className={textLinkClass}>
-          Join
-        </Link>
-      </p>
-    </>
+    <p>
+      No account?{' '}
+      <Link href="/register" className={`${textLinkClass} ${touchLink}`}>
+        Create account
+      </Link>
+    </p>
   )
 }

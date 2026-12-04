@@ -68,7 +68,7 @@ export default function HeroSection({ items, totalPhotos, totalFilms, totalCamer
         <div className="mx-auto mb-8 grid w-full max-w-[20rem] grid-cols-3 sm:max-w-sm">
           {([
             { href: '/explore', value: totalPhotos, label: 'Photos' },
-            { href: '/films', value: totalFilms, label: 'Film stocks' },
+            { href: '/films', value: totalFilms, label: 'Films' },
             { href: '/cameras', value: totalCameras, label: 'Cameras' },
           ] as const).map((stat, i) => (
             <Link
