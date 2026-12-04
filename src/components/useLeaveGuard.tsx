@@ -4,8 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import {
-  SENTINEL_KEY, WALK_START, arrivedOn, decidePop, leaveSteps, linkLeaveTarget, markOf, walkEdge, walkStep,
-  type GuardMark, type Walk, type WalkStep,
+  SENTINEL_KEY, arrivedOn, decideNavigate, decidePop, leaveSteps, linkLeaveTarget, markOf, type GuardMark,
 } from '@/lib/leaveGuard'
 
 type Leaving = { by: 'link'; href: string } | { by: 'back' }
@@ -16,8 +15,33 @@ type Leaving = { by: 'link'; href: string } | { by: 'back' }
  */
 const LEAVING_HOLD_MS = 8000
 
-/** One mounted guard, as the shared history listener sees it. */
-type Guard = { dirty: () => boolean; ask: () => void }
+/** One mounted guard, as the shared history listeners see it. */
+type Guard = {
+  dirty: () => boolean
+  /** Open the dialog. */
+  ask: () => void
+  /** The page is being taken down with this guard's work unsaved. */
+  lost: () => void
+  /** Unmounted, and kept for one more turn of the event loop (see `register`). */
+  gone: boolean
+}
+
+/** As much of the Navigation API as the guard uses. */
+type NavigateEvent = Event & {
+  navigationType: string
+  destination: { key: string; sameDocument: boolean; url: string }
+}
+type NavigationApi = EventTarget & {
+  currentEntry: { index: number; key: string } | null
+  entries: () => { key: string }[]
+  traverseTo: (key: string) => { committed: Promise<unknown>; finished: Promise<unknown> }
+}
+function navigationApi(): NavigationApi | null {
+  const api = (window as { navigation?: Partial<NavigationApi> }).navigation
+  return api && typeof api.traverseTo === 'function' && typeof api.addEventListener === 'function'
+    ? (api as NavigationApi)
+    : null
+}
 
 /**
  * The guards on the page and the one sentinel they share. A page can hold
@@ -32,38 +56,26 @@ let onSentinel = false
 let guardedHref = ''
 /** This visit's id, written into the marks of its two entries. */
 let visit = ''
-/** The sentinel's place in the history, where the browser can say. */
-let homeIndex: number | null = null
-/** Leave was confirmed: nothing asks again while the next page loads. */
+/** Leave was confirmed, or the page is going regardless: nothing asks again. */
 let left = false
-/** The walk back to the sentinel after a jump, while it is under way. */
-let walk: Walk | null = null
-let edgeTimer: ReturnType<typeof setTimeout> | null = null
 /**
- * Where Back was headed when the dialog opened, in entries from the
- * sentinel. Null after a single Back, where it is the entry under the page.
+ * The entry a stopped traversal was headed for, which Leave then goes to.
+ * Null after a single Back, where Leave goes to the entry under the page.
  */
-let heading: number | null = null
-
-/** How long a step of the walk may take before it counts as having gone nowhere. */
-const EDGE_WAIT_MS = 1000
-
-/** The current entry's place in the history, from the Navigation API where there is one. */
-function historyIndex(): number | null {
-  const index = (window as { navigation?: { currentEntry?: { index?: number } | null } }).navigation?.currentEntry?.index
-  return typeof index === 'number' && index >= 0 ? index : null
-}
-
+let headingKey: string | null = null
 /**
- * Entries from here to the sentinel, or null where the browser cannot say.
- * An answer of "here" anywhere but the guarded address is an index that has
- * not caught up with the traversal, and is not believed.
+ * The key of the page's own entry, where the browser gives entries keys.
+ * By key and not by position: after two Backs in one tick the second is
+ * announced once the first has moved the current entry, and "one under the
+ * current entry" is then the page the person is leaving for.
  */
-function toHome(): number | null {
-  const index = historyIndex()
-  if (index === null || homeIndex === null) return null
-  const delta = homeIndex - index
-  return delta === 0 && window.location.href !== guardedHref ? null : delta
+let ownPageKey: string | null = null
+
+/** The entry under the current one, for a sentinel met already in place. */
+function keyUnderCurrent(): string | null {
+  const api = navigationApi()
+  const index = api?.currentEntry?.index
+  return api && typeof index === 'number' && index > 0 ? api.entries()[index - 1]?.key ?? null : null
 }
 
 function mark(kind: GuardMark['kind']) {
@@ -83,117 +95,101 @@ function mark(kind: GuardMark['kind']) {
  */
 function pushSentinel() {
   try { window.history.scrollRestoration = 'manual' } catch { /* not supported */ }
+  ownPageKey = navigationApi()?.currentEntry?.key ?? null
   window.history.replaceState({ ...(window.history.state as object | null), ...mark('page') }, '')
   window.history.pushState(mark('sentinel'), '')
   try { window.history.scrollRestoration = 'auto' } catch { /* not supported */ }
   onSentinel = true
-  homeIndex = historyIndex()
 }
 
-function firstDirty(): Guard | undefined {
-  return [...guards].find(guard => guard.dirty())
-}
-
-/** One move of the walk: go, and notice if the history did not move. */
-function take(step: WalkStep) {
-  if (edgeTimer) clearTimeout(edgeTimer)
-  edgeTimer = null
-  if (step.do === 'home') {
-    arriveHome()
-  } else if (step.do === 'giveUp') {
-    giveUp()
-  } else {
-    walk = step.walk
-    edgeTimer = setTimeout(atEdge, EDGE_WAIT_MS)
-    window.history.go(step.delta)
-  }
-}
-
-/** A step fired no popstate: the walk stands where it stood. */
-function atEdge() {
-  edgeTimer = null
-  if (!walk) return
-  // On the guarded address at the end of the history is the sentinel, with
-  // its mark rewritten by the router (a refresh does that).
-  if (window.location.href === guardedHref) {
-    walk = { ...walk, offset: walk.offset - walk.dir }
-    arriveHome()
-    return
-  }
-  take(walkEdge(walk))
-}
-
-/** Back on the sentinel. The dialog opens, knowing where Back was headed. */
-function arriveHome() {
-  const went = walk
-  walk = null
-  onSentinel = true
-  homeIndex = historyIndex()
-  if (!markOf(window.history.state)) {
-    window.history.replaceState({ ...(window.history.state as object | null), ...mark('sentinel') }, '')
-  }
-  if (!went) return
-  const asker = firstDirty()
-  if (asker) {
-    heading = -went.offset
-    asker.ask()
-  } else {
-    // Saved while the walk was under way: nothing to ask, so on to where
-    // the jump was going.
-    onSentinel = false
-    window.history.go(-went.offset)
-  }
+/** Guards with unsaved work. `mounted` leaves out the ones just unmounted. */
+function dirtyGuards({ mounted = false } = {}): Guard[] {
+  return [...guards].filter(guard => guard.dirty() && !(mounted && guard.gone))
 }
 
 /**
- * The way back could not be found. The page is let go to where the jump
- * landed, as it went before there was a guard for jumps: the router is told
- * by a traversal it is allowed to hear, or by a reload when the walk never
- * left that entry.
+ * A traversal the guard could not stop is taking the page down. Each guard
+ * with unsaved work is told once, and nothing asks after that.
+ *
+ * Not when the traversal stays on this page's path (an older visit to the
+ * same address): the router then keeps the page as it is, work and all.
  */
-function giveUp() {
-  const went = walk
-  walk = null
+function lose(destination: string) {
   onSentinel = false
+  if (new URL(destination, window.location.href).pathname === new URL(guardedHref).pathname) return
   left = true
-  if (went && went.offset !== 0) window.history.go(-went.offset)
-  else window.location.reload()
+  for (const guard of dirtyGuards()) guard.lost()
 }
 
+/**
+ * Traversals before they happen, where the browser announces them.
+ *
+ * Measured in Chrome 158 on a plain page (history.go(-2), history.back(),
+ * two back() in one tick, and the Back button as an automated browser
+ * presses it): every same-document traversal arrived here cancelable, a
+ * canceled one left the history where it was, and `traverseTo` its key
+ * afterwards went there. Canceling a push made `pushState` do nothing
+ * without throwing, which is why pushes are never canceled here.
+ */
+function onNavigate(event: Event) {
+  const navigate = event as NavigateEvent
+  const dirty = dirtyGuards({ mounted: true })
+  const decision = decideNavigate({
+    type: navigate.navigationType,
+    sameDocument: navigate.destination.sameDocument,
+    cancelable: navigate.cancelable,
+    toOwnPage: ownPageKey !== null && navigate.destination.key === ownPageKey,
+    dirty: dirty.length > 0,
+    left,
+  })
+  if (decision === 'ignore') return
+  if (decision === 'lose') {
+    lose(navigate.destination.url)
+    return
+  }
+  navigate.preventDefault()
+  headingKey = navigate.destination.key
+  dirty[0].ask()
+}
+
+/**
+ * Traversals after they happened: the sentinel's side of the guard.
+ *
+ * Listeners on the window run in the order they were added (measured in
+ * Chrome 158, capture or not), so the router's has already run by the time
+ * this one does, and React commits what a popstate changes at once. For Back
+ * from the sentinel that costs nothing: the router restores the address and
+ * the page it already shows. For a jump to another page it means the guarded
+ * page has unmounted before this is called, which is why an unmounted guard
+ * is kept for one more turn: its work can still be reported lost.
+ */
 function onPopState(event: PopStateEvent) {
   if (left) return
   const sameUrl = window.location.href === guardedHref
-  const arrived = arrivedOn(event.state, { visit, onSentinel: onSentinel || walk !== null, sameUrl })
-
-  // A walk is under way: every arrival is one of its steps, and none of
-  // them is the router's business.
-  if (walk) {
-    event.stopImmediatePropagation()
-    take(walkStep({ arrived, indexDelta: toHome(), walk }))
-    return
-  }
-
-  const decision = decidePop({ onSentinel, arrived, dirty: firstDirty() !== undefined })
+  const arrived = arrivedOn(event.state, { visit, onSentinel, sameUrl })
+  const decision = decidePop({ onSentinel, arrived, dirty: dirtyGuards().length > 0 })
   if (decision === 'ignore') return
   if (decision === 'release') {
     onSentinel = false
     return
   }
-  // The traversal is answered here. The router is not told: either it
-  // stayed between this page's two entries, where there is nothing to
-  // restore, or it left a page with unsaved work and is about to be undone.
+  if (decision === 'lose') {
+    lose(window.location.href)
+    return
+  }
+  // The traversal stayed on this page, between its two entries, and is
+  // answered here; nothing later on the window needs to hear of it.
   event.stopImmediatePropagation()
   if (decision === 'adopt') {
     onSentinel = true
     visit = markOf(event.state)?.visit ?? visit
-    homeIndex = historyIndex()
+    ownPageKey = keyUnderCurrent()
   } else if (decision === 'ask') {
+    const asker = dirtyGuards({ mounted: true })[0]
+    if (!asker) return
     pushSentinel()
-    heading = null
-    firstDirty()?.ask()
-  } else if (decision === 'return') {
-    onSentinel = false
-    take(walkStep({ arrived, indexDelta: toHome(), walk: WALK_START }))
+    headingKey = null
+    asker.ask()
   } else {
     onSentinel = false
     window.history.back()
@@ -201,28 +197,32 @@ function onPopState(event: PopStateEvent) {
 }
 
 function register(guard: Guard) {
-  if (guards.size === 0) {
+  if (![...guards].some(other => !other.gone)) {
     guardedHref = window.location.href
     // Back from the page a save went to lands on the sentinel of that visit,
     // which this visit then carries on.
     const found = markOf(window.history.state)
     onSentinel = found?.kind === 'sentinel'
     visit = onSentinel && found ? found.visit : Math.random().toString(36).slice(2)
-    homeIndex = onSentinel ? historyIndex() : null
     left = false
-    walk = null
-    heading = null
-    // Capture, so this runs ahead of the router's own listener on the window.
+    headingKey = null
+    ownPageKey = onSentinel ? keyUnderCurrent() : null
+    // Adding the same listener twice adds it once.
     window.addEventListener('popstate', onPopState, true)
+    navigationApi()?.addEventListener('navigate', onNavigate)
   }
   guards.add(guard)
   return () => {
-    guards.delete(guard)
-    if (guards.size === 0) {
+    // Forgotten a turn later, not now. The traversal that unmounts the page
+    // is still being delivered when this runs (see onPopState), and the
+    // guard's unsaved work has to be there for it to report.
+    guard.gone = true
+    setTimeout(() => {
+      guards.delete(guard)
+      if (guards.size > 0) return
       window.removeEventListener('popstate', onPopState, true)
-      if (edgeTimer) clearTimeout(edgeTimer)
-      edgeTimer = null
-    }
+      navigationApi()?.removeEventListener('navigate', onNavigate)
+    }, 0)
   }
 }
 
@@ -236,16 +236,33 @@ function register(guard: Guard) {
  * - A link inside the site navigates without unloading, so it is caught on
  *   the document in the capture phase, ahead of the link's own handler, and
  *   asked about in a dialog.
- * - The browser's Back button cannot be stopped at all: by the time the page
- *   hears of it the history has moved. So while there is something to lose
+ * - The browser's Back button cannot be stopped from a popstate: by the time
+ *   the page hears of it the history has moved. So while there is something to lose
  *   the page stands on a sentinel entry, a second history entry with its own
  *   address. Back from there arrives on the page's first entry, nothing on
  *   screen changes, and the guard puts the sentinel back and asks. Leave then
  *   goes back for real, over both entries.
- * - A jump of several entries (the Back button's menu, `history.go(n)`)
- *   lands past both. The router is kept from hearing of it, so the page stays
- *   on screen, the guard walks the history back to its sentinel and asks
- *   from there, and Leave goes to the entry the jump landed on.
+ * - A jump of several entries (the Back button's menu, two presses at
+ *   once, `history.go(n)`) lands past both, and the router has taken the
+ *   page down by the time anything hears of it. Where the browser has the
+ *   Navigation API it announces the traversal first, as a `navigate` event,
+ *   and lets it be canceled: the guard cancels it, opens the same dialog,
+ *   and Leave goes to the entry the jump was for.
+ *
+ * What is not guarded, plainly:
+ *
+ * - In a browser without the Navigation API, a jump of more than one entry
+ *   leaves without asking. Only a single Back is caught there.
+ * - A traversal the browser announces but will not let be canceled also
+ *   leaves. Browsers may refuse a second cancel of the Back button without a
+ *   new tap or key press on the page, to keep pages from trapping people.
+ *   That is why the sentinel is kept where the Navigation API exists too: a
+ *   single Back that cannot be canceled still only reaches the page's own
+ *   entry, and is asked about there.
+ *
+ * In both of those the work is gone. `onLeave` is still run, when the guard
+ * sees the traversal at all, so the upload page deletes its drafts; what it
+ * does not see is left to the hourly sweep.
  *
  * The sentinel stays once pushed. Taking it away when the form is saved would
  * mean a history traversal racing the save's own navigation. Instead a Back
@@ -256,8 +273,9 @@ function register(guard: Guard) {
  * A save that navigates with `router.push` is neither a link click nor a
  * traversal, so it passes. Render the returned dialog anywhere in the page.
  *
- * `onLeave` runs once when Leave is confirmed, before the navigation: the
- * upload page deletes its unpublished photos there.
+ * `onLeave` runs when the work is given up: when Leave is confirmed, before
+ * the navigation, and when a traversal that could not be stopped is taking
+ * the page down. The upload page deletes its unpublished photos there.
  */
 export function useLeaveGuard(
   dirty: boolean,
@@ -280,11 +298,13 @@ export function useLeaveGuard(
   useEffect(() => register({
     dirty: () => dirtyRef.current,
     ask: () => setLeaving({ by: 'back' }),
+    lost: () => onLeaveRef.current?.(),
+    gone: false,
   }), [])
 
   useEffect(() => {
     if (!dirty) return
-    if (!onSentinel && !left && !walk) {
+    if (!onSentinel && !left) {
       guardedHref = window.location.href
       pushSentinel()
     }
@@ -319,15 +339,25 @@ export function useLeaveGuard(
     if (leaving.by === 'link') {
       router.push(leaving.href)
     } else {
-      // From the sentinel to where Back was headed: the entry a jump landed
-      // on, which the walk back counted, or after a single Back the one
-      // under the page's own. A page that was the first in its tab has
-      // nowhere to go back to, so it goes home.
+      // To where Back was headed. A traversal that was stopped named its
+      // destination, and that entry is gone to directly. After a single
+      // Back from the sentinel it is the entry under the page's own; a page
+      // that was the first in its tab has nowhere to go back to, so it goes
+      // home.
       onSentinel = false
-      const steps = heading ?? leaveSteps(window.history.length)
-      heading = null
-      if (steps) window.history.go(steps)
-      else router.push('/')
+      const key = headingKey
+      const api = navigationApi()
+      headingKey = null
+      if (key && api) {
+        // Both promises reject if something else navigates first.
+        const going = api.traverseTo(key)
+        going.committed.catch(() => {})
+        going.finished.catch(() => {})
+      } else {
+        const steps = leaveSteps(window.history.length)
+        if (steps) window.history.go(steps)
+        else router.push('/')
+      }
     }
     // Busy until the next page replaces this one. Still here after that, the
     // navigation did not happen and the guard stands again.

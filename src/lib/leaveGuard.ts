@@ -78,23 +78,25 @@ export function linkLeaveTarget(
 }
 
 /**
- * What a history traversal means to the guard.
+ * What a history traversal that has already happened (a popstate) means to
+ * the guard.
  *
  * - `ask`: Back was pressed on a page with unsaved work. The sentinel is put
  *   back and the dialog opens.
  * - `pass`: Back was pressed with nothing to lose. The traversal only reached
  *   the page's own entry under the sentinel, so the guard goes back once more
  *   and the press behaves as one press.
- * - `return`: a jump of more than one entry (the Back button's menu, two
- *   presses at once, `history.go(n)`) left a page with unsaved work. The
- *   guard walks back to its sentinel and asks from there.
  * - `adopt`: the traversal arrived on a sentinel left by an earlier visit.
  *   Nothing moves; the guard treats it as its own from here.
- * - `release`: the traversal went somewhere else with nothing to lose. The
- *   router handles it and the guard no longer stands on a sentinel.
+ * - `lose`: the traversal left a page with unsaved work for some other
+ *   entry, and nothing stopped it (see `decideNavigate` for where it can be
+ *   stopped). The router is taking the page down. The guard cannot bring the
+ *   work back; it tells the page, so the upload page can delete its drafts.
+ * - `release`: the same with nothing to lose. The router handles it and the
+ *   guard no longer stands on a sentinel.
  * - `ignore`: not the guard's business.
  */
-export type PopDecision = 'ask' | 'pass' | 'return' | 'adopt' | 'release' | 'ignore'
+export type PopDecision = 'ask' | 'pass' | 'adopt' | 'lose' | 'release' | 'ignore'
 
 export function decidePop({ onSentinel, arrived, dirty }: {
   /** The guard's sentinel was the current entry before this traversal. */
@@ -105,7 +107,46 @@ export function decidePop({ onSentinel, arrived, dirty }: {
   if (arrived === 'sentinel') return 'adopt'
   if (!onSentinel) return 'ignore'
   if (arrived === 'page') return dirty ? 'ask' : 'pass'
-  return dirty ? 'return' : 'release'
+  return dirty ? 'lose' : 'release'
+}
+
+/**
+ * What a navigation that is about to happen means to the guard, where the
+ * browser has the Navigation API and announces it (a `navigate` event).
+ *
+ * - `cancel`: a traversal is leaving a page with unsaved work, and the
+ *   browser lets it be stopped. It is, the destination is remembered, and
+ *   the dialog opens; Leave then goes to that destination.
+ * - `lose`: the same, but the browser will not let it be stopped. The page
+ *   is told, as for `lose` above.
+ * - `ignore`: everything else, each for its own reason:
+ *   - nothing unsaved, or Leave was already confirmed;
+ *   - a push or a replace: these are the router's own navigations (a save
+ *     that moves on, a redirect) and the guard's own sentinel. A link click
+ *     is asked about before it becomes one, and canceling a push here would
+ *     silently swallow `router.push` after a save;
+ *   - a reload, or a traversal to another document: the page unloads, which
+ *     the browser's own prompt covers and no `navigate` listener can stop;
+ *   - Back from the sentinel onto the page's own entry: nothing is left yet,
+ *     and the popstate that follows asks (`decidePop`).
+ */
+export type NavigateDecision = 'cancel' | 'lose' | 'ignore'
+
+export function decideNavigate({ type, sameDocument, cancelable, toOwnPage, dirty, left }: {
+  /** The event's navigationType. */
+  type: string
+  /** The destination is in this document. */
+  sameDocument: boolean
+  cancelable: boolean
+  /** The destination is the page's own entry, directly under the sentinel. */
+  toOwnPage: boolean
+  dirty: boolean
+  /** Leave was confirmed, or the work was already given up. */
+  left: boolean
+}): NavigateDecision {
+  if (left || !dirty) return 'ignore'
+  if (type !== 'traverse' || !sameDocument || toOwnPage) return 'ignore'
+  return cancelable ? 'cancel' : 'lose'
 }
 
 /**
@@ -116,50 +157,4 @@ export function decidePop({ onSentinel, arrived, dirty }: {
  */
 export function leaveSteps(historyLength: number): number {
   return historyLength > 2 ? -2 : 0
-}
-
-/**
- * The walk back to the sentinel after a jump.
- *
- * `offset` is where the walk stands, counted in entries from the one the
- * jump landed on. When the walk reaches the sentinel, the entry the person
- * was heading for is `-offset` from it, which is where Leave then goes.
- *
- * A browser with the Navigation API says how far away the sentinel is, and
- * the walk is one step. Without it the walk goes one entry at a time: forward
- * first, because a jump is nearly always backward, and the other way once if
- * it runs off the end of the history. Bounded either way, so a history it
- * cannot read is given up on, not circled.
- */
-export type Walk = { dir: 1 | -1; offset: number; steps: number; flipped: boolean }
-
-export const WALK_START: Walk = { dir: 1, offset: 0, steps: 0, flipped: false }
-export const WALK_LIMIT = 50
-
-export type WalkStep = { do: 'home' } | { do: 'go'; delta: number; walk: Walk } | { do: 'giveUp' }
-
-/** The next move after the walk arrived on an entry. */
-export function walkStep({ arrived, indexDelta, walk }: {
-  arrived: Arrived
-  /** Entries from here to the sentinel, when the browser can say. */
-  indexDelta: number | null
-  walk: Walk
-}): WalkStep {
-  if (arrived === 'sentinel' || indexDelta === 0) return { do: 'home' }
-  if (walk.steps >= WALK_LIMIT) return { do: 'giveUp' }
-  const delta = indexDelta ?? walk.dir
-  return { do: 'go', delta, walk: { ...walk, offset: walk.offset + delta, steps: walk.steps + 1 } }
-}
-
-/**
- * The next move after a step that went nowhere: the walk is at one end of
- * the history. The step is taken back off the count, and the walk turns
- * round once, straight to the far side of where the jump landed.
- */
-export function walkEdge(walk: Walk): WalkStep {
-  const offset = walk.offset - walk.dir
-  if (walk.flipped || walk.steps >= WALK_LIMIT) return { do: 'giveUp' }
-  const dir = -walk.dir as 1 | -1
-  const delta = dir - offset
-  return { do: 'go', delta, walk: { dir, offset: offset + delta, steps: walk.steps + 1, flipped: true } }
 }

@@ -251,17 +251,30 @@ that follow from them:
   message page on the compact one.
 - **Forms.** `useLeaveGuard(dirty)` asks before unsaved changes are left: the
   browser's own prompt for a reload or a closed tab, and a dialog for a link
-  inside the site and for the browser's Back. Back is caught with a history
-  sentinel: while the page is dirty the guard pushes one entry, marked in its
-  state, on top of the page's own, so Back lands on the same page and can be
-  answered; the decisions are in `src/lib/leaveGuard.ts`, tested on their
-  own. Render the dialog it returns anywhere in the page. Settings, new and
+  inside the site and for the browser's Back. Two mechanisms catch Back.
+  A history sentinel, in every browser: while the page is dirty the guard
+  pushes one entry on top of the page's own (both marked in their state), so
+  a single Back lands on the same page and can be answered. And, where the
+  browser has the Navigation API, a `navigate` listener that cancels any
+  other same-document traversal before it happens (a jump of several entries
+  from the Back button's menu or `history.go(n)`, Forward) and opens the same
+  dialog; Leave then goes to that traversal's destination with
+  `navigation.traverseTo`. Pushes and replaces are never canceled: they are
+  the router's and a save's. Not guarded: in a browser without the
+  Navigation API a jump of more than one entry leaves without asking, and so
+  does any traversal a browser announces but refuses to cancel (browsers may
+  refuse a second cancel of the Back button without a new tap on the page;
+  the sentinel is kept everywhere so that a single Back is still caught
+  then). The decisions are in `src/lib/leaveGuard.ts`, tested on their own.
+  Render the dialog it returns anywhere in the page. Settings, new and
   edited albums, the photo edit page, the admin feedback replies and the upload page
-  use it. On /upload, photos that were uploaded but not published are
-  deleted only on a confirmed Leave, on `pagehide`, when a tile is removed,
-  or by the hourly sweep in `/api/upload/cleanup`; an upload that finishes
-  after its tile or the page is gone deletes itself. Never on unmount, which
-  React also runs for a page that is only suspended.
+  use it. `onLeave` runs when the work is given up: on a confirmed Leave, and
+  when a traversal that could not be stopped takes the page down. On
+  /upload, photos that were uploaded but not published are deleted only
+  there (`onLeave`), on `pagehide`, when a tile is removed, or by the hourly
+  sweep in `/api/upload/cleanup`; an upload that finishes after its tile or
+  the page is gone deletes itself. Never on unmount, which React also runs
+  for a page that is only suspended.
   `FieldLabel` marks a required field with `required` and one that may be
   left empty with `optional` ("(optional)"). A submit that is full width on
   a phone and label width from `sm` is `Button fullWidth="phone"`.

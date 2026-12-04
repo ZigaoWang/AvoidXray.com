@@ -5,7 +5,7 @@
  *   npx tsx scripts/test/leaveGuard.test.ts
  */
 import {
-  arrivedOn, decidePop, isSentinelState, leaveSteps, linkLeaveTarget, markOf, SENTINEL_KEY, WALK_LIMIT, WALK_START, walkEdge, walkStep,
+  arrivedOn, decideNavigate, decidePop, isSentinelState, leaveSteps, linkLeaveTarget, markOf, SENTINEL_KEY,
 } from '../../src/lib/leaveGuard'
 
 let pass = 0
@@ -61,7 +61,7 @@ check('Back with unsaved work asks', pop(true, 'page', true), 'ask')
 check('Back with nothing to lose passes on', pop(true, 'page', false), 'pass')
 check('Forward onto a leftover sentinel is adopted', pop(false, 'sentinel', false), 'adopt')
 check('arriving on a sentinel never asks', pop(true, 'sentinel', true), 'adopt')
-check('a jump away with unsaved work is undone', pop(true, 'other', true), 'return')
+check('a jump away with unsaved work, already made, is a loss', pop(true, 'other', true), 'lose')
 check('a jump away with nothing to lose releases', pop(true, 'other', false), 'release')
 check('a traversal elsewhere without a sentinel is ignored', pop(false, 'other', true), 'ignore')
 check('own page entry, no sentinel stood on, is ignored', pop(false, 'page', true), 'ignore')
@@ -71,44 +71,20 @@ check('over the page and its sentinel', leaveSteps(5), -2)
 check('three entries is enough', leaveSteps(3), -2)
 check('first page in its tab has nowhere to go', leaveSteps(2), 0)
 
-// The walk back after a jump. `same` compares as JSON.
-const same = (name: string, got: unknown, want: unknown) => check(name, JSON.stringify(got), JSON.stringify(want))
-
-// The browser knows the way: go(-3) from the sentinel, one step home.
-same('known distance is one step', walkStep({ arrived: 'other', indexDelta: 3, walk: WALK_START }),
-  { do: 'go', delta: 3, walk: { dir: 1, offset: 3, steps: 1, flipped: false } })
-same('arriving on the sentinel is home', walkStep({ arrived: 'sentinel', indexDelta: null, walk: { dir: 1, offset: 3, steps: 1, flipped: false } }), { do: 'home' })
-same('distance zero is home, mark or not', walkStep({ arrived: 'other', indexDelta: 0, walk: WALK_START }), { do: 'home' })
-same('a forward jump walks back', walkStep({ arrived: 'other', indexDelta: -2, walk: WALK_START }),
-  { do: 'go', delta: -2, walk: { dir: 1, offset: -2, steps: 1, flipped: false } })
-
-// The browser cannot say: one entry at a time, forward first.
-let stepped = walkStep({ arrived: 'other', indexDelta: null, walk: WALK_START })
-same('first step is forward', stepped, { do: 'go', delta: 1, walk: { dir: 1, offset: 1, steps: 1, flipped: false } })
-if (stepped.do === 'go') stepped = walkStep({ arrived: 'page', indexDelta: null, walk: stepped.walk })
-same('the page\'s own entry is not home yet', stepped, { do: 'go', delta: 1, walk: { dir: 1, offset: 2, steps: 2, flipped: false } })
-if (stepped.do === 'go') same('then the sentinel is', walkStep({ arrived: 'sentinel', indexDelta: null, walk: stepped.walk }), { do: 'home' })
-
-// Off the end of the history: the jump was forward. Turn round once.
-// Two steps were tried from the landing and the second went nowhere.
-same('turn round past the landing', walkEdge({ dir: 1, offset: 2, steps: 2, flipped: false }),
-  { do: 'go', delta: -2, walk: { dir: -1, offset: -1, steps: 3, flipped: true } })
-same('the first step went nowhere', walkEdge({ dir: 1, offset: 1, steps: 1, flipped: false }),
-  { do: 'go', delta: -1, walk: { dir: -1, offset: -1, steps: 2, flipped: true } })
-same('the other end too: give up', walkEdge({ dir: -1, offset: -4, steps: 6, flipped: true }), { do: 'giveUp' })
-
-// Never circles.
-same('the limit ends the walk', walkStep({ arrived: 'other', indexDelta: null, walk: { dir: 1, offset: WALK_LIMIT, steps: WALK_LIMIT, flipped: false } }), { do: 'giveUp' })
-same('and at an edge', walkEdge({ dir: 1, offset: WALK_LIMIT, steps: WALK_LIMIT, flipped: false }), { do: 'giveUp' })
-let w = WALK_START
-let moves = 0
-for (;;) {
-  const next = walkStep({ arrived: 'other', indexDelta: null, walk: w })
-  if (next.do !== 'go') break
-  w = next.walk
-  moves++
-}
-check('a walk that never finds home stops', moves, WALK_LIMIT)
+// Navigations announced before they happen (the Navigation API)
+const nav = (over: Partial<Parameters<typeof decideNavigate>[0]> = {}) =>
+  decideNavigate({ type: 'traverse', sameDocument: true, cancelable: true, toOwnPage: false, dirty: true, left: false, ...over })
+check('a jump with unsaved work is canceled', nav(), 'cancel')
+check('one the browser will not cancel is a loss', nav({ cancelable: false }), 'lose')
+check('nothing unsaved', nav({ dirty: false }), 'ignore')
+check('Leave already confirmed', nav({ left: true }), 'ignore')
+check('Back onto the page\'s own entry is left to popstate', nav({ toOwnPage: true }), 'ignore')
+check('even when it cannot be canceled', nav({ toOwnPage: true, cancelable: false }), 'ignore')
+check('a push is the router\'s or a save\'s', nav({ type: 'push' }), 'ignore')
+check('a replace', nav({ type: 'replace' }), 'ignore')
+check('a reload has the browser\'s prompt', nav({ type: 'reload' }), 'ignore')
+check('another document unloads the page', nav({ sameDocument: false }), 'ignore')
+check('another document, not cancelable', nav({ sameDocument: false, cancelable: false }), 'ignore')
 
 console.log(`  ${pass} passed, ${fail} failed`)
 process.exit(fail === 0 ? 0 : 1)

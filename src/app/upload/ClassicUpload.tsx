@@ -276,9 +276,10 @@ function UploadPageContent() {
   /**
    * Deletes this page's unpublished uploads from the server.
    *
-   * Called from exactly two places, both a departure nobody can come back
-   * from with these photos still on screen: Leave in the dialog below, and
-   * the page unloading. It used to be an effect cleanup, "on unmount", which
+   * Called for a departure nobody can come back from with these photos
+   * still on screen, and for nothing else: Leave in the dialog below, a
+   * history traversal the guard saw but could not stop (both through the
+   * guard's `onLeave`), and the page unloading. It used to be an effect cleanup, "on unmount", which
    * React also runs for a page that is not going anywhere: opening the Add a
    * camera dialog suspended the page, and showing it again re-ran the effect
    * and deleted every upload while the tiles stayed on screen.
@@ -318,7 +319,8 @@ function UploadPageContent() {
   }, [discardUploads])
 
   // Asks before a link, the Back button, a reload or a closed tab throws
-  // away photos that have not been published. Leave is what deletes them.
+  // away photos that have not been published. Leave is what deletes them,
+  // or a Back the guard could not stop.
   const hasUnpublished = previews.length > 0
   const leaveGuard = useLeaveGuard(
     hasUnpublished && !published,
