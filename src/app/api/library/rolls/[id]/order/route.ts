@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireLibraryUser } from '@/lib/library/access'
-import { RollNotFound, reorderRoll } from '@/lib/library/rollActions'
+import { RollNotFound, reorderRoll } from '@/lib/rolls'
 import { parseIds } from '@/lib/library/requests'
 import { invalidBody, readJsonObject } from '@/lib/requestBody'
 

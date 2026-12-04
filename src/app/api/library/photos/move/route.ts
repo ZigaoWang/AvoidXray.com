@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireLibraryUser } from '@/lib/library/access'
-import { movePhotos, RollNotFound, type MoveTarget } from '@/lib/library/rollActions'
+import { movePhotos, RollNotFound, type MoveTarget } from '@/lib/rolls'
 import { parseIds } from '@/lib/library/requests'
 import { enforceLimit } from '@/lib/rateLimit'
 import { LIMITS } from '@/lib/rateLimitPolicy'

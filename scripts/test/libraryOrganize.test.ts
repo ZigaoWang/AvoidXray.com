@@ -43,11 +43,11 @@ const UPLOADS = path.join(process.cwd(), 'public', 'local-uploads')
 async function main() {
   const mirror = await mkdtemp(path.join(tmpdir(), 'liborg-mirror-'))
   process.env.MEDIA_ROOT = mirror
-  const { movePhotos, mergeRolls, reorderRoll, leaveRollsForGear } = await import('../../src/lib/library/rollActions')
+  const { movePhotos, mergeRolls, reorderRoll, leaveRollsForGear } = await import('../../src/lib/rolls')
   const { applyPhotoDetails } = await import('../../src/lib/library/photoDetails')
   const { rollPage, loosePage, allPage, matchingIds, libraryFacets } = await import('../../src/lib/library/browse')
   const { searchLibrary } = await import('../../src/lib/library/search')
-  const { trashPhotos, restorePhotos, purgeTrashed, purgeExpiredTrash } = await import('../../src/lib/library/trash')
+  const { trashPhotos, restorePhotos, purgeTrashed, purgeExpiredTrash } = await import('../../src/lib/trash')
   const { syncStorageAfterVisibilityChange } = await import('../../src/lib/photoStorage')
   const { resolveOwnedPhotoIds } = await import('../../src/lib/albumPhotos')
 

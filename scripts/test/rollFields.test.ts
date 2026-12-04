@@ -3,7 +3,7 @@
  *
  *   npx tsx scripts/test/rollFields.test.ts
  */
-import { formatRollDate, parseRollDate } from '../../src/lib/library/rollFields'
+import { formatRollDate, parseRollDate } from '../../src/lib/rollDates'
 
 let pass = 0
 let fail = 0

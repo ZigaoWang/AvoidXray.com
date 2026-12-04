@@ -16,7 +16,7 @@ import { eyebrowClass } from '@/components/ui/PageHeader'
 import { textLinkClass } from '@/components/ui/TextLink'
 import { blurPlaceholder } from '@/lib/blurhash'
 import { fetchJson } from '@/lib/fetchJson'
-import { rollHeader } from '@/lib/library/rollHeader'
+import { rollHeader } from '@/lib/rollHeader'
 
 interface ViewerPhoto {
   id: string

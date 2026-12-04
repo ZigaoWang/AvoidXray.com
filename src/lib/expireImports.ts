@@ -1,6 +1,5 @@
 import { prisma } from '@/lib/db'
-import { deleteFromOSS } from '@/lib/oss'
-import { abortUpload } from './multipart'
+import { abortUpload, deleteFromOSS } from '@/lib/oss'
 
 /**
  * How long an upload may sit unfinished before its parts are thrown away.

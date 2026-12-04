@@ -1,7 +1,7 @@
 import { after, NextRequest, NextResponse } from 'next/server'
 import { requireLibraryUser } from '@/lib/library/access'
 import { parseIds } from '@/lib/library/requests'
-import { restorePhotos } from '@/lib/library/trash'
+import { restorePhotos } from '@/lib/trash'
 import { syncStorageAfterVisibilityChange } from '@/lib/photoStorage'
 import { invalidBody, readJsonObject } from '@/lib/requestBody'
 

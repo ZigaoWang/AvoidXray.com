@@ -1,7 +1,7 @@
 import { COMMUNITY_PHOTO } from '@/lib/photoVisibility'
 import { prisma } from '@/lib/db'
 import { DEFAULT_STORAGE_LIMIT_BYTES } from '@/lib/library/storage'
-import { abortUpload } from '@/lib/library/multipart'
+import { abortUpload } from '@/lib/oss'
 import { Prisma } from '@prisma/client'
 import { discardStoredKeys } from '@/lib/oss'
 import { ownedOssKey } from '@/lib/ossUtils'

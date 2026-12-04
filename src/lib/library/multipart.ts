@@ -2,7 +2,6 @@ import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto
 import { mkdir, readdir, readFile, rm, stat, writeFile, appendFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
-  AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
   CreateMultipartUploadCommand,
   HeadObjectCommand,
@@ -144,18 +143,7 @@ export async function completeUpload(
   return { ok: true }
 }
 
-/** Throws the stored parts away. Safe to call on an upload already gone. */
-export async function abortUpload(key: string, uploadId: string): Promise<void> {
-  if (LOCAL_MULTIPART) {
-    await rm(localPartsDir(uploadId), { recursive: true, force: true })
-    return
-  }
-  try {
-    await client.send(new AbortMultipartUploadCommand({ Bucket: bucket, Key: key, UploadId: uploadId }))
-  } catch (error) {
-    if ((error as { name?: string }).name !== 'NoSuchUpload') throw error
-  }
-}
+export { abortUpload } from '@/lib/oss'
 
 // --- Local emulation ----------------------------------------------------------
 

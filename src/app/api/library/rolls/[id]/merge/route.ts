@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireLibraryUser } from '@/lib/library/access'
-import { mergeRolls, RollNotFound } from '@/lib/library/rollActions'
+import { mergeRolls, RollNotFound } from '@/lib/rolls'
 import { invalidBody, readJsonObject } from '@/lib/requestBody'
 
 /** Merges this roll into another: its photos follow the other's last frame, and this roll goes. */

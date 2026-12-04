@@ -1,6 +1,6 @@
 import type { DatePrecision, Prisma } from '@prisma/client'
-import { formatRollDate } from '@/lib/library/rollFields'
-import { rollHeader, shotDates } from '@/lib/library/rollHeader'
+import { formatRollDate } from '@/lib/rollDates'
+import { rollHeader, shotDates } from '@/lib/rollHeader'
 import { displayName } from '@/lib/seo/alt'
 
 /**

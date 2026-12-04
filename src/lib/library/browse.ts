@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db'
 import { publicObjectUrl, signedObjectUrl } from '@/lib/oss'
 import { displayName } from '@/lib/seo/alt'
-import { formatRollDate } from './rollFields'
+import { formatRollDate } from '@/lib/rollDates'
 
 /**
  * What the library home shows: the owner's rolls newest first, as contact

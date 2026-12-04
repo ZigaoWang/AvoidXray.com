@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db'
 import { blockedWordsMessage, hasBlockedWords } from '@/lib/wordFilter'
-import { movePhotos } from './rollActions'
+import { movePhotos } from '@/lib/rolls'
 
 /**
  * Details a photo holds for itself. Film, camera and lab belong to the roll

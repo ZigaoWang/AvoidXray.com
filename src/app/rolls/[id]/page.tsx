@@ -23,8 +23,8 @@ import { breadcrumbJsonLd, collectionJsonLd } from '@/lib/seo/jsonld'
 import { OG_BASE, OG_DEFAULT_IMAGE, SITE_URL } from '@/lib/seo/site'
 import { canonicalCameraPath, canonicalFilmPath } from '@/lib/seo/slug'
 import { displayName, photoAlt } from '@/lib/seo/alt'
-import { formatRollDate } from '@/lib/library/rollFields'
-import { shotDates } from '@/lib/library/rollHeader'
+import { formatRollDate } from '@/lib/rollDates'
+import { shotDates } from '@/lib/rollHeader'
 import { PUBLIC_ROLL_SELECT, publicRollText } from '@/lib/publicRoll'
 
 /**

@@ -9,7 +9,7 @@ import Button from '@/components/ui/Button'
 import OverflowMenu from '@/components/ui/OverflowMenu'
 import { sectionHeadingClass } from '@/components/ui/PageHeader'
 import { blurPlaceholder } from '@/lib/blurhash'
-import { rollHeader } from '@/lib/library/rollHeader'
+import { rollHeader } from '@/lib/rollHeader'
 import type { LibraryPhoto, LibraryRoll } from '@/lib/library/browse'
 
 /** What every tile needs from the page: the selection, and how to select and open. */

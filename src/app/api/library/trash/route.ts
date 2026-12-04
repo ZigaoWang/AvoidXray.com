@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { requireLibraryUser } from '@/lib/library/access'
 import { parseIds } from '@/lib/library/requests'
-import { purgeTrashed, TRASH_DAYS } from '@/lib/library/trash'
+import { purgeTrashed, TRASH_DAYS } from '@/lib/trash'
 import { signedObjectUrl } from '@/lib/oss'
 import { readJsonObject } from '@/lib/requestBody'
 

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { requireLibraryUser } from '@/lib/library/access'
 import { applyPhotoDetails, type PhotoDetailsInput } from '@/lib/library/photoDetails'
-import { formatRollDate } from '@/lib/library/rollFields'
+import { formatRollDate } from '@/lib/rollDates'
 import { publicObjectUrl, signedObjectUrl } from '@/lib/oss'
 import { invalidBody, readJsonObject } from '@/lib/requestBody'
 

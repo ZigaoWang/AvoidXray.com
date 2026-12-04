@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
 import { requireLibraryUser } from '@/lib/library/access'
-import { ROLL_SELECT, rollDetailsData, rollView, type RollDetailsInput } from '@/lib/library/rollFields'
+import { ROLL_SELECT, rollDetailsData, rollView, type RollDetailsInput } from '@/lib/rollDates'
 import { enforceLimit } from '@/lib/rateLimit'
 import { LIMITS } from '@/lib/rateLimitPolicy'
 import { invalidBody, readJsonObject } from '@/lib/requestBody'

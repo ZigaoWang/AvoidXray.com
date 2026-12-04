@@ -1,7 +1,7 @@
-import { copyFile, mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, rm, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
-  CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectAclCommand, PutObjectCommand,
+  AbortMultipartUploadCommand, CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectAclCommand, PutObjectCommand,
 } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { contentTypeForKey } from './contentType'
@@ -166,6 +166,23 @@ export async function deleteFromOSS(key: string): Promise<void> {
     Bucket: bucket,
     Key: key,
   }))
+}
+
+/**
+ * Throws away the stored parts of a multipart upload that was never completed.
+ * Safe to call on an upload already gone. Locally the parts sit in a folder
+ * of their own under public/local-uploads/.multipart.
+ */
+export async function abortUpload(key: string, uploadId: string): Promise<void> {
+  if (LOCAL_UPLOADS) {
+    if (/^[0-9a-f-]{36}$/.test(uploadId)) await rm(path.join(LOCAL_DIR, '.multipart', uploadId), { recursive: true, force: true })
+    return
+  }
+  try {
+    await client.send(new AbortMultipartUploadCommand({ Bucket: bucket, Key: key, UploadId: uploadId }))
+  } catch (error) {
+    if ((error as { name?: string }).name !== 'NoSuchUpload') throw error
+  }
 }
 
 /**

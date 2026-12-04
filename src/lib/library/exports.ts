@@ -5,7 +5,7 @@ import { displayName } from '@/lib/seo/alt'
 import { SITE_URL } from '@/lib/seo/site'
 import { safeName, safePart, uniqueNames } from '@/lib/zip'
 import { LIBRARY_EXPORT_DAYS } from './exportRules'
-import { formatRollDate } from './rollFields'
+import { formatRollDate } from '@/lib/rollDates'
 
 /**
  * Export of original files: a roll, an album, a selection or the whole
