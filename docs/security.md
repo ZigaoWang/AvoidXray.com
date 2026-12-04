@@ -30,8 +30,10 @@ cookie so you stay signed in. A password reset bumps it too.
 - Reset tokens last an hour, verification tokens 24 hours. Each is checked and
   spent in a single `updateMany`, so a double click or a race cannot use one
   twice. A spent reset link answers 410 with a way to request a new one.
-- Forgot password, resend verification and registration answer the same way
-  whether or not the account exists, and are limited per IP and per address.
+- Forgot password, resend verification, registration and moving an
+  unconfirmed account to another address (`POST /api/register/email`, which
+  takes the account's password) answer the same way whether or not the
+  account exists, and are limited per IP and per address.
 
 **Usernames** are 3 to 20 letters, digits, `_` or `-`, and may not match a page
 the site already has, since profiles live at `/{username}`.
@@ -43,12 +45,15 @@ One module decides it: `src/lib/photoVisibility.ts`.
 - `PUBLIC_PHOTO` is spread into roughly forty queries that show photos to
   anyone. A rule remembered forty times is one that gets forgotten.
 - `visibleToViewer(viewerId)` also includes the viewer's own private photos,
-  for their profile and albums.
+  for their profile and albums, and for a search of their own profile.
+  Search uses it only when the scope's photographer is the signed-in viewer;
+  every other search is `PUBLIC_PHOTO`. `scripts/test/photoPrivacy.test.ts`
+  checks both sides.
 - `canViewPhoto` gates likes, comments, downloads and the API.
 - `canOpenPhotoPage` additionally lets the owner open an unfinished upload and
   lets admins open anything.
 - A photo is public only once `screening` is `CLEAR`: new uploads wait for the
-  nudity check, and flagged ones wait for an admin. See [vision](vision.md#screening).
+  nudity check, and held ones wait for an admin. See [vision](vision.md#screening).
 
 A private photo or album answers the same 404 as one that does not exist, so its
 existence is not confirmed. The proxy sets that status before rendering.
@@ -106,8 +111,9 @@ existence is not confirmed. The proxy sets that status before rendering.
 
 ## Admin
 
-The admin layout checks `isAdmin` before rendering anything beneath it, so a new
-admin page cannot be left unprotected. API routes call `requireAdmin`. Fields an
+The admin layout checks `isAdmin` before rendering anything beneath it. A
+client navigation can skip a layout, so every admin page that reads data
+itself also calls `requireAdminPage`. API routes call `requireAdmin`. Fields an
 admin can write are an allowlist in `src/lib/admin/resources.ts`, and anything
 outside it is refused by name rather than dropped. Bulk actions take at most 200
 ids, and granting admin from a bulk edit asks for confirmation. Admin API routes

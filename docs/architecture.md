@@ -50,15 +50,17 @@ tree. Registration refuses usernames on the list.
 
 ## Data model
 
-23 models in `prisma/schema.prisma`:
+33 models in `prisma/schema.prisma`:
 
 | Area | Models |
 |---|---|
-| People and photos | User, Photo, PhotoEmbedding, Like, Comment, Follow, Notification, Collection (albums), CollectionPhoto |
-| Catalog | FilmStock, FilmVariant, Camera, Brand |
+| People and photos | User, Photo, Roll, PhotoEmbedding, Like, Comment, Follow, Notification, Collection (albums), CollectionPhoto |
+| Catalog | FilmStock, FilmVariant, Camera, Brand, Lab |
+| Archive photos (Collections) | ArchiveSource, ArchiveRecord |
 | Editorial history | Revision, FieldProvenance, SlugHistory |
 | Community and safety | CommunityNote, NoteVote, ModerationSubmission, Report, Block |
 | Site feedback | Feedback, FeedbackMessage |
+| Left from the removed library | Import, ImportItem, AdminUploadAudit, LibraryBetaChange, StorageLimitChange, LibraryExport |
 
 A few decisions shape everything else:
 
@@ -145,10 +147,13 @@ narrowed lists also show a position, "12 of 36".
   with the field already focused, so a phone raises its keyboard on the same
   tap, and submitting goes to the page. It finds photos by what they show, by whole words in captions, and by
   the films and cameras the words name (`src/lib/photoSearch.ts`), sorts by best match, newest or most liked, and
-  filters by the film stocks and cameras in the results, each with the count
+  filters by the films and cameras in the results, each with the count
   it would leave, using the same Filters panel and sort as the film and camera
   lists. Profiles, albums, and film and camera pages have a box that
-  searches only their photos. People lists page by cursor.
+  searches only their photos. Search shows public photos only, with one
+  exception: a signed-in person searching their own profile also finds their
+  own private and waiting photos, as their profile grid shows them
+  (`ownSearch` in `photoSearch.ts`). People lists page by cursor.
 
 ## Photo page
 
@@ -160,6 +165,25 @@ and supports swipe and arrow keys. Admins see a link to the photo's admin row.
 
 No photo page is indexed: 1,100 pages shared 63 titles, and the film, camera and
 pairing pages are what should rank. See [catalog](catalog.md#seo).
+
+## Uploads and rolls
+
+The upload page publishes each photo, then calls `POST /api/upload/roll` once
+with the ids it published. That runs `rollFromBatch` (`src/lib/rolls.ts`): the
+owner's finished photos that are in no roll and carry exactly the upload's
+camera and film become one roll, numbered in upload order and dated from the
+earliest and latest date taken. A photo given its own camera, film or lab on
+the upload page stays loose, and fewer than two photos make no roll. Calling it
+again for the same photos changes nothing. An admin uploading for another
+account makes that account's roll.
+
+## Accounts
+
+An account cannot sign in until its email address is confirmed. Someone who
+mistyped the address at sign-up can move the unconfirmed account to another
+address with its password (`POST /api/register/email`), from the confirm-email
+notice on the sign-up and sign-in screens. It answers the same whatever the
+outcome; see [security](security.md#accounts).
 
 ## UI system
 
@@ -175,7 +199,8 @@ that follow from them:
   Tailwind's `pointer-coarse:` variant, written once in each shared component
   (`Button` sizes `sm` and `md`, `fieldClass`, `toolbarFieldClass`,
   `filterPillClass`, `SegmentedButtons`, `SegmentedLinks`, menu rows,
-  `tileCornerClass`, breadcrumb and footer links). `ui/touch.ts` exports the
+  `Combobox` option rows, `tileCornerClass`, breadcrumb, footer and
+  `SectionHeader` links). `ui/touch.ts` exports the
   same classes (`touchHeight`, `touchMinHeight`, `touchSquare`, `touchLink`)
   for a hand-made control. Icon buttons are `iconButtonClass`, 44px everywhere;
   where a row was laid out around a smaller one, `pointer-fine:` negative
@@ -188,14 +213,20 @@ that follow from them:
   description and a `ModalFooter stack` (Cancel left, action right, stacked
   full width on a phone). The lightbox and the header search use the same
   behavior under their own look, and the notification panel on a phone has a
-  backdrop and locks the page.
+  backdrop and locks the page. A dialog loaded on first open with
+  `next/dynamic` (Add a camera or film, Frame & watermark, Report, Suggest
+  edit) is rendered inside its own `<Suspense fallback={null}>`: a lazy
+  component with no boundary of its own suspends the page's, which hid the
+  page behind its skeleton, dropped focus and re-ran its effects.
 - **Menus** share `useMenu` and `MenuList` (in `ui/OverflowMenu`): the roving
   arrow keys, Escape, Tab closing the menu, and focus back on the trigger.
   `OverflowMenu` and the account menu are two triggers over that one list.
-  A `MenuItem` is an action (`onSelect`) or a link (`href`).
+  A `MenuItem` is an action (`onSelect`) or a link (`href`). An `OverflowMenu`
+  with one item draws it as a button, with the item's `icon` beside its label,
+  so a lone "Copy link" or "Report note" is never behind three dots.
 - **Contrast.** `neutral-500` is overridden to `#858585`, because Tailwind's
   default is 4.2:1 against the page and fails AA.
-- **Loading.** 16 `loading.tsx` skeletons match the layouts they precede.
+- **Loading.** Every `loading.tsx` skeleton matches the layout it precedes.
 - **Toasts** stay mounted in two live regions, errors as `alert` and the rest as
   `status`, so screen readers hear them. An error toast stays until it is
   dismissed. The others time out, and the clock stops while a mouse is over
@@ -215,11 +246,68 @@ that follow from them:
 - **Page frame.** Every page is `PageShell` around `PageMain`, at one of four
   widths (`wide`, `prose`, `form`, `narrow`) with one padding; the photo page
   takes `viewer` for its tighter top. Index and admin pages open on
-  `PageHeader`; sections inside a page on `SectionHeader`.
+  `PageHeader`; sections inside a page on `SectionHeader`. Albums, rolls and
+  collections open on the full title size (`pageTitleClass`); a profile and a
+  message page on the compact one.
+- **Forms.** `useLeaveGuard(dirty)` asks before unsaved changes are left: the
+  browser's own prompt for a reload or a closed tab, and a dialog for a link
+  inside the site and for the browser's Back. Back is caught with a history
+  sentinel: while the page is dirty the guard pushes one entry, marked in its
+  state, on top of the page's own, so Back lands on the same page and can be
+  answered; the decisions are in `src/lib/leaveGuard.ts`, tested on their
+  own. Render the dialog it returns anywhere in the page. Settings, new and
+  edited albums, the photo edit page, the admin feedback replies and the upload page
+  use it. On /upload, photos that were uploaded but not published are
+  deleted only on a confirmed Leave, on `pagehide`, when a tile is removed,
+  or by the hourly sweep in `/api/upload/cleanup`; an upload that finishes
+  after its tile or the page is gone deletes itself. Never on unmount, which
+  React also runs for a page that is only suspended.
+  `FieldLabel` marks a required field with `required` and one that may be
+  left empty with `optional` ("(optional)"). A submit that is full width on
+  a phone and label width from `sm` is `Button fullWidth="phone"`.
+- **Shared page pieces.** `GearHero` is the panel at the top of a film, camera
+  or lab page. `CatalogIndex` is the films, cameras and labs indexes: each
+  route loads and filters its records and hands them to it. `SamplePhotosHeader`
+  is the heading over a page's photos, with the order control where the photos
+  can be reordered (film, camera, pairing and lab pages, not rolls or
+  collections). `PersonRow` is one person in a list (search, the suggested
+  photographers, follower and liked-by lists), framed as a card or plain as a
+  row. `AuthNotice` replaces an auth form once it has done its job ("Check your
+  email") and takes focus.
+- **Your photos.** `PhotoBrowser` has two modes: `manage` (Your photos: a tap
+  opens, the corner checkbox selects, owner-only states are marked and
+  filterable) and `pick` (the album form: the whole tile selects and nothing
+  links away). Both keep a selection by id across pages and searches, and
+  Select all asks the server for every id the view matches.
+- **Catalog lists.** `useCatalog` loads the film, camera and lab lists once per
+  page visit for the edit-details dialog and Your photos' filters, and
+  returns `[catalog, add, failed, retry]`. A failed load shows `SectionError`
+  with Try again, never an empty picker.
+- **Admin.** `AdminNav` groups the sections (Queues, Content, Site) as a side
+  column on a wide screen and one control naming the current section on a
+  phone. `BarList` draws a ranked list as proportional bars, for the traffic
+  page.
+- **Grid toolbar.** `GridToolbar` is the one row above every photo and card
+  grid (through `BrowseFilters`, `SamplePhotosHeader`, `PhotoBrowser` and
+  `ProfileTabs`, and directly on Explore and Discover albums): the search,
+  the count, the sort and the Filters button, always in that order. From
+  `sm` it is one row, the search growing to fill it. On a phone it is at
+  most two rows, the search on the first and the count, sort and Filters on
+  the second, and the sort is a native select (`toolbarFieldClass`), since
+  three segmented labels and Filters do not fit 342px. `chips` (applied
+  filters) sit on their own line under it, and the Filters panel opens under
+  those. Inside the panel, `FilterGroups` lays out the groups: labels in one
+  column, each group's chips in a row beside it.
+- **Dates** come from `src/lib/formatDate`, every shape in UTC so the server
+  and the browser name the same day. A plain day ("2026-09-03") is read as
+  that calendar day; `formatDateTime` is the exact moment for a hover title,
+  suffixed "UTC".
 - **One piece per job:** `Stat` for a number tile, `Pager` for pages (links,
-  or `onPage` for a client table), `SelectionBar` for any selection including
-  the admin tables, `SegmentedButtons` and `SegmentedLinks` for sorts and
-  other exclusive choices (`SegmentedButtons` takes `size="md"` beside form
+  or `onPage` for a client table; with `hasNext` instead of `lastPage` it pages
+  by cursor and reads "Page 3" with no total), `SelectionBar` for any selection
+  including the admin tables (actions beyond two go in its `more` slot, a menu
+  on the count's line, so the bar stays two rows on a phone), `SegmentedButtons` and `SegmentedLinks` for sorts (inside
+  `GridToolbar` from `sm`) and other exclusive choices (`SegmentedButtons` takes `size="md"` beside form
   fields, and `VisibilityToggle` is drawn by it), `filterPillClass` for chips
   that are links, `AppliedFilterChip` for a filter in force,
   `UnderlineTabs` for tab rows (they scroll on a phone with a fading edge),
@@ -227,8 +315,8 @@ that follow from them:
   `error`, `success`, `warning`, `neutral`), `FieldCounter` (or `counter` on
   `FieldInput` and `FieldTextarea`) for the characters left near a
   `maxLength`, and `plural()` in `src/lib/plural.ts` for a count with its
-  noun. Native selects remain only as form fields, all drawn with
-  `fieldClass`.
+  noun. Native selects remain only as form fields, drawn with `fieldClass`,
+  and as `GridToolbar`'s sort on a phone.
 - **Badges** are sentence case, at the weight of the text around them.
 - **Skeletons.** `PageSkeleton` draws the header's logo and links, the same
   right-hand controls as inert shapes (`HeaderShellControls`, which reads the

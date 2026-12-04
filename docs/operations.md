@@ -144,7 +144,7 @@ UI changes are checked by using them.
 
 | Job | What it does |
 |---|---|
-| `GET /api/upload/cleanup` | Hourly. Deletes drafts older than an hour, finishes any photo file moves a visibility change left undone, fails import items left uploading for two days, and purges photos 30 days in the Trash. Requires `CRON_SECRET` in production |
+| `GET /api/upload/cleanup` | Hourly. Deletes unfinished uploads older than an hour, finishes any photo file moves a visibility change left undone, fails import items left uploading for two days, and purges photos 30 days in the old Trash (nothing adds to it any more). Requires `CRON_SECRET` in production |
 | `scripts/prune-image-cache.mjs` | Keeps the image cache inside its disk budget (default 4000MB) |
 | `scripts/backup-database.mjs` | Dumps the database, keeps 7 days locally and 30 in object storage, and verifies the uploads are not publicly readable |
 | `/admin/maintenance` | Orphaned storage sweep, draft cleanup, orphaned record cleanup |

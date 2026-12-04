@@ -18,16 +18,20 @@ screen and delete the sentence.
   `max-w-* mx-auto px-*` wrappers.
 - The page title is `PageHeader`. Sections inside a page are `SectionHeader`.
   The small uppercase eyebrow is only for a label above a value, never a
-  section title.
+  section title. One exception: the card titles in the photo page's sidebar
+  ("Details", "Albums", "Comments") keep the eyebrow.
 - Detail and form pages (a photo's edit page, an album, a roll, a collection,
   a film, a camera, a lab) show where you are with `Breadcrumb`. No
-  hand-made "← Back" links.
+  hand-made "← Back" links. Every trail starts at Home. A breadcrumb is one
+  line: long steps truncate rather than wrap, and on a phone the current page
+  is left out because the title follows directly under it.
 - One flow keeps one width from its first page to its last.
 
 ## Actions
 
 - One primary (red) button per screen. Everything else is `outline`,
-  `secondary` or `ghost`.
+  `secondary` or `ghost`. The header's own button (Upload when signed in,
+  Join when signed out) is the site's standing action and does not count.
 - A page's main "new thing" button goes in `PageHeader`'s `action` slot.
 - A form has one Save. It is disabled until something changed, shows a busy
   label while saving, toasts on success, and the page warns before leaving
@@ -35,6 +39,12 @@ screen and delete the sentence.
   cannot resubmit while the next page loads.
 - A submit button is never disabled without a visible reason. Validate on
   press and say what is missing next to the field.
+- Where the submit goes: a narrow single-purpose form (sign in, create
+  account, the password pages, finding a message by its reference) has a
+  full-width submit (`fullWidth`). A form on a page (Settings, feedback, a
+  photo's edit page) has its submit on the left, as wide as its label on
+  desktop and full width on a phone (`fullWidth="phone"`). No hand-written
+  `w-full sm:w-auto`.
 - Anything that deletes or cannot be undone goes through `ConfirmDialog`,
   whose confirm button names the action ("Delete 3 photos"). No in-place
   relabeling, no `window.confirm`.
@@ -57,13 +67,18 @@ screen and delete the sentence.
 ## Status and badges
 
 - Sentence case. No uppercase status text on tiles, cards, tables or pages.
+  Sentence case is for status, badges, labels and body copy. Button labels
+  are uppercase: that is the brand, drawn once in `Button`.
 - Color carries meaning only with words or an icon beside it.
 
 ## Filters and sorting
 
-- Above a grid: search, the result count, and the sort. Every other filter
-  sits behind one "Filters" control (`FilterDisclosure`), on desktop and
-  phone alike.
+- Above a grid there is one toolbar, `GridToolbar`: search, the result
+  count, the sort and Filters, always in that order. On desktop it is one
+  row. On a phone it is at most two rows (the search, then the count, the
+  sort and Filters), and the sort is a select. Every filter other than the
+  sort sits behind its one "Filters" control, laid out with `FilterGroups`,
+  on desktop and phone alike.
 - An applied filter shows as a removable chip (the `BrowseFilters` chip),
   with "Clear filters" when there is more than one.
 - Filter chips only filter. A link to another page never looks like a chip.
@@ -75,10 +90,18 @@ screen and delete the sentence.
 
 - Loading: a skeleton shaped like the content. No bare "Loading…" text on a
   page.
+- A dialog loaded on first open (`next/dynamic`, `React.lazy`) sits in its
+  own `<Suspense fallback={null}>`. Without one, loading its code suspends
+  the page's boundary: the page vanishes behind its skeleton and focus is
+  lost.
 - Empty: `EmptyState` with one action that helps.
 - Failed load: `SectionError` with Retry. A failure never renders as an empty
   state or an empty picker.
 - Every request checks the response and shows the server's message.
+- Dates come from `src/lib/formatDate` and name the day in UTC, so a date
+  drawn on the server and again in the browser is the same day. A plain day
+  ("2026-09-03") is passed as it is; an exact time in a hover title is
+  `formatDateTime`, which says UTC. No `toLocaleDateString` on a page.
 
 ## Errors and feedback
 
@@ -93,6 +116,9 @@ screen and delete the sentence.
 
 - Every field has a visible `FieldLabel`. Hints use `FieldHint`. Placeholders
   are examples, never the label.
+- A required field is marked with `FieldLabel`'s `required` (a red
+  asterisk); a field that may be left empty with its `optional`, which
+  writes "(optional)". Never typed by hand.
 - Visibility is always `VisibilityToggle`, labeled "Who can see this".
 - New film, camera or lab from a picker is always `useAddCatalogItem`.
 - Inputs set the right `type`, `inputMode`, `autoComplete` and
@@ -102,8 +128,9 @@ screen and delete the sentence.
 
 - Every control is at least 44px tall on touch screens. This is set once in
   the shared components (`Button`, `Field`, `FilterPill`, `SegmentedButtons`,
-  `SegmentedLinks`, `Pager`, `OverflowMenu`, tile corner controls), not per
-  page.
+  `SegmentedLinks`, `Pager`, `OverflowMenu`, `Combobox` rows, tile corner
+  controls), not per page. A text link that stands alone ("Forgot your password?",
+  "See all") takes `touchLink`; a link inside a sentence stays inline.
 - Nothing depends on hover. Nothing overflows sideways at 390px except a
   container that visibly scrolls.
 - Two-column pages stack with the thing you act on first. A panel that edits
@@ -114,8 +141,9 @@ screen and delete the sentence.
 
 ## Words
 
-One name per thing, sentence case, no jokes, no taglines, no "simply",
-"just" or "easily". No em dashes.
+One name per thing, sentence case (button labels are uppercase, see Status
+and badges), no jokes, no taglines, no "simply", "just" or "easily". No em
+dashes.
 
 | Thing | Say | Not |
 |---|---|---|
@@ -134,7 +162,7 @@ One name per thing, sentence case, no jokes, no taglines, no "simply",
 | Making an album | New album | Create album, + New album, Create new album |
 | One upload's photos | roll | batch |
 | Sort orders | Newest, Most liked, Random | Recent, Popular, Featured |
-| Joining | Create account | Join, Sign up |
+| Joining | Create account; the header's signed-out button says Join, since "Create account" does not fit beside the nav | Sign up, Join anywhere else |
 | Signing in | Sign in | Log in |
 | Email check | Confirm your email; "Send the link again" | verify, verification |
 | Setting a password | "Save new password" | Reset password, Choose a new password |
