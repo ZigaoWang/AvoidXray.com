@@ -1,4 +1,5 @@
 import type { MouseEvent, ReactNode } from 'react'
+import Link from 'next/link'
 import { focusRing } from '@/components/ui/focus'
 
 /**
@@ -24,13 +25,35 @@ export const tileCornerClass =
  * A photo that can be picked: Your photos, the upload grid, an album's picker.
  *
  * Selection is a white ring and a filled box in the corner, never brand red:
- * red is kept for the one action a screen wants. The whole tile is the
- * select control; anything else on it (the corner control, a retry) is its
- * own button above it.
+ * red is kept for the one action a screen wants.
+ *
+ * Two modes, chosen by whether the tile can open anything.
+ *
+ * 1. Select only (no `onOpen`, no `href`). The whole tile is the select
+ *    control and the box in the corner is its picture. This is the upload
+ *    grid, where there is no photo page to open yet.
+ *
+ * 2. A tap opens, a checkbox selects (`onOpen` or `href` given). The tile's
+ *    main area opens the photo. The box in the top left corner is its own
+ *    button with a 44px hit area: shown on hover or focus with a mouse, always
+ *    on a touch screen, and always once the tile is selected. Pass
+ *    `selecting` as true while anything in the grid is selected, and a tap
+ *    anywhere on the tile toggles it instead of opening, so a second and
+ *    third photo are one tap each.
+ *
+ * Both controls report through `onSelect` with the click event, so the grid
+ * reads `event.shiftKey` for a range in either mode.
+ *
+ * Anything else on the tile (the corner control, a retry) is its own button
+ * above the main area.
  */
 export default function SelectableTile({
   selected,
   onSelect,
+  onOpen,
+  href,
+  openLabel,
+  selecting = false,
   label,
   image,
   corner,
@@ -41,13 +64,25 @@ export default function SelectableTile({
   photoId,
 }: {
   selected: boolean
-  onSelect: (event: MouseEvent<HTMLButtonElement>) => void
-  /** What a screen reader hears: the label replaces the tile's contents. */
+  /** Toggle this tile. Read `event.shiftKey` to take a range. */
+  onSelect: (event: MouseEvent<HTMLElement>) => void
+  /** Open the photo in place, such as in a dialog. Turns on mode 2. */
+  onOpen?: (event: MouseEvent<HTMLElement>) => void
+  /** Open the photo's page, in the same tab. Turns on mode 2. */
+  href?: string
+  /** What the open control is called. Defaults to "Open" and the label. */
+  openLabel?: string
+  /** Mode 2 only: something in the grid is selected, so a tap toggles. */
+  selecting?: boolean
+  /**
+   * Names the photo. In mode 1 it is the whole tile's name; in mode 2 the
+   * checkbox is "Select" and this, and the open control is `openLabel`.
+   */
   label: string
   /** The picture, filling the square. */
   image: ReactNode
   corner?: ReactNode
-  /** Small states in the bottom left: Private, Draft, Held. */
+  /** Small states in the bottom left: Private, Not finished. */
   badges?: ReactNode
   /** Over the whole frame: progress, a spinner, an error strip. */
   overlay?: ReactNode
@@ -58,6 +93,52 @@ export default function SelectableTile({
   /** For a drag-select box to find the tile. */
   photoId?: string
 }) {
+  const opens = Boolean(onOpen || href)
+  const selectLabel = `Select ${label}`
+
+  const mainClass =
+    'absolute inset-0 z-0 cursor-pointer focus-visible:outline focus-visible:outline-2 ' +
+    'focus-visible:outline-offset-[-2px] focus-visible:outline-white'
+
+  let main: ReactNode
+  if (!opens) {
+    main = (
+      <button type="button" onClick={onSelect} aria-pressed={selected} aria-label={label} className={mainClass} />
+    )
+  } else {
+    // One element whether or not the grid is selecting, so focus is not lost
+    // when the first photo is ticked. While selecting it is a pointer
+    // shortcut for the checkbox, which stays the control in the tab order.
+    const mainProps = {
+      onClick: (event: MouseEvent<HTMLElement>) => {
+        if (!selecting) {
+          onOpen?.(event)
+          return
+        }
+        event.preventDefault()
+        onSelect(event)
+      },
+      'aria-label': selecting ? selectLabel : openLabel ?? `Open ${label}`,
+      tabIndex: selecting ? -1 : undefined,
+      className: mainClass,
+    }
+    main = href ? <Link href={href} {...mainProps} /> : <button type="button" {...mainProps} />
+  }
+
+  const box = (
+    <span
+      className={`grid h-5 w-5 place-items-center border transition-colors ${
+        selected ? 'bg-white border-white' : 'bg-black/40 border-white/50'
+      }`}
+    >
+      {selected && (
+        <svg className="h-3 w-3 text-black" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+        </svg>
+      )}
+    </span>
+  )
+
   return (
     <div className={dimmed ? 'opacity-50' : undefined} data-photo-id={photoId}>
       <div
@@ -65,29 +146,33 @@ export default function SelectableTile({
           selected ? 'ring-2 ring-white' : 'hover:opacity-80'
         }`}
       >
-        <button
-          type="button"
-          onClick={onSelect}
-          aria-pressed={selected}
-          aria-label={label}
-          className="absolute inset-0 z-0 cursor-pointer focus-visible:outline focus-visible:outline-2
-                     focus-visible:outline-offset-[-2px] focus-visible:outline-white"
-        />
+        {main}
         <div className="pointer-events-none absolute inset-0">{image}</div>
-
-        <span
-          className={`pointer-events-none absolute top-1.5 left-1.5 z-10 grid h-5 w-5 place-items-center border transition-colors ${
-            selected ? 'bg-white border-white' : 'bg-black/40 border-white/50'
-          }`}
-          aria-hidden
-        >
-          {selected && (
-            <svg className="h-3 w-3 text-black" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-            </svg>
-          )}
-        </span>
-
+        {opens ? (
+          // 44px around a 20px box that sits where it always has, 6px in from
+          // the corner. Hidden only where there is a mouse to reveal it.
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={selected}
+            aria-label={selectLabel}
+            onClick={onSelect}
+            className={`absolute left-0 top-0 z-10 grid h-11 w-11 cursor-pointer place-items-start p-1.5 transition-opacity
+                        focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px]
+                        focus-visible:outline-white ${
+              selected || selecting
+                ? 'opacity-100'
+                : 'opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 ' +
+                  '[@media(hover:hover)]:group-focus-within:opacity-100'
+            }`}
+          >
+            {box}
+          </button>
+        ) : (
+          <span className="pointer-events-none absolute left-1.5 top-1.5 z-10" aria-hidden>
+            {box}
+          </span>
+        )}
         {corner}
         {overlay}
         {badges && (
