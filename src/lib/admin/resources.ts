@@ -260,14 +260,15 @@ export const ADMIN_RESOURCES = {
     label: 'Photo',
     plural: 'Photos',
     description: 'Every uploaded photo, including unfinished uploads.',
+    // The thumbnail and the caption in one cell, as on Comments. No Finished
+    // column: the Not finished tab singles those out, and the column was what
+    // pushed Uploaded under the pinned actions at 1440px.
     columns: [
       { key: 'thumbnail', label: 'Photo' },
-      { key: 'caption', label: 'Caption' },
       { key: 'owner', label: 'Owner' },
       { key: 'camera', label: 'Camera' },
       { key: 'filmStock', label: 'Film' },
       { key: 'visibility', label: 'Who can see this' },
-      { key: 'uploadComplete', label: 'Finished' },
       { key: 'createdAt', label: 'Uploaded' },
     ],
     searchFields: ['caption', 'user.username', 'camera.name', 'filmStock.name'],

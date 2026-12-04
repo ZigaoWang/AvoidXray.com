@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { touchLink } from '@/components/ui/touch'
@@ -15,6 +15,7 @@ import SelectionBar, { SELECTION_BAR_ROOM } from '@/components/SelectionBar'
 import SegmentedButtons from '@/components/ui/SegmentedButtons'
 import Button, { ButtonLink } from '@/components/ui/Button'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
+import OverflowMenu, { type MenuItem } from '@/components/ui/OverflowMenu'
 import UnderlineTabs from '@/components/ui/UnderlineTabs'
 import EmptyState from '@/components/ui/EmptyState'
 import SectionError from '@/components/ui/SectionError'
@@ -59,10 +60,33 @@ const DEFAULT_PAGE_SIZE = 25
 
 /**
  * The actions column from md, held at the right edge of the table while the
- * other columns scroll under it. Photos has eight columns, and at 1440px Edit
+ * other columns scroll under it. Films has eight columns, and at 1440px Edit
  * and Delete sat past the edge of the scroller where nobody would look.
  */
 const STICKY_ACTIONS = 'sticky right-0 z-10 border-l border-neutral-900'
+
+/**
+ * How wide a cell may grow, set on a box inside the cell because a table
+ * ignores max-width on the cell itself.
+ */
+const CELL_WIDTH = 'max-w-56'
+/**
+ * The first column says whose row it is. Narrower on a phone, so the actions
+ * menu after it is on screen without scrolling sideways.
+ */
+const FIRST_CELL_WIDTH = 'max-w-44 md:max-w-64'
+
+/**
+ * Words in a cell: a name, a caption, a comment. Every cell is one line (a
+ * date, Yes, Not set, a status), except these, which wrap to two lines and are
+ * cut there, so a wide table gives way in its text rather than in its short
+ * cells. As a single truncated line they kept their full length as the
+ * column's minimum, and the photos table was wider than 1440px could show
+ * beside the pinned actions; laid out this way every section's table fits
+ * there with realistic rows. Below md, where the table scrolls anyway, never
+ * narrower than 8rem, or a phone squeezed them to a word a line.
+ */
+const CELL_TEXT = 'max-md:min-w-32 whitespace-normal wrap-anywhere line-clamp-2'
 
 /** The most rows one batch request may carry, matching the server's own cap. */
 const MAX_BULK_IDS = 200
@@ -433,9 +457,22 @@ export default function ResourceTable<F extends string>({ resource, filters, def
     }
   }, [someOnPageSelected, allOnPageSelected])
 
+  /**
+   * The pinned actions column's width from md, zero below it where the
+   * column is not drawn. It differs per section (Reports has four buttons,
+   * Comments two), so it is measured rather than assumed.
+   */
+  const [pinnedWidth, setPinnedWidth] = useState(0)
+  const pinnedHeader = useCallback((th: HTMLTableCellElement | null) => {
+    if (!th) return
+    const observer = new ResizeObserver(() => setPinnedWidth(th.offsetWidth))
+    observer.observe(th)
+    return () => observer.disconnect()
+  }, [])
+
   const atCap = selected.size >= MAX_BULK_IDS
   const lastPage = Math.max(1, Math.ceil(total / pageSize))
-  // The checkbox and the actions' two cells (one shows below md, the other
+  // The checkbox and the actions' two cells (the menu below md, the buttons
   // from md) besides the data columns.
   const columnCount = spec.columns.length + 3
   /**
@@ -448,14 +485,12 @@ export default function ResourceTable<F extends string>({ resource, filters, def
   const empty = !loading && !error && rows.length === 0
 
   /**
-   * A row's actions. Drawn in the first column on a phone and the last from
-   * md: at the end of a table that scrolls sideways they sat off screen at
-   * 390px on every section with more than three columns. One line, never
-   * wrapped: wrapped, they stacked and made every phone row three buttons
+   * A row's actions from md, as buttons in the pinned last column. One line,
+   * never wrapped: wrapped, they stacked and made every row three buttons
    * tall.
    */
   const rowActions = (row: Row) => (
-    <div className="flex flex-nowrap gap-1 md:justify-end">
+    <div className="flex flex-nowrap justify-end gap-1">
       {/* Navigations, before the field-changing actions. */}
       {spec.rowLinks?.map(link => (
         <ButtonLink
@@ -493,6 +528,35 @@ export default function ResourceTable<F extends string>({ resource, filters, def
         </Button>
       )}
     </div>
+  )
+
+  /**
+   * The same actions below md, behind one three-dot menu right after the
+   * column that says whose row it is. As buttons in the first column they
+   * took about 230px, so at 390px the account or photo the row is about was
+   * pushed off screen and Delete could not be matched to anyone. The panel is
+   * drawn outside the scroller, which would otherwise cut it off.
+   */
+  const rowMenu = (row: Row) => (
+    <OverflowMenu
+      floating
+      label={`Actions for this ${spec.label.toLowerCase()}`}
+      items={[
+        ...(spec.rowLinks ?? []).map((link): MenuItem => ({ label: link.title, href: link.href(row) })),
+        ...(spec.quickActions ?? [])
+          .filter(a => !a.when || a.when(row))
+          .map((a): MenuItem => ({
+            label: a.label,
+            // Kept in the menu while a save runs, rather than disappearing
+            // from under the finger, and ignored until it has finished.
+            onSelect: () => { if (!busy) void quickSave(String(row.id), a.patch) },
+          })),
+        { label: 'Edit', onSelect: () => setEditing(row) },
+        ...(spec.deletable
+          ? [{ label: 'Delete', destructive: true, startsGroup: true, onSelect: () => setConfirming(row) }]
+          : []),
+      ]}
+    />
   )
 
   return (
@@ -579,7 +643,12 @@ export default function ResourceTable<F extends string>({ resource, filters, def
         />
       ) : (
         // Scrolls sideways inside its own border, so the page itself never does.
-        <div className="overflow-x-auto overscroll-x-contain border border-neutral-800">
+        // Its scroll padding is the pinned column's width, so a cell reached by
+        // Tab or scrolled into view stops beside the actions, not under them.
+        <div
+          className="overflow-x-auto overscroll-x-contain border border-neutral-800"
+          style={{ scrollPaddingRight: pinnedWidth }}
+        >
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-neutral-900 text-left">
@@ -597,15 +666,19 @@ export default function ResourceTable<F extends string>({ resource, filters, def
                     />
                   </label>
                 </th>
-                <th className="w-px px-3 py-2 md:hidden">
-                  <span className="sr-only">Actions</span>
-                </th>
-                {spec.columns.map(col => (
-                  <th key={col.key} className="whitespace-nowrap px-3 py-2 text-xs font-medium text-neutral-400">
-                    {col.label}
-                  </th>
+                {spec.columns.map((col, i) => (
+                  <Fragment key={col.key}>
+                    <th className="whitespace-nowrap px-3 py-2 text-xs font-medium text-neutral-400">
+                      {col.label}
+                    </th>
+                    {i === 0 && (
+                      <th className="w-px px-1 py-2 md:hidden">
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    )}
+                  </Fragment>
                 ))}
-                <th className={`hidden w-px px-3 py-2 md:table-cell ${STICKY_ACTIONS} bg-neutral-900`}>
+                <th ref={pinnedHeader} className={`hidden w-px px-3 py-2 md:table-cell ${STICKY_ACTIONS} bg-neutral-900`}>
                   <span className="sr-only">Actions</span>
                 </th>
               </tr>
@@ -640,11 +713,18 @@ export default function ResourceTable<F extends string>({ resource, filters, def
                         />
                       </label>
                     </td>
-                    <td className="px-1 py-1 align-middle md:hidden">{rowActions(row)}</td>
-                    {spec.columns.map(col => (
-                      <td key={col.key} className="max-w-[22rem] px-3 py-2 align-middle text-neutral-300">
-                        <Cell column={col.key} row={row} />
-                      </td>
+                    {spec.columns.map((col, i) => (
+                      <Fragment key={col.key}>
+                        {/* One line: "Not set" and "3 days ago" wrapped to two
+                            when a wide table was squeezed. Text wraps on its
+                            own terms (see CELL_TEXT). */}
+                        <td className="whitespace-nowrap px-3 py-2 align-middle text-neutral-300">
+                          <div className={i === 0 ? FIRST_CELL_WIDTH : CELL_WIDTH}>
+                            <Cell column={col.key} row={row} />
+                          </div>
+                        </td>
+                        {i === 0 && <td className="w-px px-1 py-1 align-middle md:hidden">{rowMenu(row)}</td>}
+                      </Fragment>
                     ))}
                     <td
                       className={`hidden whitespace-nowrap px-3 py-2 text-right md:table-cell ${STICKY_ACTIONS} bg-page ${
@@ -825,48 +905,49 @@ const STATUS_TONE: Record<string, string> = {
   DISMISSED: 'text-neutral-500',
 }
 
+/**
+ * A photo as one link: its thumbnail and its caption, in a new tab.
+ *
+ * Community photos are served as stored, never through the optimizer (see
+ * src/lib/photoImage.ts and next.config.ts), the way Your photos and Find
+ * draw them. Optimized, a private thumb's address or the storage host's
+ * thumbs/ folder is refused by the image config and the page fails to load.
+ */
+function PhotoCell({ id, thumb, caption }: { id: string; thumb: unknown; caption: string }) {
+  return (
+    <Link href={`/photos/${id}`} target="_blank" className="flex items-center gap-2 hover:text-white" title={caption}>
+      {typeof thumb === 'string' && (
+        <span className="relative block h-10 w-10 shrink-0 bg-neutral-900">
+          <Image unoptimized src={thumb} alt="" fill sizes="40px" className="object-contain" />
+        </span>
+      )}
+      <span className={CELL_TEXT}>{caption}</span>
+    </Link>
+  )
+}
+
 /** Renders one cell, with the few columns that need more than text. */
 function Cell({ column, row }: { column: string; row: Row }) {
   const value = row[column]
 
   // What a comment is on: the photo's thumbnail and caption, one link.
   if (column === 'photo' && typeof value === 'string') {
-    return (
-      <Link href={`/photos/${row.photoId}`} target="_blank" className="flex items-center gap-2 hover:text-white" title={value}>
-        {typeof row.photoThumb === 'string' && (
-          <span className="relative block h-10 w-10 shrink-0 bg-neutral-900">
-            <Image unoptimized src={row.photoThumb} alt="" fill sizes="40px" className="object-contain" />
-          </span>
-        )}
-        <span className="min-w-0 truncate">{value}</span>
-      </Link>
-    )
+    return <PhotoCell id={String(row.photoId)} thumb={row.photoThumb} caption={value} />
   }
 
   // What a note is about, named rather than identified.
   if (column === 'about' && typeof value === 'string') {
     const href = row.aboutHref
     return typeof href === 'string'
-      ? <Link href={href} target="_blank" className="block truncate hover:text-white" title={value}>{value}</Link>
+      ? <Link href={href} target="_blank" className={`${CELL_TEXT} hover:text-white`} title={value}>{value}</Link>
       : <span className="italic text-neutral-500">{value}</span>
   }
 
-  // Community photos are served as stored, never through the optimizer (see
-  // src/lib/photoImage.ts and next.config.ts), the way Your photos and Find
-  // draw them. Optimized, a private thumb's address or the storage host's
-  // thumbs/ folder is refused by the image config and the page fails to load.
+  // A photo, in the same cell as its caption: the two name the same thing,
+  // and as two columns they pushed Uploaded under the pinned actions.
   if (column === 'thumbnail' && typeof value === 'string') {
-    const caption = typeof row.caption === 'string' && row.caption.trim() ? row.caption.trim() : null
-    return (
-      <Link
-        href={`/photos/${row.id}`}
-        target="_blank"
-        aria-label={caption ? `Open photo: ${caption.slice(0, 80)}` : 'Open photo'}
-        className="relative block h-12 w-12 bg-neutral-900"
-      >
-        <Image unoptimized src={value} alt="" fill sizes="48px" className="object-contain" />
-      </Link>
-    )
+    const caption = typeof row.caption === 'string' ? row.caption.trim() : ''
+    return <PhotoCell id={String(row.id)} thumb={value} caption={caption || 'Untitled photo'} />
   }
 
   // The manufacturer, worded exactly as the film page and search word it. The
@@ -915,7 +996,7 @@ function Cell({ column, row }: { column: string; row: Row }) {
   if (column === 'summary' && typeof value === 'string') {
     const href = row.targetHref
     return typeof href === 'string'
-      ? <Link href={href} target="_blank" className="block truncate hover:text-white" title={value}>{value}</Link>
+      ? <Link href={href} target="_blank" className={`${CELL_TEXT} hover:text-white`} title={value}>{value}</Link>
       : <span className="italic text-neutral-500">{value}</span>
   }
 
@@ -952,12 +1033,17 @@ function Cell({ column, row }: { column: string; row: Row }) {
   }
 
   if (Array.isArray(value)) {
-    return <span className="text-neutral-400">{value.join(', ') || 'None'}</span>
+    const list = value.join(', ')
+    return (
+      <span className={`${CELL_TEXT} text-neutral-400`} title={list.length > 30 ? list : undefined}>
+        {list || 'None'}
+      </span>
+    )
   }
 
   const text = String(value)
   return (
-    <span className="block truncate" title={text.length > 60 ? text : undefined}>
+    <span className={CELL_TEXT} title={text.length > 60 ? text : undefined}>
       {text}
     </span>
   )
