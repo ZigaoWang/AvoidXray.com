@@ -31,7 +31,8 @@ import Avatar from './Avatar'
 /**
  * A dialog's heading. Exported for the two dialogs that cannot be this
  * component (the export panel, the confirmation stacked on top of others),
- * which had opened at 18px over the 14px every other dialog used.
+ * which had opened at 18px over the 14px every other dialog used. The
+ * confirmation has since moved onto this component; the export panel remains.
  */
 export const dialogTitleClass = 'text-sm font-bold text-white'
 
@@ -46,6 +47,7 @@ export default function Modal({
   busy = false,
   initialFocus,
   scrolls = true,
+  describedBy,
 }: {
   open: boolean
   onClose: () => void
@@ -71,6 +73,8 @@ export default function Modal({
    * field, so inside a scrolling dialog the list was cut off at the panel edge.
    */
   scrolls?: boolean
+  /** The id of the text that says what the dialog is asking, read after its title. */
+  describedBy?: string
 }) {
   const titleId = useId()
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -99,6 +103,7 @@ export default function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-describedby={describedBy}
         // dvh, because the ceiling has to follow the mobile browser's chrome as
         // it comes and goes; 2rem is the overlay's own padding.
         className={`flex max-h-[calc(100dvh-2rem)] w-full ${width} flex-col border border-neutral-800
@@ -145,9 +150,22 @@ export default function Modal({
  * "secondary") first, the dialog's action last. A sibling of the dialog's
  * padded body, never inside it, so every footer sits the same distance from
  * the dialog's edge.
+ *
+ * `stack` is for a footer whose buttons carry a sentence ("Delete 3 photos"):
+ * below sm they stack full width, Cancel above the action, so neither label
+ * is squeezed and the action is the one nearest the thumb. From sm they sit
+ * in the usual row.
  */
-export function ModalFooter({ children }: { children: React.ReactNode }) {
-  return <div className="flex justify-end gap-2 border-t border-neutral-800 p-4">{children}</div>
+export function ModalFooter({ children, stack = false }: { children: React.ReactNode; stack?: boolean }) {
+  return (
+    <div
+      className={`flex gap-2 border-t border-neutral-800 p-4 ${
+        stack ? 'flex-col sm:flex-row sm:justify-end' : 'justify-end'
+      }`}
+    >
+      {children}
+    </div>
+  )
 }
 
 /**

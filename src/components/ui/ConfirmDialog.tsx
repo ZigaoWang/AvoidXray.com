@@ -1,10 +1,9 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Button from './Button'
-import { useBackdropDismiss, useDialogBehavior } from './dialog'
-import { dialogTitleClass } from './Modal'
+import Modal, { ModalFooter } from './Modal'
 
 /**
  * Confirmation before something that cannot be undone.
@@ -23,6 +22,12 @@ import { dialogTitleClass } from './Modal'
  * cannot be taken back; the exception is the export that will only take the
  * first sixty of a larger selection, which is worth asking about for the same
  * reason — pressing it and finding out afterwards is the bad outcome.
+ *
+ * Drawn by Modal, so the site has one dialog frame: the same heading, close
+ * button, focus trap and ceiling as every other dialog. The body is the
+ * dialog's description, so a screen reader hears what is being asked and not
+ * only the title. Cancel on the left, the action on the right; on a phone the
+ * two stack full width.
  */
 export default function ConfirmDialog({
   open,
@@ -57,20 +62,8 @@ export default function ConfirmDialog({
 }) {
   const [busy, setBusy] = useState(false)
   const cancelRef = useRef<HTMLButtonElement>(null)
-  // Escape is ignored while the action is in flight: the dialog is the only
-  // thing reporting that something is still happening.
-  const panelRef = useDialogBehavior({
-    open,
-    onClose: () => { if (!busy) onClose() },
-    initialFocus: initialFocus ?? cancelRef,
-  })
-  const backdrop = useBackdropDismiss(() => { if (!busy) onClose() })
+  const bodyId = useId()
 
-  // Rendered on the body rather than where it was opened from. A fixed overlay
-  // measures from the nearest ancestor with a transform or a filter rather than
-  // from the window, and this is mounted inside the photo manager's selection
-  // bar, which is fixed to the bottom with a backdrop blur on it. Without this
-  // the confirmation would open down in that strip, half off the screen.
   if (!open || typeof document === 'undefined') return null
 
   async function confirm() {
@@ -85,44 +78,34 @@ export default function ConfirmDialog({
     }
   }
 
+  // Rendered on the body rather than where it was opened from. A fixed overlay
+  // measures from the nearest ancestor with a transform or a filter rather than
+  // from the window, and this is mounted inside the photo manager's selection
+  // bar, which is fixed to the bottom with a backdrop blur on it. Without this
+  // the confirmation would open down in that strip, half off the screen.
   return createPortal(
-    <div
-      className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
-      {...backdrop}
+    // `busy` holds Escape, the backdrop and the close button shut while the
+    // action is in flight: the dialog is the only thing reporting that
+    // something is still happening.
+    <Modal
+      open
+      onClose={onClose}
+      title={title}
+      size="md"
+      busy={busy}
+      initialFocus={initialFocus ?? cancelRef}
+      describedBy={bodyId}
     >
-      <div
-        ref={panelRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="confirm-title"
-        className="bg-neutral-900 border border-neutral-800 max-w-md w-full p-6 focus:outline-none"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h2 id="confirm-title" className={`${dialogTitleClass} mb-2`}>
-          {title}
-        </h2>
-        <div className="text-neutral-400 text-sm leading-relaxed mb-6">{children}</div>
-
-        {/* The shared button, rather than this dialog's own copy of what a
-            button looks like. It had its own height, its own disabled opacity
-            and its own gray, none of which matched the component every other
-            action on the site goes through. */}
-        <div className="flex justify-end gap-2">
-          <Button ref={cancelRef} type="button" variant="secondary" size="sm" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={confirm}
-            disabled={busy || confirmDisabled}
-          >
-            {busy ? (busyLabel ?? confirmLabel) : confirmLabel}
-          </Button>
-        </div>
-      </div>
-    </div>,
+      <div id={bodyId} className="p-4 text-sm leading-relaxed text-neutral-400">{children}</div>
+      <ModalFooter stack>
+        <Button ref={cancelRef} type="button" variant="secondary" onClick={onClose} disabled={busy}>
+          Cancel
+        </Button>
+        <Button type="button" onClick={confirm} disabled={busy || confirmDisabled}>
+          {busy ? (busyLabel ?? confirmLabel) : confirmLabel}
+        </Button>
+      </ModalFooter>
+    </Modal>,
     document.body
   )
 }
