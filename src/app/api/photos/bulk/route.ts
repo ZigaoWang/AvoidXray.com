@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
-import { leaveRollsForGear } from '@/lib/rolls'
+import { deleteEmptyRolls, leaveRollsForGear } from '@/lib/rolls'
 import { discardStoredKeys } from '@/lib/oss'
 import { refreshPublicCards } from '@/lib/seo/profileCard'
 import { storedKeys } from '@/lib/photoStorage'
@@ -172,7 +172,7 @@ export async function DELETE(req: NextRequest) {
   // and the storage cleanup below never sees their files.
   const photos = await prisma.photo.findMany({
     where: { id: { in: ids }, userId },
-    select: { id: true, ...PHOTO_FILE_KEYS },
+    select: { id: true, rollId: true, ...PHOTO_FILE_KEYS },
   })
   if (photos.length === 0) return NextResponse.json({ error: 'Nothing to delete' }, { status: 404 })
 
@@ -184,9 +184,9 @@ export async function DELETE(req: NextRequest) {
   const kept = new Set(
     (await prisma.photo.findMany({ where: { id: { in: photoIds } }, select: { id: true } })).map(p => p.id)
   )
-  const keys = photos.filter(p => !kept.has(p.id))
-    .flatMap(storedKeys)
-  await discardStoredKeys(keys, 'bulk photo delete')
+  const gone = photos.filter(p => !kept.has(p.id))
+  await deleteEmptyRolls(gone.map(p => p.rollId))
+  await discardStoredKeys(gone.flatMap(storedKeys), 'bulk photo delete')
   if (result.count > 0) await refreshPublicCards([userId])
 
   return NextResponse.json({ deleted: result.count })

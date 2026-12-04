@@ -3,6 +3,7 @@ import path from 'node:path'
 import { prisma } from '@/lib/db'
 import { discardStoredKeys } from '@/lib/oss'
 import { storedKeys } from '@/lib/photoStorage'
+import { deleteEmptyRolls } from '@/lib/rolls'
 import { PHOTO_FILE_KEYS } from '@/lib/photoVisibilityChange'
 
 /**
@@ -49,10 +50,7 @@ export async function purgeTrashed(where: { ownerId?: string; ids?: string[]; de
     await Promise.all(keys.map(removeMirrored))
   }
 
-  const rollIds = [...new Set(purged.flatMap(p => (p.rollId ? [p.rollId] : [])))]
-  if (rollIds.length) {
-    await prisma.roll.deleteMany({ where: { id: { in: rollIds }, photos: { none: {} }, importItems: { none: {} } } })
-  }
+  await deleteEmptyRolls(purged.map(p => p.rollId))
   return count
 }
 

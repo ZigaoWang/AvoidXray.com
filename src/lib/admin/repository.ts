@@ -1,6 +1,7 @@
 import { COMMUNITY_PHOTO } from '@/lib/photoVisibility'
 import { prisma } from '@/lib/db'
 import { abortUpload } from '@/lib/oss'
+import { deleteEmptyRolls } from '@/lib/rolls'
 import { Prisma } from '@prisma/client'
 import { discardStoredKeys } from '@/lib/oss'
 import { ownedOssKey } from '@/lib/ossUtils'
@@ -646,7 +647,7 @@ export async function bulkDeleteResource(
       case 'photos': {
         const photos = await prisma.photo.findMany({
           where,
-          select: { id: true, userId: true, ...PHOTO_FILE_KEYS },
+          select: { id: true, userId: true, rollId: true, ...PHOTO_FILE_KEYS },
         })
         if (photos.length === 0) return { error: 'Those photos no longer exist' }
         // Rows first, then the files of rows that are gone. Files went first
@@ -658,7 +659,9 @@ export async function bulkDeleteResource(
         const kept = new Set(
           (await prisma.photo.findMany({ where: { id: { in: photoIds } }, select: { id: true } })).map(p => p.id)
         )
-        await discardStoredKeys(photos.filter(p => !kept.has(p.id)).flatMap(photoKeys), 'admin photo delete')
+        const gone = photos.filter(p => !kept.has(p.id))
+        await deleteEmptyRolls(gone.map(p => p.rollId))
+        await discardStoredKeys(gone.flatMap(photoKeys), 'admin photo delete')
         await refreshPublicCards(photos.flatMap(p => (p.userId ? [p.userId] : [])))
         return { deleted: result.count }
       }
@@ -771,8 +774,9 @@ export async function deleteResource(
         // these are the files of a photo that is certainly gone.
         const photo = await prisma.photo.delete({
           where: { id },
-          select: { userId: true, ...PHOTO_FILE_KEYS },
+          select: { userId: true, rollId: true, ...PHOTO_FILE_KEYS },
         })
+        await deleteEmptyRolls([photo.rollId])
         await discardStoredKeys(photoKeys(photo), 'admin photo delete')
         if (photo.userId) await refreshPublicCards([photo.userId])
         return { ok: true }

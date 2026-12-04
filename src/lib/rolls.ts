@@ -73,4 +73,16 @@ export async function leaveRollsForGear(
   if (leaving.length) await movePhotos(ownerId, leaving.map(p => p.id), { loose: true })
 }
 
+/**
+ * Deletes the rolls among `rollIds` that no photo is in any more, counting
+ * photos in the Trash. Called wherever photos are deleted, so a roll does not
+ * outlive its last frame as an empty row. Returns how many went.
+ */
+export async function deleteEmptyRolls(rollIds: (string | null | undefined)[]): Promise<number> {
+  const ids = [...new Set(rollIds.filter((id): id is string => !!id))]
+  if (!ids.length) return 0
+  const { count } = await prisma.roll.deleteMany({ where: { id: { in: ids }, photos: { none: {} } } })
+  return count
+}
+
 export class RollNotFound extends Error {}

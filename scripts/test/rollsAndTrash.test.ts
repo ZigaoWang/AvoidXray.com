@@ -1,7 +1,8 @@
 /**
  * Rolls and the Trash, against a real database: photos joining and leaving
  * rolls, a camera or film change taking a photo out of its roll instead of
- * failing to save, and photos already in the Trash purged with their files.
+ * failing to save, a roll going with its last photo when photos are deleted
+ * outright, and photos already in the Trash purged with their files.
  *
  * Files live in the local stand-in for the bucket (LOCAL_UPLOADS) and a
  * scratch media mirror, so a purge can be seen removing both.
@@ -43,7 +44,7 @@ const UPLOADS = path.join(process.cwd(), 'public', 'local-uploads')
 async function main() {
   const mirror = await mkdtemp(path.join(tmpdir(), 'rolltrash-mirror-'))
   process.env.MEDIA_ROOT = mirror
-  const { movePhotos, leaveRollsForGear } = await import('../../src/lib/rolls')
+  const { movePhotos, leaveRollsForGear, deleteEmptyRolls } = await import('../../src/lib/rolls')
   const { purgeTrashed, purgeExpiredTrash } = await import('../../src/lib/trash')
 
   const cleanup = async () => {
@@ -118,6 +119,18 @@ async function main() {
     check('the rest of the roll stays', (await order(rollA.id)).includes(aIds[4]))
     await leaveRollsForGear(other, [aIds[4]], { cameraId: otherCamera.id })
     check('another account cannot take a photo out of a roll', (await order(rollA.id)).includes(aIds[4]))
+
+    console.log('deleting outright')
+    const rollC = await prisma.roll.create({ data: { ownerId: owner, title: 'Ferry' } })
+    const cIds = await Promise.all([9, 10].map(n => makePhoto(n, { rollId: rollC.id, rollPosition: n - 8 })))
+    const rollCExists = async () => !!(await prisma.roll.findUnique({ where: { id: rollC.id } }))
+    await prisma.photo.delete({ where: { id: cIds[0] } })
+    check('a roll that still has a photo stays', (await deleteEmptyRolls([rollC.id, null])) === 0 && await rollCExists())
+    await trash([cIds[1]])
+    check('a photo in the Trash still holds its roll', (await deleteEmptyRolls([rollC.id])) === 0 && await rollCExists())
+    await prisma.photo.delete({ where: { id: cIds[1] } })
+    check('deleting a roll\'s last photo removes the roll', (await deleteEmptyRolls([rollC.id, rollC.id])) === 1 && !(await rollCExists()))
+    check('rolls never named are left alone', (await deleteEmptyRolls([])) === 0 && !!(await prisma.roll.findUnique({ where: { id: rollB.id } })))
 
     console.log('trash')
     await trash([aIds[2]])

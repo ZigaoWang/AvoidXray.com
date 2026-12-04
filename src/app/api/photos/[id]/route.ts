@@ -3,7 +3,7 @@ import { blockedFromInteracting } from '@/lib/blocks'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
-import { leaveRollsForGear } from '@/lib/rolls'
+import { deleteEmptyRolls, leaveRollsForGear } from '@/lib/rolls'
 import { discardStoredKeys } from '@/lib/oss'
 import { storedKeys, syncStorageAfterVisibilityChange } from '@/lib/photoStorage'
 import { afterVisibilityChange, PHOTO_FILE_KEYS } from '@/lib/photoVisibilityChange'
@@ -48,7 +48,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   const { id } = await params
   const currentUserId = (session.user as { id: string }).id
 
-  const photo = await prisma.photo.findUnique({ where: { id }, select: { userId: true, ...PHOTO_FILE_KEYS } })
+  const photo = await prisma.photo.findUnique({ where: { id }, select: { userId: true, rollId: true, ...PHOTO_FILE_KEYS } })
   if (!photo) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
@@ -68,6 +68,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
   }
 
+  await deleteEmptyRolls([photo.rollId])
   await discardStoredKeys(storedKeys(photo), 'photo delete')
   if (photo.userId) await refreshPublicCards([photo.userId])
 

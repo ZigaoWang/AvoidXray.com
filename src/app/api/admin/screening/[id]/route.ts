@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { deleteEmptyRolls } from '@/lib/rolls'
 import { prisma } from '@/lib/db'
 import { requireAdmin } from '@/lib/admin/auth'
 import { asString, invalidBody, readJsonObject } from '@/lib/requestBody'
@@ -31,7 +32,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (action === 'delete') {
     const photo = await prisma.photo.findFirst({
       where: { id, screening: { in: ['HELD', 'REJECTED'] } },
-      select: { userId: true, ...PHOTO_FILE_KEYS },
+      select: { userId: true, rollId: true, ...PHOTO_FILE_KEYS },
     })
     if (!photo) return NextResponse.json({ error: 'That photo is not in the review queue' }, { status: 404 })
     // Row first, then files, as everywhere photos are deleted: a failed file
@@ -40,6 +41,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     // above and this delete would otherwise be overridden.
     const { count } = await prisma.photo.deleteMany({ where: { id, screening: { in: ['HELD', 'REJECTED'] } } })
     if (count === 0) return NextResponse.json({ error: 'That photo is not in the review queue' }, { status: 404 })
+    await deleteEmptyRolls([photo.rollId])
     // Not tied to the photo, which is gone, or it would go with it.
     if (photo.userId) {
       await prisma.notification.create({ data: { type: 'deleted', userId: photo.userId, actorId: photo.userId } })
