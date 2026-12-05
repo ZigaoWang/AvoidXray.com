@@ -35,15 +35,8 @@ export default function HeroSection({ items, totalPhotos, totalFilms, totalCamer
         }`}
       />
 
-      {/* A soft dark pool behind the wordmark, counts and buttons. The even
-          overlay alone left the counts sitting on whatever photo happened to
-          be under them, and white numbers on a bright sky were hard to read.
-          Centered 2rem above the middle: the content's -mt-16 lifts a
-          flex-centered block by half its margin. */}
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_calc(50%_-_2rem),rgb(10_10_10/0.92)_0%,rgb(10_10_10/0.7)_35%,transparent_65%)]" />
-
       {/* Content - always visible, no fade-in delay */}
-      <div className="relative z-10 text-center px-6 -mt-16">
+      <div className="relative z-10 text-center px-6 -mt-16 [text-shadow:0_1px_3px_rgb(0_0_0/0.9)]">
         {/* An h1, not a div. The homepage had no heading of any level at all:
             nothing for a screen reader moving by heading to land on, and
             nothing telling a crawler what the front page is about. The
