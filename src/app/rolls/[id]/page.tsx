@@ -15,7 +15,6 @@ import Avatar from '@/components/ui/Avatar'
 import FollowButton from '@/components/FollowButton'
 import ItemActions from '@/components/ItemActions'
 import SamplePhotosHeader from '@/components/SamplePhotosHeader'
-import { textLinkClass } from '@/components/ui/TextLink'
 import { filterPillClass } from '@/components/ui/FilterPill'
 import { touchLink } from '@/components/ui/touch'
 import { detailHeadClass, pageTitleClass } from '@/components/ui/PageHeader'
@@ -137,7 +136,7 @@ export default async function RollPage({ params }: Params) {
   // camera are bordered boxes, as related gear is on the film and camera pages.
   const shot = shotDates(formatRollDate(roll.shotFrom, roll.shotFromPrecision), formatRollDate(roll.shotTo, roll.shotToPrecision))
   const parts: React.ReactNode[] = [
-    shot ? <span>{shot}</span> : null,
+    shot ? <span className="mr-1">{shot}</span> : null,
     roll.filmStock && (
       <Link href={canonicalFilmPath(roll.filmStock)} className={filterPillClass(false)}>
         {displayName(roll.filmStock) ?? roll.filmStock.name}
@@ -149,7 +148,7 @@ export default async function RollPage({ params }: Params) {
       </Link>
     ),
     roll.lab && (
-      <Link href={`/labs/${roll.lab.slug}`} className={`${textLinkClass} ${touchLink}`}>{roll.lab.name}</Link>
+      <Link href={`/labs/${roll.lab.slug}`} className={filterPillClass(false)}>{roll.lab.name}</Link>
     ),
   ].filter(Boolean)
 
@@ -194,21 +193,11 @@ export default async function RollPage({ params }: Params) {
               {isOwner && roll.published === 0 && <Badge>Private</Badge>}
             </div>
 
-            {/* Each part carries the dot before it, and the list is pulled
-                left by one dot's width inside a clipping box, so the dot that
-                starts a wrapped line is cut off instead of leading it. The
-                padding keeps the links' focus rings inside the clip. */}
+            {/* The date as text, then the film, camera and lab as boxes. */}
             {parts.length > 0 && (
-              <div className="-mx-1 mt-2 overflow-hidden p-1">
-                <ul className="-ml-4 flex flex-wrap items-center gap-y-2 text-sm text-neutral-300">
-                  {parts.map((part, i) => (
-                    <li key={i} className="flex items-center">
-                      <span aria-hidden className="w-4 shrink-0 text-center text-neutral-600">·</span>
-                      {part}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              <ul className="mt-3 flex flex-wrap items-center gap-2 text-sm text-neutral-300">
+                {parts.map((part, i) => <li key={i}>{part}</li>)}
+              </ul>
             )}
           </div>
 
