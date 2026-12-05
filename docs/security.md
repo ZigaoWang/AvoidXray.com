@@ -20,7 +20,10 @@ not reveal which emails are registered.
 **Revocation.** Each user has a `sessionVersion` stored in their token. Every
 request compares it with the database, cached per render. Changing your password
 bumps it, signing out every other device, and re-issues the current device's
-cookie so you stay signed in. A password reset bumps it too.
+cookie so you stay signed in. A password reset bumps it too, and so does a
+confirmed email change, which signs out every device including the one that
+confirmed. A session whose account no longer exists is refused the same way,
+which is what ends every session of a deleted account.
 
 **Email links.**
 
@@ -34,6 +37,36 @@ cookie so you stay signed in. A password reset bumps it too.
   unconfirmed account to another address (`POST /api/register/email`, which
   takes the account's password) answer the same way whether or not the
   account exists, and are limited per IP and per address.
+
+**Changing email** (Settings, `POST /api/user/email`). Needs the current
+password, counted against the same 10 per hour as the password form, and is
+limited to 5 requests per hour per account and 3 per hour per new address.
+Nothing is stored: the confirmation link sent to the new address carries a
+token signed with HMAC-SHA256 (`src/lib/emailChange.ts`) under a key derived
+from `NEXTAUTH_SECRET` by HKDF with a purpose label, never the secret itself.
+
+- The token holds the user id, the new address, an expiry one hour out, and a
+  binding: an HMAC over the account's id, current email and `sessionVersion`.
+  A confirmed change, a password change or a password reset alters one of
+  those, so every older link stops working.
+- The current address gets a notice that a change was requested, telling the
+  owner to change the password if it was not them.
+- If the new address already has an account, the answer is the same as for
+  success and that address gets the account-exists mail instead. The lookup
+  runs after the response.
+- The link opens `/confirm-email`, which only shows the new address and a
+  button. The change is `POST /api/user/email/confirm`, limited to 10 per 15
+  minutes per IP and usable signed out. It verifies the token, re-reads the
+  account, checks the binding, and writes with the old email and version in
+  the `where`, so a link works once. The write sets `emailVerified`, clears
+  reset and verification tokens, and bumps `sessionVersion`.
+
+**Deleting your account** (Settings, `POST /api/user/delete`). Needs the
+current password, on the password form's guess budget; the dialog also asks
+for the username typed back. Admin accounts are refused. The removal is the
+admin one, `deleteUsers`: the row, its cascades, the rows without one, and
+every stored file. An avatar another account also points at is left in place.
+`scripts/test/accountDeletion.test.ts` checks what goes and what stays.
 
 **Usernames** are 3 to 20 letters, digits, `_` or `-`, and may not match a page
 the site already has, since profiles live at `/{username}`.

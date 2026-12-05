@@ -16,6 +16,7 @@ export const TOP_LEVEL_PAGES: ReadonlySet<string> = new Set([
   'albums',
   'cameras',
   'collections',
+  'confirm-email',
   'explore',
   'feedback',
   'films',

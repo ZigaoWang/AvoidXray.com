@@ -61,7 +61,9 @@ export async function GET(req: NextRequest) {
       bio: true,
       website: true,
       instagram: true,
-      twitter: true
+      twitter: true,
+      // Settings hides account deletion from an admin, who cannot use it.
+      isAdmin: true
     }
   })
 

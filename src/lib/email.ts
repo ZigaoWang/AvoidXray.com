@@ -249,6 +249,46 @@ export async function sendAccountExistsEmail(email: string): Promise<SendResult>
   })
 }
 
+/**
+ * The link that confirms a new address, sent to that address. Nothing about
+ * the account changes until the button on the page it opens is pressed.
+ */
+export async function sendEmailChangeConfirmEmail(newEmail: string, token: string): Promise<SendResult> {
+  const confirmUrl = `${siteUrl()}/confirm-email?token=${encodeURIComponent(token)}`
+  return sendMail({
+    to: newEmail,
+    subject: 'Confirm your new email - AvoidXray',
+    context: 'Email change confirmation',
+    html: emailShell({
+      heading: 'Confirm your new email',
+      body: paragraph('Someone asked to use this address for their AvoidXray account. If that was you, confirm it to finish the change. You will then sign in with this address. The link works for 1 hour.'),
+      cta: { label: 'Confirm new email', url: confirmUrl },
+      linkFallback: confirmUrl,
+      footnote: 'If this was not you, you can ignore this email. Nothing will change.',
+    }),
+  })
+}
+
+/**
+ * Sent to the address an account has now when a change is asked for, so the
+ * owner hears about a request they did not make while there is still time to
+ * stop it. Changing the password cancels the link.
+ */
+export async function sendEmailChangeRequestedEmail(currentEmail: string): Promise<SendResult> {
+  const settingsUrl = `${siteUrl()}/settings`
+  return sendMail({
+    to: currentEmail,
+    subject: 'A change of email was requested - AvoidXray',
+    context: 'Email change notice',
+    html: emailShell({
+      heading: 'A change of email was requested',
+      body: paragraph('Someone signed in to your AvoidXray account asked to change its email address. The address stays as it is until the new one is confirmed. If this was you, there is nothing to do here. If it was not, change your password now. That cancels the request and signs out every device.'),
+      cta: { label: 'Open settings', url: settingsUrl },
+      linkFallback: settingsUrl,
+    }),
+  })
+}
+
 export async function sendAdminModerationNotification(
   type: 'camera' | 'filmstock',
   itemName: string,

@@ -63,6 +63,26 @@ export const LIMITS = {
   },
 
   /**
+   * Asking to change the account's email from Settings. It sends two messages,
+   * one to an address the caller does not have to own, so it is limited by
+   * account and by the address being written to. The password it also checks
+   * is counted against passwordChange, so the two forms share one guess budget.
+   */
+  emailChange: {
+    perUser: { limit: 5, windowMs: HOUR },
+    perEmail: { limit: 3, windowMs: HOUR },
+  },
+
+  /**
+   * Pressing Confirm on an email-change link. The token is signed, so this is
+   * not what protects the account; like passwordReset, it keeps an
+   * unauthenticated endpoint from being hammered for free lookups.
+   */
+  emailChangeConfirm: {
+    perIp: { limit: 10, windowMs: 15 * MINUTE },
+  },
+
+  /**
    * Spending a reset token. The token is 256 bits of randomness, so this is
    * not what stands between an attacker and an account; it is here so an
    * unauthenticated endpoint cannot be hammered for free database lookups.

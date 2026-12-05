@@ -1,6 +1,6 @@
 'use client'
 import { useState, useEffect, useRef, useId, useCallback } from 'react'
-import { useSession } from 'next-auth/react'
+import { signOut, useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import ClientHeader from '@/components/ClientHeader'
 import PageHeader from '@/components/ui/PageHeader'
@@ -24,6 +24,8 @@ import { SettingsSkeleton, PageSkeleton } from '@/components/ui/Skeleton'
 import PageShell from '@/components/PageShell'
 import PageMain from '@/components/PageMain'
 import { useLeaveGuard } from '@/components/useLeaveGuard'
+import ChangeEmailDialog from './ChangeEmailDialog'
+import DeleteAccount from './DeleteAccount'
 
 const OFFLINE = 'Could not reach the server. Nothing has been changed.'
 
@@ -49,6 +51,14 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState<Profile>(EMPTY)
   const [email, setEmail] = useState('')
   const [username, setUsername] = useState('')
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [changingEmail, setChangingEmail] = useState(false)
+  // Where a confirmation link was last sent from this page, so the field can
+  // say why the address shown has not changed yet.
+  const [emailSentTo, setEmailSentTo] = useState('')
+  // Set once the account is deleted: the session ending is then expected,
+  // and must not send the browser to the sign-in page.
+  const accountDeleted = useRef(false)
   const [storedAvatar, setStoredAvatar] = useState<string | null>(null)
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null)
@@ -87,6 +97,7 @@ export default function SettingsPage() {
         setEmail(user.email || '')
         setStoredAvatar(user.avatar || null)
         setUsername(user.username || '')
+        setIsAdmin(user.isAdmin === true)
         setLoaded(true)
       })
       .catch(() => { if (!canceled) setLoadFailed(true) })
@@ -110,7 +121,7 @@ export default function SettingsPage() {
 
   // A navigation belongs in an effect, not the render body.
   useEffect(() => {
-    if (status === 'unauthenticated') router.replace(loginHrefHere())
+    if (status === 'unauthenticated' && !accountDeleted.current) router.replace(loginHrefHere())
   }, [status, router])
 
   const dirty = loaded && (
@@ -288,6 +299,25 @@ export default function SettingsPage() {
     setSavingPassword(false)
   }
 
+  /**
+   * After the server has deleted the account. The session is already dead
+   * there; signing out drops the cookie, and the navigation is a client one so
+   * the toast survives it.
+   */
+  const handleAccountDeleted = async () => {
+    accountDeleted.current = true
+    // Unsaved profile edits belong to an account that is gone, so the leave
+    // guard has nothing to ask about.
+    setProfile(saved)
+    setAvatarFile(null)
+    setAvatarPreview(null)
+    setAvatarRemoved(false)
+    await signOut({ redirect: false }).catch(() => {})
+    toast('Your account was deleted', 'success')
+    router.push('/')
+    router.refresh()
+  }
+
   /** aria wiring for a field that may carry an error, and maybe a hint. */
   const describe = (id: string, error: string | undefined, hint = false) => ({
     'aria-invalid': error ? true : undefined,
@@ -350,13 +380,15 @@ export default function SettingsPage() {
                 <input id={`${fid}-email`} type="email" value={email} disabled className={fieldClass} aria-describedby={`${fid}-email-hint`} />
                 {/* A disabled field reads as broken unless it says why. */}
                 <FieldHint id={`${fid}-email-hint`}>
-                  You sign in with this address, so it cannot be changed here.
+                  {emailSentTo
+                    ? <>Check <span className="break-all text-white">{emailSentTo}</span> for a message from us. Your email stays the same until you confirm the new one.</>
+                    : 'You sign in with this address. Changing it needs your password and a link we send to the new address.'}
                 </FieldHint>
-                {/* On its own line rather than inside the hint, so it can be a
-                    full-size target under a finger. */}
-                <p className="mt-1.5 text-xs">
-                  <TextLink href="/feedback" className={touchLink}>Ask us to change it</TextLink>
-                </p>
+                <div className="mt-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setChangingEmail(true)}>
+                    Change email
+                  </Button>
+                </div>
               </div>
 
               <div>
@@ -479,11 +511,26 @@ export default function SettingsPage() {
           </form>
         </section>
 
-        <section>
+        <section className="mb-12">
           <SectionHeader title="Blocked accounts" />
           <BlockedAccounts />
         </section>
+
+        <section>
+          <SectionHeader title="Delete account" />
+          <DeleteAccount username={username} isAdmin={isAdmin} onDeleted={handleAccountDeleted} />
+        </section>
       </PageMain>
+      {/* Outside the profile form: a dialog's own form must not nest in it. */}
+      <ChangeEmailDialog
+        open={changingEmail}
+        currentEmail={email}
+        onClose={() => setChangingEmail(false)}
+        onSent={address => {
+          setEmailSentTo(address)
+          toast('Check your new address to finish the change', 'success')
+        }}
+      />
       {leaveGuard}
     </PageShell>
   )
