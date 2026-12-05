@@ -8,7 +8,6 @@ import { cameraSpecs, type CameraSpecSource } from '@/lib/cameraFields'
 import { filmSpecs, type FilmSpecSource } from '@/lib/filmFields'
 import SpecChip from '@/components/SpecChip'
 import { focusRing } from '@/components/ui/focus'
-import { cardHover } from '@/components/ui/surface'
 import { CameraIcon, FilmIcon, LabIcon } from '@/components/ui/EmptyState'
 import { blurPlaceholder, BLUR_SIZE, CARD_PREVIEW_BLUR_COUNT } from '@/lib/blurhash'
 import { plural } from '@/lib/plural'
@@ -87,7 +86,7 @@ export default function GearCard(props: GearCardProps) {
     <Link
       href={href}
       className={`group block border border-neutral-800 bg-neutral-900 p-4
-                  ${cardHover} ${focusRing}`}
+                  transition-colors hover:border-brand ${focusRing}`}
     >
       {/* Picture, then a column holding the name with its chips under it.
           The chips belong to the name, so they sit in its column and start
@@ -126,7 +125,7 @@ export default function GearCard(props: GearCardProps) {
         </div>
 
         <svg
-          className="h-5 w-5 shrink-0 text-neutral-500 transition-colors group-hover:text-white"
+          className="h-5 w-5 shrink-0 text-neutral-500 transition-colors group-hover:text-brand"
           fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden
         >
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
@@ -212,7 +211,9 @@ export function GearBrowseCard(props: GearBrowseCardProps) {
 
   const selected = 'href' in props ? false : props.selected
   const shell = `group block w-full overflow-hidden border bg-neutral-900 text-left
-                 ${cardHover} ${focusRing} ${selected ? 'border-brand' : 'border-neutral-800'}`
+                 transition-colors ${focusRing} ${
+    selected ? 'border-brand' : 'border-neutral-800 hover:border-brand'
+  }`
 
   const body = (
     <>

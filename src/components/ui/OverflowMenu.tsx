@@ -87,7 +87,7 @@ type MenuHandle = ReturnType<typeof useMenu>
 const ITEM_TONE = {
   normal: 'text-neutral-300 hover:bg-neutral-800 hover:text-white focus:bg-neutral-800 focus:text-white',
   destructive: 'text-brand-light hover:bg-brand/10 focus:bg-brand/10',
-  quiet: 'text-neutral-400 hover:bg-neutral-800 hover:text-white focus:bg-neutral-800 focus:text-white',
+  quiet: 'text-neutral-400 hover:bg-neutral-800 hover:text-brand focus:bg-neutral-800 focus:text-brand',
 }
 
 /**
@@ -154,7 +154,7 @@ export function MenuList({
       role="menu"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className={`${fixed ? 'fixed' : 'absolute'} animate-overlay-rise border border-neutral-800 bg-neutral-900 ${className}`}
+      className={`${fixed ? 'fixed' : 'absolute'} border border-neutral-800 bg-neutral-900 ${className}`}
     >
       {header}
       <div className="py-1">

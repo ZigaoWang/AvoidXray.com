@@ -43,7 +43,7 @@ export default function BlockedAccounts() {
   }
 
   return (
-    <div className="border border-neutral-800">
+    <div className="border border-neutral-800 bg-neutral-900">
       <PeopleList
         url="/api/blocks"
         emptyMessage="You have not blocked anyone"

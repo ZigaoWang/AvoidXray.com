@@ -15,7 +15,7 @@ import Avatar from '@/components/ui/Avatar'
 import FollowButton from '@/components/FollowButton'
 import ItemActions from '@/components/ItemActions'
 import SamplePhotosHeader from '@/components/SamplePhotosHeader'
-import { filterPillClass } from '@/components/ui/FilterPill'
+import { textLinkClass } from '@/components/ui/TextLink'
 import { touchLink } from '@/components/ui/touch'
 import { detailHeadClass, pageTitleClass } from '@/components/ui/PageHeader'
 import Breadcrumb from '@/components/ui/Breadcrumb'
@@ -132,23 +132,22 @@ export default async function RollPage({ params }: Params) {
   const rollPath = `/rolls/${roll.id}`
   const ownerName = roll.owner.name || roll.owner.username
 
-  // The header line with each catalog entry linked to its page. The film and
-  // camera are bordered boxes, as related gear is on the film and camera pages.
+  // The header line with each catalog entry linked to its page.
   const shot = shotDates(formatRollDate(roll.shotFrom, roll.shotFromPrecision), formatRollDate(roll.shotTo, roll.shotToPrecision))
   const parts: React.ReactNode[] = [
-    shot ? <span className="mr-1">{shot}</span> : null,
+    shot ? <span>{shot}</span> : null,
     roll.filmStock && (
-      <Link href={canonicalFilmPath(roll.filmStock)} className={filterPillClass(false)}>
+      <Link href={canonicalFilmPath(roll.filmStock)} className={`${textLinkClass} ${touchLink}`}>
         {displayName(roll.filmStock) ?? roll.filmStock.name}
       </Link>
     ),
     roll.camera && (
-      <Link href={canonicalCameraPath(roll.camera)} className={filterPillClass(false)}>
+      <Link href={canonicalCameraPath(roll.camera)} className={`${textLinkClass} ${touchLink}`}>
         {displayName(roll.camera) ?? roll.camera.name}
       </Link>
     ),
     roll.lab && (
-      <Link href={`/labs/${roll.lab.slug}`} className={filterPillClass(false)}>{roll.lab.name}</Link>
+      <Link href={`/labs/${roll.lab.slug}`} className={`${textLinkClass} ${touchLink}`}>{roll.lab.name}</Link>
     ),
   ].filter(Boolean)
 
@@ -193,11 +192,21 @@ export default async function RollPage({ params }: Params) {
               {isOwner && roll.published === 0 && <Badge>Private</Badge>}
             </div>
 
-            {/* The date as text, then the film, camera and lab as boxes. */}
+            {/* Each part carries the dot before it, and the list is pulled
+                left by one dot's width inside a clipping box, so the dot that
+                starts a wrapped line is cut off instead of leading it. The
+                padding keeps the links' focus rings inside the clip. */}
             {parts.length > 0 && (
-              <ul className="mt-3 flex flex-wrap items-center gap-2 text-sm text-neutral-300">
-                {parts.map((part, i) => <li key={i}>{part}</li>)}
-              </ul>
+              <div className="-mx-1 mt-2 overflow-hidden p-1">
+                <ul className="-ml-4 flex flex-wrap items-center text-sm text-neutral-300">
+                  {parts.map((part, i) => (
+                    <li key={i} className="flex items-center">
+                      <span aria-hidden className="w-4 shrink-0 text-center text-neutral-600">·</span>
+                      {part}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
           </div>
 
@@ -209,7 +218,7 @@ export default async function RollPage({ params }: Params) {
               </span>
             </Link>
             {!isOwner && (
-              <FollowButton username={roll.owner.username} initialFollowing={Boolean(followsOwner)} prominence="quiet" />
+              <FollowButton username={roll.owner.username} initialFollowing={Boolean(followsOwner)} />
             )}
           </div>
 

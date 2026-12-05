@@ -39,7 +39,7 @@ const VARIANTS = {
    * the title, "Fujifilm QuickSnap Flash 400" is a normal length and truncating
    * it cost the end of the model, which is the part that identifies it.
    */
-  card: 'line-clamp-2 text-balance text-lg font-bold leading-snug text-white',
+  card: 'line-clamp-2 text-lg font-bold text-white transition-colors group-hover:text-brand',
   /**
    * The narrower card a photo page puts two of side by side.
    *
@@ -47,7 +47,7 @@ const VARIANTS = {
    * title now, so a truncated "Fujifilm QuickSnap Flash…" loses the model,
    * which is the half that says which one it is.
    */
-  compact: 'line-clamp-2 font-semibold text-white',
+  compact: 'line-clamp-2 font-semibold text-white transition-colors group-hover:text-brand',
 }
 
 export default function GearIdentity({

@@ -94,7 +94,7 @@ export default function MobileMenu({ isLoggedIn, username, name, avatar }: Mobil
           {/* Tapping away closes it, which is the gesture people already try.
               Previously only the button itself would. */}
           <button
-            className="fixed inset-0 z-40 bg-black/80 cursor-default animate-overlay-fade"
+            className="fixed inset-0 z-40 bg-black/80 cursor-default"
             aria-label="Close menu"
             tabIndex={-1}
             onClick={close}
@@ -106,7 +106,7 @@ export default function MobileMenu({ isLoggedIn, username, name, avatar }: Mobil
             role="dialog"
             aria-label="Menu"
             tabIndex={-1}
-            className="absolute top-full left-0 right-0 z-50 bg-page border-t border-neutral-800 focus:outline-none animate-overlay-rise
+            className="absolute top-full left-0 right-0 z-50 bg-page border-t border-neutral-800 focus:outline-none
                        max-h-[80dvh] overflow-y-auto overscroll-contain
                        pb-[max(1rem,env(safe-area-inset-bottom))]"
           >
@@ -178,7 +178,7 @@ export default function MobileMenu({ isLoggedIn, username, name, avatar }: Mobil
                     type="button"
                     onClick={() => { close(); signOut({ callbackUrl: '/' }) }}
                     className={`mt-4 py-3 pl-3 text-left text-base text-neutral-400 transition-colors
-                                hover:text-white ${focusRing}`}
+                                hover:text-brand ${focusRing}`}
                   >
                     Sign out
                   </button>

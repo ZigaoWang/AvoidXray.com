@@ -16,7 +16,7 @@ import { focusRing, focusRingInset } from './focus'
  * pill carries, and `aria-pressed` is what tells a screen reader which of the
  * row is the one currently in force — a color change says nothing.
  *
- * Drawn as the catalog filter chips are, h-9 inside a border. It was a 28px
+ * Drawn as the catalog filter chips are, h-8 inside a border. It was a 28px
  * borderless word, so on Your photos it sat in a row of 40px pickers and
  * looked like a label rather than something to press.
  *
@@ -35,19 +35,18 @@ export function filterPillClass(
     inset?: boolean
     /**
      * Sits in GridToolbar's row beside the sort, which is a select on a phone
-     * and so 16px there (see toolbarFieldClass). At a smaller size beside it
-     * the Filters button read as a lesser control in the same row.
+     * and so 16px there (see toolbarFieldClass). At 12px beside it the Filters
+     * button read as a smaller, lesser control in the same row.
      */
     toolbar?: boolean
   } = {},
 ) {
   return [
-    `inline-flex h-9 pointer-coarse:h-11 shrink-0 items-center gap-1.5 border px-3 transition-colors ${toolbar ? 'text-base sm:text-[13px]' : 'text-[13px]'}`,
+    `inline-flex h-8 pointer-coarse:h-11 shrink-0 items-center gap-1.5 border px-3 transition-colors ${toolbar ? 'text-base sm:text-xs' : 'text-xs'}`,
     inset ? focusRingInset : focusRing,
-    // The active fills answer a tap on a phone, where there is no hover.
     pressed
-      ? 'border-neutral-500 bg-neutral-800 text-white active:bg-neutral-700'
-      : 'border-line-control text-neutral-300 hover:border-neutral-500 hover:text-white active:bg-neutral-900 active:text-white',
+      ? 'border-neutral-500 bg-neutral-800 text-white'
+      : 'border-neutral-800 text-neutral-300 hover:border-neutral-600 hover:text-white',
   ].join(' ')
 }
 

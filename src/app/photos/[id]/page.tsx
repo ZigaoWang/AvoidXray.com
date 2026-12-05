@@ -40,9 +40,6 @@ import { albumsForPhoto } from '@/lib/photoAlbums'
 import { relatedPhotos, morePhotosByPhotographer } from '@/lib/relatedPhotos'
 import { ButtonLink, buttonClass } from '@/components/ui/Button'
 import { touchLink } from '@/components/ui/touch'
-import { textLinkClass } from '@/components/ui/TextLink'
-import { focusRing } from '@/components/ui/focus'
-import Badge from '@/components/ui/Badge'
 import Avatar from '@/components/ui/Avatar'
 import PhotoStrip from '@/components/PhotoStrip'
 import ArchivePhotoView, { ARCHIVE_PHOTO_INCLUDE, archiveTitle } from './ArchivePhotoView'
@@ -551,11 +548,11 @@ export default async function PhotoPage({
                 <Link href={`/${photo.user.username}`} className="flex flex-1 min-w-0 items-center gap-3 group">
                   <Avatar src={photo.user.avatar} name={photo.user.name || photo.user.username} size={48} />
                   <div className="flex-1 min-w-0">
-                    <p className="text-white font-semibold truncate">{photo.user.name || photo.user.username}</p>
-                    <p className="text-neutral-500 text-sm truncate group-hover:text-neutral-300 transition-colors">@{photo.user.username}</p>
+                    <p className="text-white font-semibold group-hover:text-brand transition-colors truncate">{photo.user.name || photo.user.username}</p>
+                    <p className="text-neutral-500 text-sm truncate">@{photo.user.username}</p>
                   </div>
                 </Link>
-                {!isOwner && <FollowButton username={photo.user.username} initialFollowing={Boolean(followsAuthor)} prominence="quiet" />}
+                {!isOwner && <FollowButton username={photo.user.username} initialFollowing={Boolean(followsAuthor)} />}
               </div>
               {photo.caption && (
                 <p className="mt-4 text-neutral-300 leading-relaxed">{photo.caption}</p>
@@ -574,13 +571,11 @@ export default async function PhotoPage({
             <PhotoAlbums photoId={photo.id} albums={albums} isOwner={isOwner} />
 
             {/* Details */}
-            {/* Every row 44px under a finger, not only the ones holding a
-                link, so the list keeps one rhythm; the rows then need no gap. */}
-            <div className="bg-neutral-900 border border-neutral-800 p-4 space-y-3 pointer-coarse:space-y-0">
+            <div className="bg-neutral-900 border border-neutral-800 p-4 space-y-3">
               <h2 className={`${eyebrowClass} mb-3`}>Details</h2>
 
               {photo.takenDate && (
-                <div className="flex justify-between items-center gap-4 pointer-coarse:min-h-11">
+                <div className="flex justify-between items-center">
                   <span className="text-neutral-500 text-sm">Taken</span>
                   <span className="text-white text-sm">
                     {formatCaptureDate(photo.takenDate)}
@@ -588,37 +583,37 @@ export default async function PhotoPage({
                 </div>
               )}
 
-              <div className="flex justify-between items-center gap-4 pointer-coarse:min-h-11">
+              <div className="flex justify-between items-center">
                 <span className="text-neutral-500 text-sm">Uploaded</span>
                 {/* To the rest of that day's uploads on the profile, which
                     is usually the rest of the roll. Days are UTC there. */}
                 <Link
                   href={`/${photo.user.username}?day=${photo.createdAt.toISOString().slice(0, 10)}`}
-                  className={`text-sm ${textLinkClass} ${touchLink}`}
+                  className={`text-white text-sm underline decoration-neutral-600 underline-offset-2 hover:decoration-white ${touchLink}`}
                 >
                   {formatDate(photo.createdAt)}
                 </Link>
               </div>
 
               {photo.lab && (
-                <div className="flex justify-between items-center gap-4 pointer-coarse:min-h-11">
+                <div className="flex justify-between items-center">
                   <span className="text-neutral-500 text-sm">Lab</span>
                   <Link
                     href={`/labs/${photo.lab.slug}`}
-                    className={`text-sm ${textLinkClass} ${touchLink}`}
+                    className={`text-white text-sm underline decoration-neutral-600 underline-offset-2 hover:decoration-white ${touchLink}`}
                   >
                     {photo.lab.name}
                   </Link>
                 </div>
               )}
 
-              <div className="flex justify-between items-center gap-4 pointer-coarse:min-h-11">
+              <div className="flex justify-between items-center">
                 <span className="text-neutral-500 text-sm">Resolution</span>
                 <span className="text-white text-sm">{photo.width} × {photo.height}</span>
               </div>
 
               {fileSize && (
-                <div className="flex justify-between items-center gap-4 pointer-coarse:min-h-11">
+                <div className="flex justify-between items-center">
                   <span className="text-neutral-500 text-sm">Original size</span>
                   <span className="text-white text-sm">{fileSize}</span>
                 </div>
@@ -642,8 +637,8 @@ export default async function PhotoPage({
                     admin table, where publishing, visibility and deleting
                     live, so the page itself stays the same for everyone. */}
                 {viewer?.isAdmin && (
-                  <Link href={`/admin/photos?q=${photo.id}`} className={`group ${touchLink} ${focusRing}`}>
-                    <Badge className="transition-colors group-hover:border-neutral-500 group-hover:text-white">Admin</Badge>
+                  <Link href={`/admin/photos?q=${photo.id}`} className={`text-neutral-500 hover:text-white text-sm transition-colors font-medium ${touchLink}`}>
+                    Admin
                   </Link>
                 )}
                 {/* Beside Like, with the rest of what you can do to this

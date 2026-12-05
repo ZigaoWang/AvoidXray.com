@@ -2,8 +2,6 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { focusRing } from '@/components/ui/focus'
 import { touchLink } from '@/components/ui/touch'
-import { eyebrowClass } from '@/components/ui/PageHeader'
-import { textLinkClass } from '@/components/ui/TextLink'
 import { LabsFooterLink } from './SiteFacts'
 
 // 28px under a mouse. Under a finger each link is a 44px row, and the columns
@@ -14,11 +12,9 @@ export default function Footer() {
   return (
     <footer className="bg-page border-t border-neutral-800/50">
       <div className="max-w-7xl mx-auto px-6 py-10">
-        {/* Below md the two link columns sit side by side under the brand:
-            stacked, nine 44px rows made the footer most of a phone screen. */}
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           {/* Brand */}
-          <div className="col-span-2 md:col-span-1">
+          <div>
             {/* py-1 for the same reason as the nav links below: the logo is
                 24px tall, so the link around it was a 22px target. Under a
                 finger the shared touch class makes it 44; padding alone came
@@ -34,8 +30,9 @@ export default function Footer() {
                 Guidelines and Source Code in the About column — where it was
                 the one line in a column of links that was not a link, so it
                 broke the rhythm of that column and read as a menu item that
-                did nothing. It is a credit, so it sits with the brand, drawn as
-                the site's one underlined link. */}
+                did nothing. It is a credit, so it sits with the brand and is
+                allowed to be seen: the name in white, underlined in the brand
+                red the rest of the site uses to mark what can be followed. */}
             <p className="mt-4 text-sm text-neutral-500">
               Made by{' '}
               <a
@@ -44,7 +41,8 @@ export default function Footer() {
                 rel="noopener noreferrer"
                 // A credit standing on its own line rather than a link inside
                 // running text, so it gets the 44px a finger needs.
-                className={`${textLinkClass} ${touchLink}`}
+                className={`font-medium text-white underline decoration-brand decoration-2 underline-offset-4
+                           hover:text-brand-light transition-colors ${touchLink} ${focusRing}`}
               >
                 Zigao Wang
                 <span className="sr-only"> (opens in a new tab)</span>
@@ -61,7 +59,7 @@ export default function Footer() {
                 not the tag. */}
             {/* "Browse", as the phone menu heads the same list, and not the
                 name of the first link under it. */}
-            <h2 className={`${eyebrowClass} mb-4`}>Browse</h2>
+            <h2 className="text-white text-xs font-bold uppercase tracking-wider mb-4">Browse</h2>
             {/* py-1 on the links, and the gap tightened to pay for it.
                 Measured on a phone these were 20px tall, under the 24px WCAG
                 2.5.8 asks of a target that is not a word inside a sentence.
@@ -99,7 +97,7 @@ export default function Footer() {
 
           {/* About & Contact */}
           <div>
-            <h2 className={`${eyebrowClass} mb-4`}>About</h2>
+            <h2 className="text-white text-xs font-bold uppercase tracking-wider mb-4">About</h2>
             <nav aria-label="About" className="flex flex-col gap-1 pointer-coarse:gap-0">
               <Link href="/guidelines" className={footerLinkClass}>
                 Guidelines

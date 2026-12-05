@@ -52,11 +52,6 @@ screen and delete the sentence.
   relabeling, no `window.confirm`.
 - Dialog buttons: Cancel on the left, the action on the right (`ModalFooter`).
 - A menu with one item is a button.
-- Red is for the primary action, the current tab and the current nav item.
-  Hover is neutral everywhere else: a card or a linked row takes
-  `cardHover` (lighter border, a step up in fill, title stays white).
-- Follow is `primary` on a profile header and `quiet` (outline) in an
-  owner row on an album, a roll or a photo.
 
 ## Photos in grids
 
@@ -102,10 +97,7 @@ screen and delete the sentence.
   own `<Suspense fallback={null}>`. Without one, loading its code suspends
   the page's boundary: the page vanishes behind its skeleton and focus is
   lost.
-- Empty: `EmptyState` with one action that helps. The block (a solid
-  hairline box, no fill) when the empty state is the whole section; `inline`
-  (one gray sentence) inside a panel or dialog that already has a border.
-  A dashed border means "drop files here" and nothing else.
+- Empty: `EmptyState` with one action that helps.
 - Failed load: `SectionError` with Retry. A failure never renders as an empty
   state or an empty picker.
 - Every request checks the response and shows the server's message.
@@ -142,11 +134,6 @@ screen and delete the sentence.
   `SegmentedLinks`, `Pager`, `OverflowMenu`, `Combobox` rows, tile corner
   controls), not per page. A text link that stands alone ("Forgot your password?",
   "See all") takes `touchLink`; a link inside a sentence stays inline.
-  One exception: the related gear boxes (`GearLinks`) stay 32px, with a hit
-  area that reaches into the gaps, so a long list does not fill the screen.
-- An underlined link is `TextLink` (or `textLinkClass` on a button or a
-  Next Link), with `quiet` for a secondary link among gray text. No
-  hand-written underline styles.
 - Nothing depends on hover. Nothing overflows sideways at 390px except a
   container that visibly scrolls.
 - Two-column pages stack with the thing you act on first. A panel that edits

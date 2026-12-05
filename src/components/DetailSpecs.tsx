@@ -28,15 +28,11 @@ export default function DetailSpecs({
   if (specs.length === 0) return null
 
   return (
-    // Under a finger every row is 44px, not only the ones whose value is a
-    // link, so the list keeps one rhythm; the rows then need no gap.
-    <dl className="mt-5 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 pointer-coarse:gap-y-0 border-t border-neutral-800 pt-4 text-sm">
+    <dl className="mt-5 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 border-t border-neutral-800 pt-4 text-sm">
       {specs.map((spec) => (
         <div key={spec.label} className="contents">
-          <dt className="flex items-center text-neutral-500 pointer-coarse:min-h-11">{spec.label}</dt>
-          {/* The value in one box, so a mix of links and words keeps its
-              spaces instead of each piece becoming its own flex item. */}
-          <dd className="flex items-center text-neutral-200 pointer-coarse:min-h-11"><div>{spec.value}</div></dd>
+          <dt className="text-neutral-500">{spec.label}</dt>
+          <dd className="text-neutral-200">{spec.value}</dd>
         </div>
       ))}
     </dl>

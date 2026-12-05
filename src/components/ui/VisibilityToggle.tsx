@@ -53,11 +53,6 @@ export default function VisibilityToggle({
   inheritLabel = 'Same as roll',
   disabled = false,
   hint,
-  /**
-   * `md` is the field height, for the forms this sits in beside 40px inputs.
-   * `sm` is the toolbar height, for a caller that sits among small buttons.
-   */
-  size = 'md',
 }: {
   value: VisibilityValue
   onChange: (next: VisibilityValue) => void
@@ -67,7 +62,6 @@ export default function VisibilityToggle({
   inheritLabel?: string
   disabled?: boolean
   hint?: string
-  size?: 'sm' | 'md'
 }) {
   const options: { value: VisibilityValue; text: string }[] = [
     ...(allowInherit ? [{ value: '' as VisibilityValue, text: inheritLabel }] : []),
@@ -86,7 +80,6 @@ export default function VisibilityToggle({
       <SegmentedButtons
         label={label ?? 'Who can see this'}
         fullWidth
-        size={size}
         disabled={disabled}
         active={value}
         onChange={onChange}

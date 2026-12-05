@@ -18,11 +18,11 @@ import { Heart, useLike } from './ui/like'
  * which is the single deliberate difference. Every other control on the site
  * puts its ring against a surface we chose; this button has no surface of its
  * own and sits straight on the photograph, so there is no backdrop to have
- * picked a contrasting color against. White is what the glyph and the count
- * already use here, for that same reason.
- *
- * The heart is 16px with a soft dark shadow and no box behind it. A dark
- * square made it readable everywhere but covered too much of a small tile.
+ * picked a contrasting color against. Brand red on a photograph reads as part
+ * of the photograph — a red ring around a heart over a sunset is a shape in
+ * the picture. White is what the glyph and the count already use here, for
+ * that same reason, and they carry the drop shadow that makes white work over
+ * a light frame.
  */
 export default function QuickLikeButton({
   photoId,
@@ -41,23 +41,20 @@ export default function QuickLikeButton({
       onClick={toggle}
       aria-label={label}
       aria-pressed={liked}
-      // A small heart with a soft shadow and nothing behind it, so it covers
-      // as little of the photo as it can. Under a finger the transparent
-      // button around it grows to 44px, down and to the left, so the heart
-      // does not move.
-      className="absolute top-0 right-0 flex items-start justify-end p-2
-                 pointer-coarse:min-h-11 pointer-coarse:min-w-11 transition-opacity
-                 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[-2px]
+      // 44px under a finger. The heart stays against the corner: the box
+      // grows down and to the left of it.
+      className="absolute top-1 right-1 flex h-9 items-center gap-1 px-1.5 text-white
+                 pointer-coarse:h-11 pointer-coarse:min-w-11 pointer-coarse:justify-end
+                 drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)] transition-opacity
+                 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2
                  focus-visible:outline-white
                  opacity-100 [@media(hover:hover)]:opacity-0
                  [@media(hover:hover)]:group-hover:opacity-100
                  [@media(hover:hover)]:group-focus-within:opacity-100
                  [@media(hover:hover)]:focus-visible:opacity-100"
     >
-      <span className="flex items-center gap-1 text-white [filter:drop-shadow(0_1px_2px_rgb(0_0_0/0.8))]">
-        <Heart filled={liked} className={`h-4 w-4 ${animating ? 'animate-heart-pop' : ''}`} />
-        {count > 0 && <span className="text-[11px] font-semibold tabular-nums">{count}</span>}
-      </span>
+      <Heart filled={liked} className={`h-5 w-5 ${animating ? 'animate-heart-pop' : ''}`} />
+      {count > 0 && <span className="text-xs font-semibold tabular-nums">{count}</span>}
     </button>
   )
 }

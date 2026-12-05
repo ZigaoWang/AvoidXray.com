@@ -3,18 +3,11 @@ import { ButtonLink } from './Button'
 /**
  * What a list shows when it has nothing in it.
  *
- * Two shapes, by where it sits:
- *
- * - The block (`default`, or `compact` with less air): the empty state is the
- *   whole section. A solid hairline box, no fill, centered text, an optional
- *   glyph and one action. `compact` stands in for a section rather than a
- *   page; a full-height box inside a stats strip reads as a failed load.
- * - `inline`: one plain gray sentence, for a place that already has its own
- *   border or heading (a panel, a dialog, a thread). A box inside a box is
- *   one frame too many.
- *
- * Never dashed: a dashed border on this site means "drop files here", and
- * the upload drop zone is the only thing drawn that way.
+ * There were three shapes of this. The albums page and the photo grid each
+ * drew an icon, a line of explanation and a button; the film and camera
+ * indexes drew one gray sentence in a dashed box. That mattered most in the
+ * case they handled worst — "No cameras match this filter" with nothing to
+ * press, which is the one empty state a reader has to get *out* of.
  */
 export default function EmptyState({
   icon,
@@ -23,9 +16,8 @@ export default function EmptyState({
   action,
   actions,
   size = 'default',
-  className = '',
 }: {
-  /** Optional glyph. Omitted where the surrounding page already has one. Block only. */
+  /** Optional glyph. Omitted where the surrounding page already has one. */
   icon?: React.ReactNode
   message: string
   /** A second line, for the states that have advice as well as a fact. */
@@ -34,32 +26,18 @@ export default function EmptyState({
   action?: { href: string; label: string }
   /** Several ways forward, drawn as a row inside the box. */
   actions?: React.ReactNode
-  size?: 'default' | 'compact' | 'inline'
-  /** Spacing from the surroundings, such as padding inside a panel. */
-  className?: string
+  /**
+   * `compact` for a state that stands in for a section rather than a page.
+   * Same box, less air: a full-height one inside the notes panel or a stats
+   * strip reads as though the page failed to load.
+   */
+  size?: 'default' | 'compact'
 }) {
-  if (size === 'inline') {
-    return (
-      <div className={className}>
-        <p className="text-sm text-neutral-500">
-          {message}
-          {hint && <> {hint}</>}
-        </p>
-        {action && (
-          <ButtonLink href={action.href} variant="outline" size="sm" className="mt-3">
-            {action.label}
-          </ButtonLink>
-        )}
-        {actions && <div className="mt-3 flex flex-wrap gap-3">{actions}</div>}
-      </div>
-    )
-  }
-
   return (
     <div
-      className={`border border-neutral-800 px-4 text-center ${
+      className={`border border-dashed border-neutral-800 px-4 text-center ${
         size === 'compact' ? 'py-12' : 'py-24'
-      } ${className}`.trim()}
+      }`}
     >
       {icon && <div className="mx-auto mb-4 flex justify-center text-neutral-700">{icon}</div>}
       <p className={`text-neutral-500 ${hint ? 'mb-2' : action ? 'mb-4' : ''}`}>{message}</p>

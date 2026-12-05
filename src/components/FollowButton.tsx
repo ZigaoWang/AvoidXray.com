@@ -8,25 +8,7 @@ import { apiErrorMessage } from '@/lib/apiError'
 import Button from '@/components/ui/Button'
 import { loginHrefHere } from '@/lib/loginHref'
 
-/**
- * `primary` is the solid red button, for the profile header, where following
- * is the page's main action. `quiet` is the outline look, for an owner row on
- * an album, a roll or a photo, where the page already has its own red and a
- * second one would compete with it. Following looks the same in both.
- */
-export default function FollowButton({
-  username,
-  initialFollowing,
-  prominence = 'primary',
-}: {
-  username: string
-  initialFollowing: boolean
-  prominence?: 'primary' | 'quiet'
-}) {
-  const followVariant = prominence === 'quiet' ? 'outline' : 'primary'
-  // Outline's text is a step under white; quiet Follow is still an action
-  // you take, so it keeps white text. Important, since Button does not merge.
-  const followClass = prominence === 'quiet' ? 'text-white!' : ''
+export default function FollowButton({ username, initialFollowing }: { username: string; initialFollowing: boolean }) {
   const { data: session, status } = useSession()
   const router = useRouter()
   const [following, setFollowing] = useState(initialFollowing)
@@ -42,7 +24,7 @@ export default function FollowButton({
   // moves when it arrives.
   if (status === 'loading') {
     return (
-      <Button size="sm" variant={initialFollowing ? 'secondary' : followVariant} className={initialFollowing ? '' : followClass} disabled>
+      <Button size="sm" variant={initialFollowing ? 'secondary' : 'primary'} disabled>
         {initialFollowing ? 'Following' : 'Follow'}
       </Button>
     )
@@ -90,8 +72,7 @@ export default function FollowButton({
       disabled={loading}
       size="sm"
       // Following is the resting state, so it steps down to secondary once set.
-      variant={following ? 'secondary' : followVariant}
-      className={following ? '' : followClass}
+      variant={following ? 'secondary' : 'primary'}
     >
       {following ? 'Following' : 'Follow'}
     </Button>

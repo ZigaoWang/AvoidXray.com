@@ -43,17 +43,14 @@ export function FiltersButton({
           {applied}
         </span>
       )}
-      <Chevron className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 12 12"
+        className={`h-2.5 w-2.5 text-neutral-500 transition-transform ${open ? 'rotate-180' : ''}`}
+      >
+        <path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.5" fill="none" />
+      </svg>
     </button>
-  )
-}
-
-/** The Filters button's chevron, shared with the phone sort select beside it. */
-export function Chevron({ className = '' }: { className?: string }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 12 12" className={`h-2.5 w-2.5 text-neutral-500 ${className}`.trim()}>
-      <path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.5" fill="none" />
-    </svg>
   )
 }
 
@@ -91,7 +88,7 @@ export function FilterGroups({ groups }: { groups: FilterChoiceGroup[] }) {
         <div key={group.key} className="contents">
           <span
             id={`filter-${group.key}`}
-            className={`flex items-center pt-2 sm:h-9 sm:pt-0 sm:pointer-coarse:h-11 ${eyebrowClass}`}
+            className={`flex items-center pt-2 sm:h-8 sm:pt-0 sm:pointer-coarse:h-11 ${eyebrowClass}`}
           >
             {group.label}
           </span>

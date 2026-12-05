@@ -36,7 +36,7 @@ export default function HeroSection({ items, totalPhotos, totalFilms, totalCamer
       />
 
       {/* Content - always visible, no fade-in delay */}
-      <div className="relative z-10 text-center px-6 -mt-16 [text-shadow:0_1px_3px_rgb(0_0_0/0.9)]">
+      <div className="relative z-10 text-center px-6 -mt-16">
         {/* An h1, not a div. The homepage had no heading of any level at all:
             nothing for a screen reader moving by heading to land on, and
             nothing telling a crawler what the front page is about. The
@@ -83,12 +83,10 @@ export default function HeroSection({ items, totalPhotos, totalFilms, totalCamer
                   : ''
               }`}
             >
-              <div className="text-2xl md:text-3xl font-black text-white tabular-nums">
+              <div className="text-2xl md:text-3xl font-black text-white tabular-nums group-hover:text-brand transition-colors">
                 {typeof stat.value === 'number' ? stat.value.toLocaleString('en-US') : stat.value}
               </div>
-              {/* A step lighter than the eyebrow's usual gray: these sit over
-                  photographs, not the plain page. */}
-              <div className={`${eyebrowClass.replace('text-neutral-400', 'text-neutral-300')} transition-colors group-hover:text-white`}>
+              <div className={`${eyebrowClass} transition-colors group-hover:text-white`}>
                 {stat.label}
               </div>
             </Link>
@@ -107,9 +105,7 @@ export default function HeroSection({ items, totalPhotos, totalFilms, totalCamer
           <ButtonLink href={isLoggedIn ? '/upload' : '/register'} size="md">
             {isLoggedIn ? 'Upload' : 'Join'}
           </ButtonLink>
-          {/* An edge, so the gray button does not dissolve into the photo
-              wall behind it. */}
-          <ButtonLink href="/explore" size="md" variant="secondary" className="border border-neutral-600">
+          <ButtonLink href="/explore" size="md" variant="secondary">
             Explore
           </ButtonLink>
         </div>

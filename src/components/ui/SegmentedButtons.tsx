@@ -20,10 +20,10 @@ import { focusRingInset } from './focus'
  * a form beside inputs and a medium Button. Both are 44px under a finger.
  */
 /** The line around a segmented row, shared with SegmentedLinks. */
-export const SEGMENT_FRAME = 'outline outline-1 -outline-offset-1 outline-line-control'
+export const SEGMENT_FRAME = 'outline outline-1 -outline-offset-1 outline-neutral-800'
 
 const SIZES = {
-  sm: 'h-9 pointer-coarse:h-11 text-[13px]',
+  sm: 'h-8 pointer-coarse:h-11 text-xs',
   md: 'h-10 pointer-coarse:h-11 text-sm',
 } as const
 
@@ -54,7 +54,7 @@ export default function SegmentedButtons<T extends string | number | boolean>({
   return (
     // The frame is an inset outline, not a border. A border sat inside the
     // group's height, so each button was two pixels short of it: 42px under a
-    // finger. The outline takes no room, so the buttons are the full height (44
+    // finger. The outline takes no room, so the buttons are the full 32px (44
     // under a finger) and the control still lines up with whatever shares its
     // row.
     <div
@@ -75,7 +75,7 @@ export default function SegmentedButtons<T extends string | number | boolean>({
             onClick={() => onChange(option.value)}
             className={`inline-flex h-full items-center justify-center gap-2 whitespace-nowrap px-3 transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${focusRingInset} ${
               fullWidth ? 'flex-1' : ''
-            } ${isActive ? 'bg-neutral-800 text-white' : 'text-neutral-400 hover:text-white active:bg-neutral-900 active:text-white'}`}
+            } ${isActive ? 'bg-neutral-800 text-white' : 'text-neutral-400 hover:text-white'}`}
           >
             {option.label}
           </button>

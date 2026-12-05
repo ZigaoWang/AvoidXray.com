@@ -362,7 +362,7 @@ export default function CommentSection({
           </div>
         ))}
         {status === 'ready' && comments.length === 0 && (
-          <EmptyState size="inline" message="No comments yet" />
+          <EmptyState size="compact" message="No comments yet" />
         )}
         {/* A real button rather than the grid's scroll sentinel: this list
             sits at the bottom of the photo page above "More like this", and a

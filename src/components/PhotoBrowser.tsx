@@ -9,12 +9,11 @@ import EmptyState, { PhotoIcon } from '@/components/ui/EmptyState'
 import SectionError from '@/components/ui/SectionError'
 import Badge from '@/components/ui/Badge'
 import FilterPill, { AppliedFilterChip } from '@/components/ui/FilterPill'
-import { fieldClass } from '@/components/ui/Field'
+import { fieldClass, toolbarFieldClass } from '@/components/ui/Field'
 import FieldLabel, { FieldCaption } from '@/components/ui/FieldLabel'
 import { ThumbGridSkeleton } from '@/components/ui/Skeleton'
 import Combobox from '@/components/Combobox'
 import GridToolbar from '@/components/GridToolbar'
-import { ToolbarSearchField } from '@/components/ScopedSearch'
 import { useCatalog } from '@/components/useCatalog'
 import SelectableTile, { TILE_GRID } from '@/components/SelectableTile'
 import { useToast } from '@/components/ui/Toast'
@@ -446,12 +445,14 @@ export default function PhotoBrowser({
     <div ref={rootRef} className="scroll-mt-[calc(5rem+env(safe-area-inset-top))]">
       <GridToolbar
         search={
-          <ToolbarSearchField
+          <input
+            type="search"
             value={searchInput}
             onChange={e => setSearchInput(e.target.value)}
             placeholder="Search your photos"
             aria-label="Search your photos by caption, camera or film"
             enterKeyHint="search"
+            className={toolbarFieldClass()}
           />
         }
         count={loaded ? plural(total, 'photo') : ''}
@@ -482,7 +483,7 @@ export default function PhotoBrowser({
               <SectionError
                 message="Could not load the camera and film filters."
                 onRetry={retryCatalog}
-                className="border border-neutral-800 px-4 py-6 text-center sm:col-span-2 lg:col-span-3"
+                className="border border-dashed border-neutral-800 px-4 py-6 text-center sm:col-span-2 lg:col-span-3"
               />
             )}
             {owned.cameras.length > 0 && (
@@ -542,7 +543,7 @@ export default function PhotoBrowser({
         <SectionError
           message={error}
           onRetry={load}
-          className="border border-neutral-800 px-4 py-16 text-center"
+          className="border border-dashed border-neutral-800 px-4 py-16 text-center"
         />
       ) : !loaded ? (
         <ThumbGridSkeleton />

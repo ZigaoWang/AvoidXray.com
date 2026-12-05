@@ -2,7 +2,7 @@
  * A field that sits in a toolbar row: the search over a profile's photos, the
  * camera and film pickers over Your photos.
  *
- * h-9 including the border, the outer height of the sort control, the Filters
+ * h-8 including the border, the outer height of the sort control, the Filters
  * button and the filter chips it shares a row with. At the form height it stood
  * a step taller than the row, and the hand-made copies of this had dropped the
  * brand focus ring along the way. Still text-base on a phone, for the iOS zoom
@@ -14,8 +14,8 @@
  */
 export function toolbarFieldClass(padding = 'px-3') {
   return (
-    `h-9 pointer-coarse:h-11 w-full bg-transparent text-white text-base sm:text-[13px] ${padding} ` +
-    'border border-line-control placeholder:text-neutral-500 hover:border-neutral-500 ' +
+    `h-8 pointer-coarse:h-11 w-full bg-transparent text-white text-base sm:text-xs ${padding} ` +
+    'border border-neutral-800 placeholder:text-neutral-500 hover:border-neutral-700 ' +
     'focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand ' +
     'disabled:text-neutral-500 disabled:cursor-not-allowed transition-colors'
   )

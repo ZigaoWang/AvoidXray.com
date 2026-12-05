@@ -31,7 +31,6 @@ import AlbumActions from '@/components/AlbumActions'
 import Badge from '@/components/ui/Badge'
 import { pageTitleCompactClass } from '@/components/ui/PageHeader'
 import { focusRing } from '@/components/ui/focus'
-import { textLinkQuietClass } from '@/components/ui/TextLink'
 import { touchLink } from '@/components/ui/touch'
 import { AlbumIcon, PhotoIcon } from '@/components/ui/EmptyState'
 import { previewPhotosByAlbum, previewPhotosByGear, groupPreviews } from '@/lib/previewPhotos'
@@ -460,9 +459,7 @@ export default async function UserPage({
       />
 
       <main id="main-content" tabIndex={-1} className="flex-1 outline-none">
-        {/* No rule under the band: the tab row below draws its own, and two
-            full-width lines 46px apart read as a gap in the page. */}
-        <div>
+        <div className="border-b border-neutral-900">
           {/* A grid so the avatar sits beside the name on a phone, with the
               bio and counts running full width under both, and beside the
               whole column from sm up. Stacked, the avatar alone filled the
@@ -585,7 +582,7 @@ export default async function UserPage({
                     {setupSteps.map((step, i) => (
                       <Fragment key={step.label}>
                         {i > 0 && <span aria-hidden className="text-neutral-600"> · </span>}
-                        <Link href={step.href} className={`inline-block py-1 ${textLinkQuietClass}`}>
+                        <Link href={step.href} className={`inline-block py-1 underline decoration-neutral-600 underline-offset-2 hover:text-white hover:decoration-white ${focusRing}`}>
                           {step.label}
                         </Link>
                       </Fragment>
