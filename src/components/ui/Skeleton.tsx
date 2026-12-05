@@ -502,7 +502,7 @@ export function GearDetailSkeleton({ lab = false }: { lab?: boolean }) {
           {/* Fixed, repeating widths rather than random ones: a skeleton must
               render identically on the server and the client. */}
           {['w-32', 'w-24', 'w-40', 'w-28', 'w-36'].map((width, i) => (
-            <Bar key={i} className={`h-9 pointer-coarse:h-11 ${width}`} delay={i * 160} />
+            <Bar key={i} className={`h-8 ${width}`} delay={i * 160} />
           ))}
         </div>
       </div>
