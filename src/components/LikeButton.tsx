@@ -26,10 +26,7 @@ export default function LikeButton({
   const { liked, count, animating, toggle } = useLike(photoId, initialLiked, initialCount)
   const [showModal, setShowModal] = useState(false)
 
-  const handleShowLikes = () => {
-    if (count === 0) return
-    setShowModal(true)
-  }
+  const handleShowLikes = () => setShowModal(true)
 
   return (
     <>
@@ -53,23 +50,19 @@ export default function LikeButton({
               nothing announces "Liked" twice. */}
           Like
         </button>
-        <button
-          type="button"
-          onClick={handleShowLikes}
-          // Disabled rather than given a cursor hint: at zero it does nothing,
-          // and a focusable control that does nothing is a dead stop on the
-          // way through the page.
-          disabled={count === 0}
-          aria-haspopup="dialog"
-          aria-label={count === 0 ? 'No likes yet' : `See who liked this, ${count}`}
-          className={`inline-flex items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11 text-sm tabular-nums transition-colors ${
-            count > 0
-              ? `text-neutral-400 hover:text-white ${focusRing}`
-              : 'text-neutral-600'
-          }`}
-        >
-          {count}
-        </button>
+        {/* Left out at zero, as on a grid tile. */}
+        {count > 0 && (
+          <button
+            type="button"
+            onClick={handleShowLikes}
+            aria-haspopup="dialog"
+            aria-label={`See who liked this, ${count}`}
+            className={`inline-flex items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11 text-sm tabular-nums transition-colors
+                        text-neutral-400 hover:text-white ${focusRing}`}
+          >
+            {count}
+          </button>
+        )}
       </div>
 
       <Modal open={showModal} onClose={() => setShowModal(false)} title="Liked by">

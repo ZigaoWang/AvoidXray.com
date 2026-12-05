@@ -16,6 +16,7 @@ import FollowButton from '@/components/FollowButton'
 import ItemActions from '@/components/ItemActions'
 import SamplePhotosHeader from '@/components/SamplePhotosHeader'
 import { textLinkClass } from '@/components/ui/TextLink'
+import { filterPillClass } from '@/components/ui/FilterPill'
 import { touchLink } from '@/components/ui/touch'
 import { detailHeadClass, pageTitleClass } from '@/components/ui/PageHeader'
 import Breadcrumb from '@/components/ui/Breadcrumb'
@@ -132,17 +133,18 @@ export default async function RollPage({ params }: Params) {
   const rollPath = `/rolls/${roll.id}`
   const ownerName = roll.owner.name || roll.owner.username
 
-  // The header line with each catalog entry linked to its page.
+  // The header line with each catalog entry linked to its page. The film and
+  // camera are bordered boxes, as related gear is on the film and camera pages.
   const shot = shotDates(formatRollDate(roll.shotFrom, roll.shotFromPrecision), formatRollDate(roll.shotTo, roll.shotToPrecision))
   const parts: React.ReactNode[] = [
     shot ? <span>{shot}</span> : null,
     roll.filmStock && (
-      <Link href={canonicalFilmPath(roll.filmStock)} className={`${textLinkClass} ${touchLink}`}>
+      <Link href={canonicalFilmPath(roll.filmStock)} className={filterPillClass(false)}>
         {displayName(roll.filmStock) ?? roll.filmStock.name}
       </Link>
     ),
     roll.camera && (
-      <Link href={canonicalCameraPath(roll.camera)} className={`${textLinkClass} ${touchLink}`}>
+      <Link href={canonicalCameraPath(roll.camera)} className={filterPillClass(false)}>
         {displayName(roll.camera) ?? roll.camera.name}
       </Link>
     ),
@@ -198,7 +200,7 @@ export default async function RollPage({ params }: Params) {
                 padding keeps the links' focus rings inside the clip. */}
             {parts.length > 0 && (
               <div className="-mx-1 mt-2 overflow-hidden p-1">
-                <ul className="-ml-4 flex flex-wrap items-center text-sm text-neutral-300">
+                <ul className="-ml-4 flex flex-wrap items-center gap-y-2 text-sm text-neutral-300">
                   {parts.map((part, i) => (
                     <li key={i} className="flex items-center">
                       <span aria-hidden className="w-4 shrink-0 text-center text-neutral-600">·</span>
@@ -218,7 +220,7 @@ export default async function RollPage({ params }: Params) {
               </span>
             </Link>
             {!isOwner && (
-              <FollowButton username={roll.owner.username} initialFollowing={Boolean(followsOwner)} />
+              <FollowButton username={roll.owner.username} initialFollowing={Boolean(followsOwner)} prominence="quiet" />
             )}
           </div>
 

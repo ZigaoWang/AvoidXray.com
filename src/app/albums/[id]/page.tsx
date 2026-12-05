@@ -247,7 +247,7 @@ export default async function AlbumPage({ params }: { params: Promise<{ id: stri
                 </Link>
                 {/* Following the person whose set this is, from the set. */}
                 {!isOwner && (
-                  <FollowButton username={album.user.username} initialFollowing={Boolean(followsOwner)} />
+                  <FollowButton username={album.user.username} initialFollowing={Boolean(followsOwner)} prominence="quiet" />
                 )}
               </>
             )}

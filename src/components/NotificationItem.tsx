@@ -1,8 +1,8 @@
-import Image from 'next/image'
 import Link from 'next/link'
 import { formatDate } from '@/lib/formatDate'
 import { focusRingInset } from '@/components/ui/focus'
 import Avatar from '@/components/ui/Avatar'
+import ThumbImage from '@/components/ui/ThumbImage'
 import type { NotificationType } from '@/lib/notifications'
 
 export interface NotificationItemData {
@@ -68,8 +68,12 @@ export default function NotificationItem({
   const body = (
     <>
       {notice ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src="/logo-mark.svg" alt="" aria-hidden className="h-9 w-9 flex-shrink-0" />
+        // The site's mark on a square the size of an avatar, centered with
+        // room around it rather than stretched to the edges.
+        <span aria-hidden className="flex h-9 w-9 flex-shrink-0 items-center justify-center bg-page p-1.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo-mark.svg" alt="" className="h-full w-full object-contain" />
+        </span>
       ) : (
         <Avatar src={n.actor.avatar} name={n.actor.name || n.actor.username} size={36} />
       )}
@@ -97,7 +101,7 @@ export default function NotificationItem({
       </div>
       {n.photo && (
         <div className="h-10 w-10 flex-shrink-0">
-          <Image unoptimized src={n.photo.thumbnailPath} alt="" aria-hidden width={40} height={40} className="h-full w-full object-cover" />
+          <ThumbImage unoptimized src={n.photo.thumbnailPath} alt="" aria-hidden width={40} height={40} className="h-full w-full object-cover" />
         </div>
       )}
     </>

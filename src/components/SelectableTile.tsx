@@ -1,6 +1,7 @@
-import type { MouseEvent, ReactNode } from 'react'
+import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { focusRing } from '@/components/ui/focus'
+import { sunkenSurface } from '@/components/ui/surface'
 
 /**
  * The grid selectable tiles sit in. Row major, and deliberately not the
@@ -125,10 +126,31 @@ export default function SelectableTile({
     main = href ? <Link href={href} {...mainProps} /> : <button type="button" {...mainProps} />
   }
 
+  // A picture that fails to load leaves the plain tile rather than the
+  // browser's broken image glyph. The picture is the caller's, so its error
+  // is caught on the way down: an image's error does not bubble, but the
+  // capture phase still passes every ancestor.
+  // Hidden straight on the element rather than through state: nothing else
+  // on the tile depends on it.
+  const imageRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const frame = imageRef.current
+    if (!frame) return
+    const hide = () => { frame.style.visibility = 'hidden' }
+    const onError = (event: Event) => {
+      if (event.target instanceof HTMLImageElement) hide()
+    }
+    frame.addEventListener('error', onError, true)
+    // One that failed before this ran, such as during hydration.
+    const img = frame.querySelector('img')
+    if (img?.complete && img.naturalWidth === 0 && img.currentSrc) hide()
+    return () => frame.removeEventListener('error', onError, true)
+  }, [])
+
   const box = (
     <span
       className={`grid h-5 w-5 place-items-center border transition-colors ${
-        selected ? 'bg-white border-white' : 'bg-black/40 border-white/50'
+        selected ? 'bg-white border-white' : 'bg-black/60 border-white/80'
       }`}
     >
       {selected && (
@@ -142,12 +164,16 @@ export default function SelectableTile({
   return (
     <div className={dimmed ? 'opacity-50' : undefined} data-photo-id={photoId}>
       <div
-        className={`group relative aspect-square overflow-hidden bg-neutral-900 transition-all ${
-          selected ? 'ring-2 ring-white' : 'hover:opacity-80'
+        // The sunken fill is what shows beside a photo that does not fill the
+        // square, so the bars fade into the page instead of framing it.
+        className={`group relative aspect-square overflow-hidden ${sunkenSurface} transition-opacity duration-200 ${
+          selected ? 'ring-2 ring-white' : 'hover:opacity-90 active:opacity-80'
         }`}
       >
         {main}
-        <div className="pointer-events-none absolute inset-0">{image}</div>
+        <div ref={imageRef} className="pointer-events-none absolute inset-0">
+          {image}
+        </div>
         {opens ? (
           // 44px around a 20px box that sits where it always has, 6px in from
           // the corner. Hidden only where there is a mouse to reveal it.

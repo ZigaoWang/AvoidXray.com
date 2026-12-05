@@ -772,7 +772,10 @@ export default function MasonryGrid({
                     alt={photoAlt(photo)}
                     width={400}
                     height={Math.round(400 * (photo.height / photo.width))}
-                    className="w-full block"
+                    // Dims a step on hover and a step more while pressed, so
+                    // a tap on a phone shows it landed. Pressed is read off the
+                    // link, not the tile, which is also pressed under the heart.
+                    className="w-full block transition-opacity duration-200 group-hover:opacity-90 [a:active>&]:opacity-80"
                     // A column never passes ~296px: four of them inside the 1280px page
                     // width, less its padding and gaps. Uncapped, a 1920px screen asked
                     // for 480px tiles and downloaded twice what it showed.

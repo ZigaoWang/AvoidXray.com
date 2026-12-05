@@ -3,7 +3,7 @@ import Image from 'next/image'
 import type { ReactNode } from 'react'
 import type { PreviewPhoto } from '@/lib/previewPhotos'
 import { blurPlaceholder, BLUR_SIZE, CARD_PREVIEW_BLUR_COUNT } from '@/lib/blurhash'
-import { PhotoIcon } from '@/components/ui/EmptyState'
+import { cardHover } from '@/components/ui/surface'
 import Avatar from '@/components/ui/Avatar'
 import { plural } from '@/lib/plural'
 
@@ -61,7 +61,7 @@ export default function AlbumCard({
   const count = countLabel ?? plural(photoCount, 'photo')
 
   return (
-    <div className="group relative overflow-hidden border border-neutral-800 bg-neutral-900 transition-colors hover:border-brand">
+    <div className={`group relative overflow-hidden border border-neutral-800 bg-neutral-900 ${cardHover}`}>
       {/* Named directly, since the tiles' alt text is kept for image search
           and would otherwise be read as the link's name four times. */}
       <Link
@@ -89,12 +89,7 @@ export default function AlbumCard({
           {/* Blank tiles for the rest of the row, so an album with one photo
               is the same height in the grid as one with forty. */}
           {Array.from({ length: Math.max(0, PREVIEW_TILES - tiles.length) }).map((_, i) => (
-            <div
-              key={i}
-              className="flex aspect-square items-center justify-center bg-neutral-900 text-neutral-700"
-            >
-              <PhotoIcon size={6} />
-            </div>
+            <div key={i} className="aspect-square bg-neutral-900" />
           ))}
         </div>
 
@@ -103,7 +98,7 @@ export default function AlbumCard({
             {/* Two lines, as a film or camera card's name gets: a roll's
                 "Kodak Vision3 250D · Canon AE-1 Program" lost the camera,
                 half of what the card says, when cut to one. */}
-            <Heading className="line-clamp-2 min-w-0 break-words text-lg font-bold transition-colors group-hover:text-brand">
+            <Heading className="line-clamp-2 min-w-0 break-words text-balance text-lg font-bold leading-snug text-white">
               {album.name}
             </Heading>
             {badge}

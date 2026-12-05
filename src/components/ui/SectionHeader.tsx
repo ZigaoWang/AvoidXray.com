@@ -8,7 +8,7 @@ import { touchLink } from './touch'
  * frames · See all", "More like this · More on Portra 400".
  *
  * Written out on the home page, the photo page and search, in two link
- * styles (grey to red, and lighter grey to white) and with or without an
+ * styles (gray to red, and lighter gray to white) and with or without an
  * arrow.
  */
 export default function SectionHeader({ title, link, className = 'mb-6' }: {
@@ -18,10 +18,13 @@ export default function SectionHeader({ title, link, className = 'mb-6' }: {
 }) {
   return (
     <div className={`flex items-baseline justify-between gap-4 ${className}`}>
-      <h2 className={sectionHeadingClass}>{title}</h2>
+      <h2 className={`shrink-0 ${sectionHeadingClass}`}>{title}</h2>
       {link && (
-        <Link href={link.href} className={`shrink-0 text-sm text-neutral-500 transition-colors hover:text-brand ${touchLink} ${focusRing}`}>
-          {link.label} &rarr;
+        <Link href={link.href} className={`flex min-w-0 text-sm text-neutral-500 transition-colors hover:text-white ${touchLink} ${focusRing}`}>
+          {/* The heading keeps its line on a phone and a long link gives way,
+              cut with an ellipsis. In a span, since an ellipsis does not
+              draw on a flex container, which touchLink makes the link. */}
+          <span className="truncate">{link.label} &rarr;</span>
         </Link>
       )}
     </div>

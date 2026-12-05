@@ -11,6 +11,8 @@ import { blurHashToDataURL } from '@/lib/blurhash'
 import PageShell from '@/components/PageShell'
 import PageMain from '@/components/PageMain'
 import { touchLink } from '@/components/ui/touch'
+import { focusRing } from '@/components/ui/focus'
+import Badge from '@/components/ui/Badge'
 
 /** What the page loads for a photo, archive record included. */
 export const ARCHIVE_PHOTO_INCLUDE = {
@@ -158,8 +160,8 @@ export default function ArchivePhotoView({ photo, isAdmin }: { photo: ArchivePho
                   )}
                 </div>
                 {isAdmin && (
-                  <Link href={`/admin/photos?q=${photo.id}`} className={`block w-fit text-neutral-500 hover:text-white text-sm transition-colors font-medium ${touchLink}`}>
-                    Admin
+                  <Link href={`/admin/photos?q=${photo.id}`} className={`group flex w-fit ${touchLink} ${focusRing}`}>
+                    <Badge className="transition-colors group-hover:border-neutral-500 group-hover:text-white">Admin</Badge>
                   </Link>
                 )}
               </div>

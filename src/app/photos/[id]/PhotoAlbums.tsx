@@ -8,6 +8,7 @@ import { useToast } from '@/components/ui/Toast'
 import Button, { iconButtonClass } from '@/components/ui/Button'
 import Badge from '@/components/ui/Badge'
 import { focusRingInset } from '@/components/ui/focus'
+import { cardHover } from '@/components/ui/surface'
 import { eyebrowClass } from '@/components/ui/PageHeader'
 import { apiErrorMessage } from '@/lib/apiError'
 import type { PhotoAlbum } from '@/lib/photoAlbums'
@@ -95,7 +96,7 @@ export default function PhotoAlbums({
           // the remove button as well and to the keyboard focus inside it.
           <li
             key={album.id}
-            className="flex items-center border border-neutral-800 hover:border-brand focus-within:border-brand transition-colors"
+            className={`flex items-center border border-neutral-800 focus-within:border-neutral-500 ${cardHover}`}
           >
             <Link
               href={`/albums/${album.id}`}
@@ -106,7 +107,7 @@ export default function PhotoAlbums({
               </svg>
               <span className="flex-1 min-w-0">
                 <span className="flex items-center gap-2">
-                  <span className="text-white text-sm font-medium truncate group-hover:text-brand transition-colors">
+                  <span className="text-white text-sm font-medium truncate">
                     {album.name}
                   </span>
                   {/* The same badge the album list uses, so one album reads
@@ -120,7 +121,7 @@ export default function PhotoAlbums({
               {/* The owner's row ends in the remove button instead, which
                   would otherwise be a second icon crowding a 320px panel. */}
               {!isOwner && (
-                <svg className="w-4 h-4 text-neutral-600 group-hover:text-brand transition-colors flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                <svg className="w-4 h-4 text-neutral-600 group-hover:text-white transition-colors flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                 </svg>
               )}
@@ -148,7 +149,7 @@ export default function PhotoAlbums({
 
       {isOwner && (
         <div className={albums.length > 0 ? 'mt-3' : 'mt-4'}>
-          <Button variant="outline" size="sm" fullWidth onClick={() => setAdding(true)}>
+          <Button variant="outline" size="md" fullWidth onClick={() => setAdding(true)}>
             Add to album
           </Button>
         </div>
