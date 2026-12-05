@@ -363,12 +363,14 @@ export async function listResource(resource: ResourceName, params: ListParams): 
 /**
  * Applies an update, having first reduced the submitted body to the fields the
  * resource actually allows and coerced each one.
+ *
+ * Answers with the fields written and their values, for the action log.
  */
 export async function updateResource(
   resource: ResourceName,
   id: string,
   body: Record<string, unknown>
-): Promise<{ error: string } | { ok: true }> {
+): Promise<{ error: string } | { ok: true; changes: Record<string, unknown> }> {
   const spec = ADMIN_RESOURCES[resource]
   const data: Record<string, unknown> = {}
 
@@ -450,7 +452,7 @@ export async function updateResource(
 
     // No reslug here: applying the revision does it, which is the only place
     // every applied change passes through.
-    return { ok: true }
+    return { ok: true, changes: pick(data, result.applied) }
   }
 
   try {
@@ -464,13 +466,18 @@ export async function updateResource(
       case 'reports': await prisma.report.update({ where: { id }, data }); break
     }
 
-    return { ok: true }
+    return { ok: true, changes: data }
   } catch (error) {
     if (isRecordNotFound(error)) return { error: 'That record no longer exists' }
     if (isUniqueViolation(error)) return { error: 'A record with that value already exists' }
     console.error(`[admin] update ${resource}/${id} failed:`, error)
     return { error: 'Could not save the change' }
   }
+}
+
+/** The named fields of a record, for logging the part of an edit that applied. */
+function pick(data: Record<string, unknown>, fields: string[]): Record<string, unknown> {
+  return Object.fromEntries(fields.filter(f => f in data).map(f => [f, data[f]]))
 }
 
 /** A value that counts as filled in, for the required-field check on create. */
@@ -494,7 +501,7 @@ function hasValue(value: unknown): boolean {
 export async function createResource(
   resource: ResourceName,
   body: Record<string, unknown>
-): Promise<{ error: string } | { id: string }> {
+): Promise<{ error: string } | { id: string; changes: Record<string, unknown> }> {
   // Widened from the const-asserted literal: only a couple of resources carry
   // `creatable`, so the union type does not expose it without this.
   const spec: ResourceSpec = ADMIN_RESOURCES[resource]
@@ -519,7 +526,7 @@ export async function createResource(
         const row = await prisma.brand.create({
           data: { ...coerced.data, slug: uniqueSlug(slugify(name), taken) } as Prisma.BrandCreateInput,
         })
-        return { id: row.id }
+        return { id: row.id, changes: coerced.data }
       }
       default:
         return { error: 'This section does not support adding new records' }
@@ -570,7 +577,7 @@ export async function bulkUpdateResource(
   resource: ResourceName,
   ids: string[],
   body: Record<string, unknown>
-): Promise<{ error: string } | { updated: number; failed: BulkFailure[] }> {
+): Promise<{ error: string } | { updated: number; failed: BulkFailure[]; changes: Record<string, unknown> }> {
   if (ids.length === 0) return { error: 'Nothing selected' }
 
   const spec = ADMIN_RESOURCES[resource]
@@ -614,9 +621,9 @@ export async function bulkUpdateResource(
 
   try {
     switch (resource) {
-      case 'users': return { updated: (await prisma.user.updateMany({ where, data })).count, failed: [] }
-      case 'photos': return { updated: await updatePhotos(ids, data), failed: [] }
-      case 'comments': return { updated: (await prisma.comment.updateMany({ where, data })).count, failed: [] }
+      case 'users': return { updated: (await prisma.user.updateMany({ where, data })).count, failed: [], changes: data }
+      case 'photos': return { updated: await updatePhotos(ids, data), failed: [], changes: data }
+      case 'comments': return { updated: (await prisma.comment.updateMany({ where, data })).count, failed: [], changes: data }
       // Film stocks and cameras go one at a time through the revision
       // pipeline rather than through updateMany. A batch is still an edit, and
       // twenty records changed with no diff and no provenance is the same hole
@@ -648,12 +655,13 @@ export async function bulkUpdateResource(
         return {
           updated,
           failed: refused.map(r => ({ name: names.get(r.id) ?? 'A deleted record', reason: r.reason })),
+          changes: data,
         }
       }
-      case 'albums': return { updated: (await prisma.collection.updateMany({ where, data })).count, failed: [] }
-      case 'notes': return { updated: (await prisma.communityNote.updateMany({ where, data })).count, failed: [] }
-      case 'reports': return { updated: (await prisma.report.updateMany({ where, data })).count, failed: [] }
-      case 'brands': return { updated: (await prisma.brand.updateMany({ where, data })).count, failed: [] }
+      case 'albums': return { updated: (await prisma.collection.updateMany({ where, data })).count, failed: [], changes: data }
+      case 'notes': return { updated: (await prisma.communityNote.updateMany({ where, data })).count, failed: [], changes: data }
+      case 'reports': return { updated: (await prisma.report.updateMany({ where, data })).count, failed: [], changes: data }
+      case 'brands': return { updated: (await prisma.brand.updateMany({ where, data })).count, failed: [], changes: data }
     }
   } catch (error) {
     if (isUniqueViolation(error)) return { error: 'A record with that value already exists' }
@@ -731,7 +739,7 @@ export async function bulkDeleteResource(
  *
  * Files go after the commit, for the reason discardStoredImage gives.
  */
-async function deleteUsers(ids: string[]): Promise<number> {
+export async function deleteUsers(ids: string[]): Promise<number> {
   const { count, keys, unfinished } = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "User" WHERE id = ANY(${ids}) FOR UPDATE`
     const photos = await tx.photo.findMany({

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { currentUserId, requireAdmin } from '@/lib/admin/auth'
+import { requireAdminActor } from '@/lib/admin/auth'
+import { recordAdminAction } from '@/lib/admin/adminLog'
 import { reviewRevision } from '@/lib/revisions'
 import { readJsonObject, invalidBody } from '@/lib/requestBody'
 
@@ -11,11 +12,8 @@ import { readJsonObject, invalidBody } from '@/lib/requestBody'
  * proposal is correct and one value is not.
  */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await requireAdmin()
-  if (denied) return denied
-
-  const reviewer = await currentUserId()
-  if (!reviewer) return NextResponse.json({ error: 'Sign in to do that' }, { status: 401 })
+  const admin = await requireAdminActor()
+  if (admin instanceof NextResponse) return admin
 
   const { id } = await params
   const body = await readJsonObject(req)
@@ -40,8 +38,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: 'Nothing decided' }, { status: 400 })
   }
 
-  const result = await reviewRevision(id, { approve, reject, reviewedById: reviewer })
+  const result = await reviewRevision(id, { approve, reject, reviewedById: admin.id })
   if ('error' in result) return NextResponse.json({ error: result.error }, { status: 400 })
+
+  // Field names only: the values are on the revision itself.
+  await recordAdminAction(admin, {
+    action: result.applied.length > 0 ? 'approve' : 'reject',
+    resource: 'revisions',
+    targetIds: [id],
+    detail: { approved: result.applied, rejected: Object.keys(reject) },
+  })
 
   return NextResponse.json(result)
 }

@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { revalidateTag } from 'next/cache'
 import { LABS_TAG } from '@/lib/publicCache'
-import { currentUserId, requireAdmin } from '@/lib/admin/auth'
+import { requireAdmin, requireAdminActor } from '@/lib/admin/auth'
+import { recordAdminAction } from '@/lib/admin/adminLog'
+import { updateVerb } from '@/lib/admin/adminActionRow'
 import { isResourceName } from '@/lib/admin/resources'
 import { createResource, deleteResource, listResource, updateResource } from '@/lib/admin/repository'
 import { parseIntParam } from '@/lib/validation'
@@ -36,8 +38,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ reso
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ resource: string }> }) {
-  const denied = await requireAdmin()
-  if (denied) return denied
+  const admin = await requireAdminActor()
+  if (admin instanceof NextResponse) return admin
 
   const { resource } = await params
   if (!isResourceName(resource)) {
@@ -51,14 +53,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ res
 
   const result = await createResource(resource, body as Record<string, unknown>)
   if ('error' in result) return NextResponse.json({ error: result.error }, { status: 400 })
+  await recordAdminAction(admin, { action: 'create', resource, targetIds: [result.id], detail: { changes: result.changes } })
   // Whether any lab exists decides the footer's Labs link.
   if (resource === 'labs') revalidateTag(LABS_TAG, { expire: 0 })
-  return NextResponse.json(result, { status: 201 })
+  return NextResponse.json({ id: result.id }, { status: 201 })
 }
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ resource: string }> }) {
-  const denied = await requireAdmin()
-  if (denied) return denied
+  const admin = await requireAdminActor()
+  if (admin instanceof NextResponse) return admin
 
   const { resource } = await params
   if (!isResourceName(resource)) {
@@ -80,7 +83,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ re
   // there is no way back through the interface. The value control in the bulk
   // form defaults to unchecked, so "select all, edit fields, Administrator"
   // was one click away from doing it to yourself along with everyone else.
-  if (resource === 'users' && 'isAdmin' in changes && id === (await currentUserId())) {
+  if (resource === 'users' && 'isAdmin' in changes && id === admin.id) {
     return NextResponse.json(
       { error: 'You cannot change your own administrator status here' },
       { status: 400 }
@@ -89,12 +92,18 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ re
 
   const result = await updateResource(resource, id, changes as Record<string, unknown>)
   if ('error' in result) return NextResponse.json({ error: result.error }, { status: 400 })
+  await recordAdminAction(admin, {
+    action: updateVerb(resource, result.changes),
+    resource,
+    targetIds: [id],
+    detail: { changes: result.changes },
+  })
   return NextResponse.json({ ok: true })
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ resource: string }> }) {
-  const denied = await requireAdmin()
-  if (denied) return denied
+  const admin = await requireAdminActor()
+  if (admin instanceof NextResponse) return admin
 
   const { resource } = await params
   if (!isResourceName(resource)) {
@@ -106,13 +115,13 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ r
 
   // Deleting your own account from the admin table would sign you out midway
   // through and leave the site with one fewer administrator than intended.
-  const self = await currentUserId()
-  if (resource === 'users' && id === self) {
+  if (resource === 'users' && id === admin.id) {
     return NextResponse.json({ error: 'You cannot delete your own account here' }, { status: 400 })
   }
 
   const result = await deleteResource(resource, id)
   if ('error' in result) return NextResponse.json({ error: result.error }, { status: 400 })
+  await recordAdminAction(admin, { action: 'delete', resource, targetIds: [id] })
   if (resource === 'labs') revalidateTag(LABS_TAG, { expire: 0 })
   return NextResponse.json({ ok: true })
 }

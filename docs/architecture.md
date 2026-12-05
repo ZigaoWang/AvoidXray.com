@@ -50,7 +50,7 @@ tree. Registration refuses usernames on the list.
 
 ## Data model
 
-33 models in `prisma/schema.prisma`:
+34 models in `prisma/schema.prisma`:
 
 | Area | Models |
 |---|---|
@@ -60,6 +60,7 @@ tree. Registration refuses usernames on the list.
 | Editorial history | Revision, FieldProvenance, SlugHistory |
 | Community and safety | CommunityNote, NoteVote, ModerationSubmission, Report, Block |
 | Site feedback | Feedback, FeedbackMessage |
+| Admin | AdminAction (the action log, read at `/admin/activity`; see [operations](operations.md#admin-action-log)) |
 | Left from the removed library | Import, ImportItem, AdminUploadAudit, LibraryBetaChange, StorageLimitChange, LibraryExport |
 
 A few decisions shape everything else:
@@ -185,6 +186,23 @@ address with its password (`POST /api/register/email`), from the confirm-email
 notice on the sign-up and sign-in screens. It answers the same whatever the
 outcome; see [security](security.md#accounts).
 
+A confirmed account changes its email from Settings. `POST /api/user/email`
+takes the new address and the current password, then mails a confirmation
+link to the new address and a notice to the current one. There is no column
+for a pending address: the link's token is the request, signed
+(`src/lib/emailChange.ts`). The link opens `/confirm-email`, and pressing its
+button calls `POST /api/user/email/confirm`, which moves the address and signs
+out every device.
+
+Settings also deletes the account (`POST /api/user/delete`,
+`src/lib/accountDeletion.ts`), with the password and the username typed back.
+It runs the admin `deleteUsers`, so photos, rolls, albums, comments, likes,
+follows, blocks, notifications, notes and reports filed go with their files.
+Feedback threads, catalog revisions and catalog entries the account added
+stay, with the link to the account cleared. Admin accounts cannot delete
+themselves here. The route then drops the cached cards and the profile path,
+and the client signs out and goes to the home page.
+
 ## UI system
 
 `src/components/ui` holds the shared components. Most exist because there used
@@ -299,7 +317,8 @@ that follow from them:
 - **Admin.** `AdminNav` groups the sections (Queues, Content, Site) as a side
   column on a wide screen and one control naming the current section on a
   phone. `BarList` draws a ranked list as proportional bars, for the traffic
-  page.
+  page. Every admin write route takes the admin from `requireAdminActor()` and
+  calls `recordAdminAction` after it succeeds; reads use `requireAdmin()`.
 - **Grid toolbar.** `GridToolbar` is the one row above every photo and card
   grid (through `BrowseFilters`, `SamplePhotosHeader`, `PhotoBrowser` and
   `ProfileTabs`, and directly on Explore and Discover albums): the search,

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { deleteEmptyRolls } from '@/lib/rolls'
 import { prisma } from '@/lib/db'
-import { requireAdmin } from '@/lib/admin/auth'
+import { requireAdminActor } from '@/lib/admin/auth'
+import { recordAdminAction } from '@/lib/admin/adminLog'
 import { asString, invalidBody, readJsonObject } from '@/lib/requestBody'
 import { discardStoredKeys } from '@/lib/oss'
 import { storedKeys } from '@/lib/photoStorage'
@@ -17,8 +18,8 @@ import { PHOTO_FILE_KEYS } from '@/lib/photoVisibilityChange'
  *   row goes, then its files. This one cannot be undone.
  */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await requireAdmin()
-  if (denied) return denied
+  const admin = await requireAdminActor()
+  if (admin instanceof NextResponse) return admin
 
   const body = await readJsonObject(req)
   if (!body) return invalidBody()
@@ -41,6 +42,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     // above and this delete would otherwise be overridden.
     const { count } = await prisma.photo.deleteMany({ where: { id, screening: { in: ['HELD', 'REJECTED'] } } })
     if (count === 0) return NextResponse.json({ error: 'That photo is not in the review queue' }, { status: 404 })
+    await recordAdminAction(admin, { action: 'delete', resource: 'screening', targetIds: [id] })
     await deleteEmptyRolls([photo.rollId])
     // Not tied to the photo, which is gone, or it would go with it.
     if (photo.userId) {
@@ -57,6 +59,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (count === 0) {
     return NextResponse.json({ error: 'That photo is not waiting for a decision' }, { status: 404 })
   }
+  await recordAdminAction(admin, { action, resource: 'screening', targetIds: [id] })
 
   // The owner hears the outcome either way, as they heard about the hold.
   // Only for a published photo: a draft is not "now public", and the

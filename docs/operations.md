@@ -210,6 +210,32 @@ without them. Any answer but 403 fails the run, and its systemd unit's failure
 hook sends the same alert as the media mirror. Until step 3 has run every
 original is still public, so the timer is only enabled at step 8.
 
+## Admin action log
+
+Every successful admin write adds one `AdminAction` row, written by
+`recordAdminAction` in `src/lib/admin/adminLog.ts` after the change has
+landed. Read it at `/admin/activity` (Site, Activity), newest first, filtered
+by admin if needed. Rows have no edit or delete in the interface.
+
+- **Recorded:** who (the admin's id and a copy of their username, so a row
+  still reads after the account is deleted), when, a verb (`update`,
+  `delete`, `create`, `approve`, `reject`, `resolve`, `dismiss`, `reopen`,
+  `reply`, `run`), the section, the first 50 target ids with the true count,
+  and for an edit the fields changed and their new values. Covers the admin
+  tables (single, bulk and create), proposed changes, catalog images,
+  screening, feedback, the maintenance actions, catalog deletes and edits made
+  by an admin on the public forms, an admin's edits and deletes on someone
+  else's photo, uploads into another account, and rolls made from someone
+  else's photos.
+- **Never recorded:** reads, failed or refused actions, password hashes,
+  tokens, secrets, email addresses (by field name, and any text containing
+  one), and the text of a feedback reply. Long text is cut to 300 characters.
+- **A failed log write** does not fail the admin's action. It prints
+  `[admin log] could not record ...` to the pm2 error log.
+
+The older `AdminUploadAudit`, `LibraryBetaChange` and `StorageLimitChange`
+tables are left as they were and are not copied into it.
+
 ## Analytics
 
 Self-hosted Umami on loopback. The tracker is served first-party from `/s.js`

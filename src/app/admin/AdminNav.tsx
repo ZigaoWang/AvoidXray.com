@@ -48,6 +48,7 @@ const GROUPS: { title: string | null; items: NavItem[] }[] = [
     items: [
       { href: '/admin/traffic', label: 'Traffic' },
       { href: '/admin/maintenance', label: 'Maintenance' },
+      { href: '/admin/activity', label: 'Activity' },
     ],
   },
 ]

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
-import { requireAdmin } from '@/lib/admin/auth'
+import { requireAdminActor } from '@/lib/admin/auth'
+import { recordAdminAction } from '@/lib/admin/adminLog'
 import { readJsonObject, invalidBody, asString } from '@/lib/requestBody'
 
 // The DELETE handler that lived here is gone. It duplicated deleteResource in
@@ -13,8 +14,8 @@ import { readJsonObject, invalidBody, asString } from '@/lib/requestBody'
 
 /** Housekeeping that has no record of its own to hang off. Only `cleanup` today. */
 export async function PATCH(req: NextRequest) {
-  const denied = await requireAdmin()
-  if (denied) return denied
+  const admin = await requireAdminActor()
+  if (admin instanceof NextResponse) return admin
 
   const body = await readJsonObject(req)
   if (!body) return invalidBody()
@@ -34,15 +35,23 @@ export async function PATCH(req: NextRequest) {
     where: { submittedBy: { notIn: existingUserIds } },
   })
 
+  const cleaned = {
+    notifications: deletedNotifications.count,
+    moderationSubmissions: deletedSubmissions.count,
+  }
+  await recordAdminAction(admin, {
+    action: 'run',
+    resource: 'maintenance',
+    count: cleaned.notifications + cleaned.moderationSubmissions,
+    detail: { task: 'leftover records', ...cleaned },
+  })
+
   // Cameras and film stocks are deliberately not touched. This swept away
   // every catalog row that happened to have no photos yet, which is not an
   // orphan: it is an entry nobody has shot with, including one an
   // administrator wrote by hand that morning.
   return NextResponse.json({
     success: true,
-    cleaned: {
-      notifications: deletedNotifications.count,
-      moderationSubmissions: deletedSubmissions.count,
-    },
+    cleaned,
   })
 }

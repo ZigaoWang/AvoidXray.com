@@ -3,6 +3,7 @@ import { blockedFromInteracting } from '@/lib/blocks'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import { recordAdminAction } from '@/lib/admin/adminLog'
 import { deleteEmptyRolls, leaveRollsForGear } from '@/lib/rolls'
 import { discardStoredKeys } from '@/lib/oss'
 import { storedKeys, syncStorageAfterVisibilityChange } from '@/lib/photoStorage'
@@ -60,7 +61,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   }
 
   // Check permission: must be photo owner OR admin
-  const currentUser = await prisma.user.findUnique({ where: { id: currentUserId }, select: { isAdmin: true } })
+  const currentUser = await prisma.user.findUnique({ where: { id: currentUserId }, select: { id: true, username: true, isAdmin: true } })
   if (photo.userId !== currentUserId && !currentUser?.isAdmin) {
     return NextResponse.json({ error: 'Not authorized' }, { status: 403 })
   }
@@ -72,6 +73,12 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   const { count } = await prisma.photo.deleteMany({ where: { id } })
   if (count === 0) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  }
+
+  // Logged only when an admin removed someone else's photo; an owner
+  // deleting their own is not an admin action.
+  if (photo.userId !== currentUserId && currentUser) {
+    await recordAdminAction(currentUser, { action: 'delete', resource: 'photos', targetIds: [id] })
   }
 
   await deleteEmptyRolls([photo.rollId])
@@ -112,14 +119,16 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     // Check permission: must be photo owner OR admin
-    let isAdmin = false
+    // Set only when an admin edits someone else's photo, which is logged.
+    let actingAdmin: { id: string; username: string } | null = null
     if (photo.userId !== currentUserId) {
       const currentUser = await prisma.user.findUnique({ where: { id: currentUserId } })
       if (!currentUser?.isAdmin) {
         return NextResponse.json({ error: 'Not authorized to edit this photo' }, { status: 403 })
       }
-      isAdmin = true
+      actingAdmin = currentUser
     }
+    const isAdmin = actingAdmin !== null
 
     // Validate camera exists if provided
     if (cameraId) {
@@ -190,6 +199,19 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           : photo.takenDate
       }
     })
+
+    if (actingAdmin) {
+      // What the request set, read back from the row so the log holds the
+      // values written rather than the raw body.
+      const changes: Record<string, unknown> = {}
+      if (caption !== undefined) changes.caption = updated.caption
+      if (cameraId !== undefined) changes.cameraId = updated.cameraId
+      if (filmStockId !== undefined) changes.filmStockId = updated.filmStockId
+      if (takenDate !== undefined) changes.takenDate = updated.takenDate
+      if (visibility !== undefined) changes.visibility = updated.visibility
+      if (!photo.uploadComplete) changes.uploadComplete = true
+      await recordAdminAction(actingAdmin, { action: 'update', resource: 'photos', targetIds: [id], detail: { changes } })
+    }
 
     if (updated.visibility !== photo.visibility) {
       await afterVisibilityChange([updated], updated.visibility)

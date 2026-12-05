@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { requireAdmin } from '@/lib/admin/auth'
+import { requireAdmin, requireAdminActor } from '@/lib/admin/auth'
+import { recordAdminAction } from '@/lib/admin/adminLog'
 import { readJsonObject, invalidBody, asString } from '@/lib/requestBody'
 import { surveyBucket, surveyFingerprint, sweepOrphans } from '@/lib/admin/ossSweep'
 
@@ -37,8 +38,8 @@ export async function GET() {
  * different set of files from the ones that went.
  */
 export async function DELETE(req: NextRequest) {
-  const denied = await requireAdmin()
-  if (denied) return denied
+  const admin = await requireAdminActor()
+  if (admin instanceof NextResponse) return admin
 
   const body = await readJsonObject(req)
   if (!body) return invalidBody()
@@ -56,6 +57,12 @@ export async function DELETE(req: NextRequest) {
   }
 
   const { deleted, failed } = await sweepOrphans(survey)
+  await recordAdminAction(admin, {
+    action: 'run',
+    resource: 'maintenance',
+    count: deleted,
+    detail: { task: 'orphaned files', deleted, failed: failed.length },
+  })
 
   return NextResponse.json({
     success: true,

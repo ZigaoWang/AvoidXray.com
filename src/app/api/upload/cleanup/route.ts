@@ -12,7 +12,8 @@ import { authOptions } from '@/lib/auth'
 import { readJsonObject, invalidBody } from '@/lib/requestBody'
 import { enforceLimit } from '@/lib/rateLimit'
 import { LIMITS } from '@/lib/rateLimitPolicy'
-import { requireAdmin } from '@/lib/admin/auth'
+import { requireAdminActor } from '@/lib/admin/auth'
+import { recordAdminAction } from '@/lib/admin/adminLog'
 
 type Draft = { id: string } & Parameters<typeof storedKeys>[0]
 
@@ -150,8 +151,8 @@ export async function POST(req: NextRequest) {
 
 // DELETE: Admin endpoint to force cleanup all unpublished photos
 export async function DELETE() {
-  const denied = await requireAdmin()
-  if (denied) return denied
+  const admin = await requireAdminActor()
+  if (admin instanceof NextResponse) return admin
 
   // The same age as the sweep. With no age at all this also took uploads
   // still in progress on somebody's upload page.
@@ -160,6 +161,12 @@ export async function DELETE() {
     select: draftSelect,
   })
   const deleted = await purgeDrafts(unpublishedPhotos)
+  await recordAdminAction(admin, {
+    action: 'run',
+    resource: 'maintenance',
+    count: deleted,
+    detail: { task: 'unfinished uploads', deleted },
+  })
 
   return NextResponse.json({ success: true, deleted })
 }

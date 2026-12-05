@@ -75,6 +75,7 @@ model User {
   verifiedFields     FieldProvenance[]
   revisionsSubmitted Revision[]        @relation("revisionsSubmitted")
   revisionsReviewed  Revision[]        @relation("revisionsReviewed")
+  adminActions       AdminAction[]
 
   /// Both tokens are looked up by value, from endpoints that are open to
   /// anyone holding a link. Unindexed, every click on a verification or reset
@@ -317,6 +318,27 @@ model LibraryBetaChange {
 
   @@index([createdAt])
   @@index([userId, createdAt])
+}
+
+/// One row per successful admin write, read at /admin/activity
+/// (src/lib/admin/adminLog.ts). The username is a copy so a row still reads
+/// after the account is gone, when adminId has been set to null. targetIds is
+/// capped and `count` holds the true number. `detail` never holds passwords,
+/// tokens or email addresses.
+model AdminAction {
+  id            String   @id @default(cuid())
+  createdAt     DateTime @default(now())
+  adminId       String?
+  admin         User?    @relation(fields: [adminId], references: [id], onDelete: SetNull)
+  adminUsername String
+  action        String
+  resource      String
+  targetIds     String[] @default([])
+  count         Int      @default(0)
+  detail        Json?
+
+  @@index([createdAt])
+  @@index([adminId, createdAt])
 }
 
 model StorageLimitChange {

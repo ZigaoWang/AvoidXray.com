@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import { recordAdminAction } from '@/lib/admin/adminLog'
 import { rollFromBatch } from '@/lib/rolls'
 import { enforceLimit } from '@/lib/rateLimit'
 import { LIMITS } from '@/lib/rateLimitPolicy'
@@ -76,11 +77,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'A roll holds one account\'s photos' }, { status: 400 })
   }
   const ownerId = owners[0].userId!
+  // Set when an admin files someone else's photos into a roll, which is logged.
+  let actingAdmin: { id: string; username: string } | null = null
   if (ownerId !== currentUserId) {
-    const currentUser = await prisma.user.findUnique({ where: { id: currentUserId }, select: { isAdmin: true } })
+    const currentUser = await prisma.user.findUnique({ where: { id: currentUserId }, select: { id: true, username: true, isAdmin: true } })
     if (!currentUser?.isAdmin) {
       return NextResponse.json({ error: 'Not authorized to edit these photos' }, { status: 403 })
     }
+    actingAdmin = currentUser
   }
 
   if (cameraId && !(await prisma.camera.findUnique({ where: { id: cameraId }, select: { id: true } }))) {
@@ -92,6 +96,14 @@ export async function POST(req: NextRequest) {
 
   try {
     const rollId = await rollFromBatch(ownerId, ids, { title: title || null, cameraId, filmStockId })
+    if (actingAdmin && rollId) {
+      await recordAdminAction(actingAdmin, {
+        action: 'create',
+        resource: 'rolls',
+        targetIds: [rollId],
+        detail: { owner: ownerId, photos: ids.length },
+      })
+    }
     return NextResponse.json({ rollId })
   } catch (error) {
     console.error('[Upload roll] Error:', error)

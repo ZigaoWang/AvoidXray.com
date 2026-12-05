@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
-import { currentUserId, requireAdmin } from '@/lib/admin/auth'
+import { requireAdminActor } from '@/lib/admin/auth'
+import { recordAdminAction } from '@/lib/admin/adminLog'
 import { Prisma } from '@prisma/client'
 import { discardStoredImage } from '@/lib/oss'
 import { ownedOssKey } from '@/lib/ossUtils'
@@ -14,10 +15,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const denied = await requireAdmin()
-    if (denied) return denied
-    const userId = await currentUserId()
-    if (!userId) return NextResponse.json({ error: 'Sign in to do that' }, { status: 401 })
+    const admin = await requireAdminActor()
+    if (admin instanceof NextResponse) return admin
+    const userId = admin.id
 
     const { id: submissionId } = await params
     const body = await readJsonObject(req)
@@ -119,6 +119,16 @@ export async function POST(
       if (!claimed) {
         return NextResponse.json({ error: 'Submission already processed' }, { status: 409 })
       }
+      await recordAdminAction(admin, {
+        action: 'approve',
+        resource: 'moderation',
+        targetIds: [submissionId],
+        detail: {
+          film: submission.resourceId,
+          image: Boolean(submission.proposedImage),
+          changes: finalData,
+        },
+      })
 
       // A suggestion may rename the stock, and approving it moves the page.
       // Without this the record would be renamed while its URL kept the old
@@ -152,6 +162,12 @@ export async function POST(
       if (count === 0) {
         return NextResponse.json({ error: 'Submission already processed' }, { status: 409 })
       }
+      await recordAdminAction(admin, {
+        action: 'reject',
+        resource: 'moderation',
+        targetIds: [submissionId],
+        detail: { film: submission.resourceId },
+      })
 
       await discardStoredImage(submission.proposedImage)
 

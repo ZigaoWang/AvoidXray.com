@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
-import { currentUserId, requireAdmin } from '@/lib/admin/auth'
+import { requireAdminActor } from '@/lib/admin/auth'
+import { recordAdminAction } from '@/lib/admin/adminLog'
 import { readJsonObject, invalidBody, asString } from '@/lib/requestBody'
 import {
   FEEDBACK_REPLY_MAX,
@@ -19,9 +20,8 @@ import { sendFeedbackReplyEmail } from '@/lib/email'
  * the silent form this feature exists to replace.
  */
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const denied = await requireAdmin()
-  if (denied) return denied
-  const adminId = await currentUserId()
+  const admin = await requireAdminActor()
+  if (admin instanceof NextResponse) return admin
 
   const { id } = await params
   const body = await readJsonObject(req)
@@ -66,7 +66,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     ...(reply
       ? [
           prisma.feedbackMessage.create({
-            data: { feedbackId: id, body: reply, author: 'STAFF', authorId: adminId },
+            data: { feedbackId: id, body: reply, author: 'STAFF', authorId: admin.id },
           }),
         ]
       : []),
@@ -74,6 +74,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   // Nothing the sender would notice, so nothing lands in their inbox.
   const worthTelling = statusChanged || Boolean(reply)
+
+  // That a reply was sent, never its text: the thread holds the words, and
+  // the log is read by every admin.
+  if (worthTelling) {
+    await recordAdminAction(admin, {
+      action: reply ? 'reply' : 'update',
+      resource: 'feedback',
+      targetIds: [id],
+      detail: { ...(statusChanged ? { status } : {}), ...(reply ? { replied: true } : {}) },
+    })
+  }
   let emailed = false
 
   if (existing.email && worthTelling) {

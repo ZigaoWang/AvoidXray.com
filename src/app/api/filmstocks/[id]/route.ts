@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import { recordAdminAction } from '@/lib/admin/adminLog'
 import { revalidateTag } from 'next/cache'
 import { CATALOG_TAG } from '@/lib/publicCache'
 import { isForeignKeyViolation } from '@/lib/prismaErrors'
@@ -89,6 +90,7 @@ export async function DELETE(
         { status: 409 }
       )
     }
+    await recordAdminAction(user, { action: 'delete', resource: 'films', targetIds: [filmStockId] })
     revalidateTag(CATALOG_TAG, 'max')
 
     return NextResponse.json({ message: 'Film deleted' })

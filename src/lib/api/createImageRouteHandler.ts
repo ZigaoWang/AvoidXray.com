@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import { recordAdminAction } from '@/lib/admin/adminLog'
 import { uploadToOSS, discardStoredImage } from '@/lib/oss'
 import { sendAdminModerationNotification } from '@/lib/email'
 import { processItemImage } from '@/lib/imageProcessing'
@@ -331,6 +332,7 @@ export function createImageRouteHandler<T extends Camera | FilmStock>(
         const entityType = config.resourceType === 'filmstock' ? 'FILM_STOCK' : 'CAMERA'
 
         let refused: string[] = []
+        let appliedFields: string[] = []
         if (Object.keys(proposedData).length > 0) {
           const applied = await applyAdminEdit(entityType, resourceId, proposedData, userId)
           if ('error' in applied) {
@@ -344,6 +346,7 @@ export function createImageRouteHandler<T extends Camera | FilmStock>(
           // top of it is how a value can be typed, saved and silently not
           // stored, with nothing on screen to say so.
           refused = applied.rejected
+          appliedFields = applied.applied
         }
 
         // The image is a file, not a field value, so it is not part of the
@@ -359,6 +362,20 @@ export function createImageRouteHandler<T extends Camera | FilmStock>(
           })
           // Only now that the record names the new file.
           await discardStoredImage(replaced)
+        }
+
+        if (appliedFields.length > 0 || proposedImageUrl) {
+          await recordAdminAction(user, {
+            action: 'update',
+            resource: CATALOG_RESOURCE[config.resourceType],
+            targetIds: [resourceId],
+            detail: {
+              changes: {
+                ...Object.fromEntries(appliedFields.map(f => [f, proposedData[f]])),
+                ...(proposedImageUrl ? { image: 'replaced' } : {}),
+              },
+            },
+          })
         }
 
         const updatedResource = await config.findResource(resourceId)
@@ -508,6 +525,16 @@ export function createImageRouteHandler<T extends Camera | FilmStock>(
 
       // Only now that the record has stopped naming the file.
       await discardStoredImage(removed)
+
+      // An uploader removing their own image is not an admin action.
+      if (user?.isAdmin && resource.imageUploadedBy !== userId) {
+        await recordAdminAction(user, {
+          action: 'update',
+          resource: CATALOG_RESOURCE[config.resourceType],
+          targetIds: [resourceId],
+          detail: { changes: { image: 'removed' } },
+        })
+      }
 
       return NextResponse.json({
         success: true,

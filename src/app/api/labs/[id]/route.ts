@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import { recordAdminAction } from '@/lib/admin/adminLog'
 import { bylineUserSelect } from '@/lib/publicUser'
 import { readJsonObject, invalidBody } from '@/lib/requestBody'
 import { enforceLimit } from '@/lib/rateLimit'
@@ -65,7 +66,7 @@ export async function POST(
 
     const [lab, user] = await Promise.all([
       prisma.lab.findUnique({ where: { id: labId } }),
-      prisma.user.findUnique({ where: { id: userId }, select: { isAdmin: true } }),
+      prisma.user.findUnique({ where: { id: userId }, select: { id: true, username: true, isAdmin: true } }),
     ])
     if (!lab) {
       return NextResponse.json({ success: false, error: 'Lab not found' }, { status: 404 })
@@ -116,6 +117,14 @@ export async function POST(
       const applied = await applyAdminEdit('LAB', labId, proposed, userId)
       if ('error' in applied) {
         return NextResponse.json({ success: false, error: applied.error }, { status: 400 })
+      }
+      if (applied.applied.length > 0) {
+        await recordAdminAction(user, {
+          action: 'update',
+          resource: 'labs',
+          targetIds: [labId],
+          detail: { changes: Object.fromEntries(applied.applied.map(f => [f, proposed[f]])) },
+        })
       }
       // A refused field is not an error, since the rest landed, but it is said
       // rather than reported as saved.

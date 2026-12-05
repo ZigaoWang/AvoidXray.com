@@ -3,6 +3,7 @@ import { Saturated, withRenderSlot } from '@/lib/watermark/serverPipeline'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import { recordAdminAction } from '@/lib/admin/adminLog'
 import { identifyOriginal, processImage } from '@/lib/image'
 import { randomUUID } from 'crypto'
 import { deleteFromOSS } from '@/lib/oss'
@@ -90,6 +91,8 @@ export async function POST(req: NextRequest) {
 
   // Determine target user ID (admin can upload as another user)
   let targetUserId = currentUserId
+  // Set when an admin uploads into another account, which is logged.
+  let actingAdmin: { id: string; username: string } | null = null
 
   if (asUserId && asUserId !== currentUserId) {
     // Verify current user is admin
@@ -105,6 +108,7 @@ export async function POST(req: NextRequest) {
     }
 
     targetUserId = asUserId
+    actingAdmin = currentUser
   }
 
   const photos = []
@@ -230,6 +234,15 @@ export async function POST(req: NextRequest) {
       { error: failed[0].error, failed, photos: [] },
       { status: 422 }
     )
+  }
+
+  if (actingAdmin && photos.length > 0) {
+    await recordAdminAction(actingAdmin, {
+      action: 'create',
+      resource: 'photos',
+      targetIds: photos.map(p => p.id),
+      detail: { owner: targetUserId },
+    })
   }
 
   return NextResponse.json({ photos, failed })

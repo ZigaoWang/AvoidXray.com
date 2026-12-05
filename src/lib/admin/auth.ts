@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/db'
+import type { AdminActor } from './adminActionRow'
 
 /**
  * The admin gate, in one place.
@@ -28,6 +29,17 @@ export async function currentUserId(): Promise<string | null> {
  * the second there, since signing in again would change nothing.
  */
 export async function requireAdmin(): Promise<NextResponse | null> {
+  const admin = await requireAdminActor()
+  return admin instanceof NextResponse ? admin : null
+}
+
+/**
+ * The same gate for a route that writes, handing back who the administrator
+ * is, since every write is recorded in the action log under their name. A
+ * route reads `const admin = await requireAdminActor(); if (admin instanceof
+ * NextResponse) return admin`.
+ */
+export async function requireAdminActor(): Promise<NextResponse | AdminActor> {
   const userId = await currentUserId()
   if (!userId) {
     return NextResponse.json({ error: 'Sign in to do that' }, { status: 401 })
@@ -35,14 +47,14 @@ export async function requireAdmin(): Promise<NextResponse | null> {
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { isAdmin: true },
+    select: { id: true, username: true, isAdmin: true },
   })
 
   if (!user?.isAdmin) {
     return NextResponse.json({ error: 'Administrator access required' }, { status: 403 })
   }
 
-  return null
+  return { id: user.id, username: user.username }
 }
 
 /** True when the current session belongs to an administrator. */
