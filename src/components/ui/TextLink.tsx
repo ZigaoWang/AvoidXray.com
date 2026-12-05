@@ -1,37 +1,51 @@
 import Link from 'next/link'
 import { focusRing } from './focus'
+import { touchLink } from './touch'
 
 /**
- * A link inside a sentence.
+ * The underlined link, in one place.
  *
- * There were eight styles of this: white with an underline, white without one,
- * neutral-400 underlined, neutral-300 underlined, neutral-500 underlined, red
- * with an underline on hover, and two orderings of the same classes that
- * differed only in whether they animated. Which one you got depended on the
- * file. Two of them sat in the same paragraph on the sign-in page — "Forgot
- * your password?" gray, "Create one" white — so the page appeared to be
- * ranking them, and the gray one read as disabled.
+ * There were five underlined styles on the site (a red 2px line in the footer,
+ * white on the sign-in page, gray on "Show all", and two more on the profile),
+ * so a link looked different depending on which file drew it. This is the one
+ * definition: light gray text, a dim underline that brightens with the text on
+ * hover, and the shared focus ring. Underlined because color alone is not a
+ * link to someone who cannot separate the grays.
  *
- * The rule is one rule: white, underlined, and the site's red on hover. White
- * because these sit on a near-black page and anything dimmer reads as
- * unavailable; underlined because color alone is not a link, and someone who
- * cannot separate the red from the gray has nothing else to go on.
+ * `textLinkQuietClass` is the one variant, for a secondary link beside other
+ * gray text (a count, "Show all"). Both are exported for the places that must
+ * style a button or a Next Link themselves.
  *
- * This is for prose. Navigation — the header, the footer's link lists — is a
- * different thing and stays quiet until hovered; it is a list of destinations,
- * not a sentence with a word picked out.
+ * Touch sizing is not built in: a link inside a sentence stays inline. A link
+ * that stands alone adds `touchLink` (./touch), or passes `standalone` here.
+ *
+ * Navigation lists (the header, the footer's columns) are not this: they are
+ * lists of destinations and stay quiet until hovered.
  */
-export const textLinkClass =
-  `text-white underline underline-offset-2 transition-colors hover:text-brand ${focusRing}`
+const textLinkBase =
+  `underline decoration-neutral-600 underline-offset-4 transition-colors hover:text-white hover:decoration-white ${focusRing}`
+
+export const textLinkClass = `text-neutral-200 ${textLinkBase}`
+
+export const textLinkQuietClass = `text-neutral-400 ${textLinkBase}`
 
 export default function TextLink({
   href,
   children,
   className = '',
+  quiet = false,
+  standalone = false,
   ...props
-}: { href: string } & Omit<React.ComponentProps<typeof Link>, 'href'>) {
+}: {
+  href: string
+  /** The gray variant, for a secondary link among other gray text. */
+  quiet?: boolean
+  /** A link on its own line rather than inside a sentence: 44px under a finger. */
+  standalone?: boolean
+} & Omit<React.ComponentProps<typeof Link>, 'href'>) {
+  const classes = [quiet ? textLinkQuietClass : textLinkClass, standalone ? touchLink : '', className]
   return (
-    <Link href={href} className={`${textLinkClass} ${className}`.trim()} {...props}>
+    <Link href={href} className={classes.filter(Boolean).join(' ')} {...props}>
       {children}
     </Link>
   )

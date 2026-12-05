@@ -6,6 +6,7 @@ import PeopleList from './PeopleList'
 import { focusRing } from './ui/focus'
 import { touchLink } from './ui/touch'
 import { profileCountClass, profileCountWordClass } from './ui/Stat'
+import { textLinkQuietClass } from './ui/TextLink'
 
 interface Props {
   username: string
@@ -27,7 +28,9 @@ export default function FollowersModal({ username, type, count }: Props) {
         className={`group text-left ${touchLink} ${focusRing} ${profileCountClass}`}
       >
         <span className="text-white font-bold">{count.toLocaleString('en-US')}</span>
-        <span className={`${profileCountWordClass} underline decoration-neutral-700 underline-offset-4 transition-colors group-hover:text-white group-hover:decoration-white`}>
+        {/* The site's quiet text link, in place of the count word's own gray;
+            the hover follows the whole button, not only the word. */}
+        <span className={`${profileCountWordClass.replace('text-neutral-500', '')} ${textLinkQuietClass} group-hover:text-white group-hover:decoration-white`}>
           {type === 'followers' ? (count === 1 ? 'follower' : 'followers') : 'following'}
         </span>
       </button>

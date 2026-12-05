@@ -6,6 +6,7 @@ import SectionError from './ui/SectionError'
 import FollowButton from './FollowButton'
 import PersonRow from './PersonRow'
 import Spinner from './ui/Spinner'
+import EmptyState from './ui/EmptyState'
 
 export interface Person {
   username: string
@@ -100,7 +101,7 @@ export default function PeopleList({
     return <SectionError className="py-8" message="Could not load this list." onRetry={retry} />
   }
   if (people.length === 0) {
-    return <p className="py-8 text-center text-sm text-neutral-500">{emptyMessage}</p>
+    return <EmptyState size="inline" message={emptyMessage} className="px-4 py-8 text-center" />
   }
 
   return (

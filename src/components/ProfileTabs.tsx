@@ -13,7 +13,6 @@ import { BRAND_RED } from '@/lib/constants'
 import { canonicalCameraPath, canonicalFilmPath } from '@/lib/seo/slug'
 import { plural } from '@/lib/plural'
 import UnderlineTabs from './ui/UnderlineTabs'
-import TabScroller from './ui/TabScroller'
 import EmptyState, { PhotoIcon } from '@/components/ui/EmptyState'
 import Button from '@/components/ui/Button'
 import ScopedSearch from '@/components/ScopedSearch'
@@ -515,14 +514,14 @@ function ActivityHeatmap({ photoDays, onDayClick, joinedDate }: {
         </div>
       </div>
 
-      {/* grid — scrollable only when cells are at minimum size (small screens),
-          in the tab rows' scroller, whose edge fades where there is more.
+      {/* grid, scrollable only when cells are at minimum size (small screens).
+          The weekday column stays put and the edge fades where there is more.
           Held back until the container has been measured; the height is
           reserved meanwhile so the panel does not resize under the reader. */}
       {cellSize === null ? (
         <div style={{ minHeight: reservedHeight }} />
       ) : (
-        <Scroller scroll={needsScroll}>
+        <HeatmapScroller scroll={needsScroll}>
         <div ref={gridRef} style={{ display: 'inline-block', minWidth: needsScroll ? 53 * colW + 36 : undefined }}>
           {/* Month labels */}
           <div className="relative mb-1" style={{ height: 16, marginLeft: 36 }}>
@@ -539,7 +538,9 @@ function ActivityHeatmap({ photoDays, onDayClick, joinedDate }: {
 
           <div className="flex" style={{ gap: GAP }}>
             {/* Day labels */}
-            <div className="flex flex-col shrink-0" style={{ gap: GAP, width: 32 }}>
+            {/* Sticky on a phone, so the rows keep their names while the
+                months scroll under them. */}
+            <div className="sticky left-0 z-10 flex shrink-0 flex-col bg-page" style={{ gap: GAP, width: 32 }}>
               {['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d, i) => (
                 <div
                   key={d}
@@ -606,7 +607,7 @@ function ActivityHeatmap({ photoDays, onDayClick, joinedDate }: {
             </div>
           </div>
         </div>
-        </Scroller>
+        </HeatmapScroller>
       )}
 
       {/* fixed-position tooltip — never clipped by overflow containers */}
@@ -622,9 +623,47 @@ function ActivityHeatmap({ photoDays, onDayClick, joinedDate }: {
   )
 }
 
-/** TabScroller where the grid is wider than its column, a plain box where it fits. */
-function Scroller({ scroll, children }: { scroll: boolean; children: React.ReactNode }) {
-  return scroll ? <TabScroller>{children}</TabScroller> : <div>{children}</div>
+/**
+ * A scroller where the grid is wider than its column, a plain box where it
+ * fits. Not TabScroller: its fade is a mask over the whole row, which would
+ * also fade the sticky weekday column. Here the fades are drawn in the page
+ * color beside that column, and the strip above it is covered so the month
+ * names do not slide over the empty corner.
+ */
+function HeatmapScroller({ scroll, children }: { scroll: boolean; children: React.ReactNode }) {
+  const row = useRef<HTMLDivElement>(null)
+  const [edges, setEdges] = useState({ start: false, end: false })
+
+  useEffect(() => {
+    const el = row.current
+    if (!scroll || !el) return
+    const measure = () => setEdges({
+      start: el.scrollLeft > 1,
+      end: el.scrollLeft + el.clientWidth < el.scrollWidth - 1,
+    })
+    measure()
+    el.addEventListener('scroll', measure, { passive: true })
+    const resize = new ResizeObserver(measure)
+    resize.observe(el)
+    return () => { el.removeEventListener('scroll', measure); resize.disconnect() }
+  }, [scroll])
+
+  if (!scroll) return <div>{children}</div>
+  return (
+    <div className="relative">
+      <div ref={row} className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {children}
+      </div>
+      {/* 36px: the weekday column and its gap. */}
+      <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 z-[5] w-9 bg-page" />
+      {edges.start && (
+        <div aria-hidden className="pointer-events-none absolute inset-y-0 left-9 z-[5] w-6 bg-gradient-to-r from-page to-transparent" />
+      )}
+      {edges.end && (
+        <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 z-[5] w-6 bg-gradient-to-l from-page to-transparent" />
+      )}
+    </div>
+  )
 }
 
 // ─── Stats Panel ──────────────────────────────────────────────────────────────

@@ -105,9 +105,10 @@ export default function AuthShell({
           {/* Under the photographs the form starts at a fixed distance below
               lg, so every one of these pages has its title in the same place.
               Centered in the space left, a short form (Forgot your password?)
-              sat about 100px lower than sign-in, with a gap above it. From lg,
-              beside the pinned photographs, it is centered in its column. */}
-          <main id="main-content" tabIndex={-1} className="flex flex-1 items-start pt-8 pb-12 outline-none lg:items-center lg:py-12">
+              sat about 100px lower than sign-in, with a gap above it. From lg
+              it starts a fixed share of the screen down for the same reason:
+              centered, sign-in's title sat twice as low as sign-up's. */}
+          <main id="main-content" tabIndex={-1} className="flex flex-1 items-start pt-8 pb-12 outline-none lg:pt-[14vh] lg:pb-12">
             {/* The heading is not held to the form's measure: at 384px a
                 four-word title such as "Forgot your password?" broke onto a
                 second line beside a column with room to spare. */}

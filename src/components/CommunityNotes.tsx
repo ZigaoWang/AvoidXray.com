@@ -18,6 +18,7 @@ import { formatDate, formatDateTime } from '@/lib/formatDate'
 import { apiErrorMessage } from '@/lib/apiError'
 import { ThreadSkeleton } from './ui/Skeleton'
 import SectionError from './ui/SectionError'
+import EmptyState from './ui/EmptyState'
 import type { NoteList } from '@/lib/communityNotes'
 import { sectionHeadingClass } from '@/components/ui/PageHeader'
 import SegmentedButtons from '@/components/ui/SegmentedButtons'
@@ -374,13 +375,14 @@ export default function CommunityNotes({ targetType, targetId, targetLabel, init
           onRetry={() => { setFailed(false); setLoaded(false); setAttempt(n => n + 1) }}
         />
       ) : sorted.length === 0 ? (
-        // One line. As a dashed box with an icon, an empty section was the
+        // One line. As a box with an icon, an empty section was the
         // tallest thing between a phone and the sample photos.
-        <p className="text-sm text-neutral-500">
-          {canPost
+        <EmptyState
+          size="inline"
+          message={canPost
             ? `No notes yet. Be the first to share what you learned shooting ${targetLabel}.`
             : `No notes yet on ${targetLabel}.`}
-        </p>
+        />
       ) : (
         <ul className="divide-y divide-neutral-900">
           {sorted.map(n => {

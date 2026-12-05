@@ -1053,7 +1053,7 @@ function UploadPageContent() {
                    Adding photos is the first step, so it is the only thing
                    the page asks for until it is done. On a phone this box is
                    not drawn at all. */
-                <div className="border border-dashed border-neutral-800 p-5">
+                <div className="border border-neutral-800 p-5">
                   <h2 className="font-semibold text-white">Roll details</h2>
                   <p className="mt-1 text-sm text-neutral-500">Camera, film and who can see the photos.</p>
                 </div>

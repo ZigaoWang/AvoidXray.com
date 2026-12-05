@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import SectionHeader from '@/components/ui/SectionHeader'
 import { filterPillClass } from '@/components/ui/FilterPill'
-import { focusRing } from '@/components/ui/focus'
+import { textLinkQuietClass } from '@/components/ui/TextLink'
 import { touchLink } from '@/components/ui/touch'
 
 /** How many links show before "Show all". */
@@ -52,7 +52,7 @@ export default function GearLinks({
           type="button"
           onClick={() => setOpen(o => !o)}
           aria-expanded={open}
-          className={`mt-3 inline-flex min-h-8 items-center text-sm font-medium text-neutral-400 underline decoration-neutral-700 underline-offset-4 transition-colors hover:text-white ${touchLink} ${focusRing}`}
+          className={`mt-3 inline-flex min-h-8 items-center text-sm ${textLinkQuietClass} ${touchLink}`}
         >
           {open ? 'Show fewer' : `Show all ${items.length}`}
         </button>

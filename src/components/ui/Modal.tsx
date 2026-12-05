@@ -89,7 +89,7 @@ export default function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 animate-overlay-fade"
       {...backdrop}
     >
       <div
@@ -102,7 +102,7 @@ export default function Modal({
         // dvh, because the ceiling has to follow the mobile browser's chrome as
         // it comes and goes; 2rem is the overlay's own padding.
         className={`flex max-h-[calc(100dvh-2rem)] w-full ${width} flex-col border border-neutral-800
-                   bg-neutral-900 shadow-xl focus:outline-none`}
+                   bg-neutral-900 shadow-xl focus:outline-none animate-overlay-rise`}
         onClick={event => event.stopPropagation()}
       >
         <div

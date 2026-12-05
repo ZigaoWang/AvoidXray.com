@@ -108,7 +108,7 @@ export default function EditDetailsDialog({ open, count, fields, inRolls = false
             <SectionError
               message={`Could not load the ${listNames(pickers)}.`}
               onRetry={retryCatalog}
-              className="border border-dashed border-neutral-800 px-4 py-6 text-center"
+              className="border border-neutral-800 px-4 py-6 text-center"
             />
           ) : pickers.map(f => <div key={f}>{picker(f)}</div>)}
           {gearChosen && inRolls && (

@@ -34,7 +34,7 @@ export default function FilmConfirmation({ checked, onChange, error, inputRef, s
           className={`mt-0.5 ${checkboxClass}`}
         />
         <span className="text-sm">
-          <span className="block font-semibold text-white transition-colors group-hover:text-brand">{single ? 'This was shot on film' : 'These were shot on film'}</span>
+          <span className="block font-semibold text-white">{single ? 'This was shot on film' : 'These were shot on film'}</span>
           <span className="mt-0.5 block text-xs text-neutral-500">
             {/* The nudity rule is stated here rather than only on the guidelines
                 page: this is the last screen before a photo goes up, and it is
