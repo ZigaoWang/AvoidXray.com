@@ -497,12 +497,12 @@ export function GearDetailSkeleton({ lab = false }: { lab?: boolean }) {
       <div className="mb-10">
         {/* h-7 is the line height of the section heading. */}
         <Bar className="mb-4 h-7 w-28" />
-        {/* One per row on a phone, as GearLinks lays them out. */}
-        <div className="flex flex-col gap-y-2 pointer-coarse:gap-y-6 sm:flex-row sm:flex-wrap sm:gap-x-6 sm:pointer-coarse:gap-y-2">
+        {/* Boxes that wrap, as GearLinks lays them out. */}
+        <div className="flex flex-wrap gap-2">
           {/* Fixed, repeating widths rather than random ones: a skeleton must
               render identically on the server and the client. */}
           {['w-32', 'w-24', 'w-40', 'w-28', 'w-36'].map((width, i) => (
-            <Bar key={i} className={`h-5 ${width}`} delay={i * 160} />
+            <Bar key={i} className={`h-8 pointer-coarse:h-11 ${width}`} delay={i * 160} />
           ))}
         </div>
       </div>

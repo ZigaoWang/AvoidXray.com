@@ -179,7 +179,7 @@ export default async function LabPage({
           suggestEdit={{ type: 'lab', record: lab, currentImage: null }}
         />
 
-        <GearLinks heading="Films" items={filmLinks} />
+        <GearLinks heading="Film stocks developed" items={filmLinks} />
         <GearLinks heading="Cameras" items={cameraLinks} />
 
         <div>

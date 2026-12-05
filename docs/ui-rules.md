@@ -83,7 +83,8 @@ screen and delete the sentence.
   on desktop and phone alike.
 - An applied filter shows as a removable chip (the `BrowseFilters` chip),
   with "Clear filters" when there is more than one.
-- Filter chips only filter. A link to another page never looks like a chip.
+- Related gear links (the cameras a film was shot with, the films a camera
+  used) are bordered boxes under their own heading, drawn by `GearLinks`.
 - A filtered view with no results keeps its filter bar and says
   "Nothing matches" with "Clear filters". It never looks like an empty
   account.

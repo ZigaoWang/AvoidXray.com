@@ -439,7 +439,7 @@ export default async function FilmDetailPage({
         {/* Cameras this film has been shot with, most used first, as internal
             links into the long-tail combination pages. A pairing too thin to
             have a page of its own links to the camera instead. */}
-        <GearLinks heading="Cameras" items={shotWith} />
+        <GearLinks heading="Shot with" items={shotWith} />
 
         <div className="mb-10">
           <CommunityNotes

@@ -299,7 +299,7 @@ export default async function CameraDetailPage({
 
         {/* Most used first. A pairing too thin to have a page of its own
             links to the film instead. */}
-        <GearLinks heading="Films" items={filmsUsed} />
+        <GearLinks heading="Film stocks used" items={filmsUsed} />
 
         <div className="mb-10">
           <CommunityNotes targetType="camera" targetId={camera.id} targetLabel={name} initial={notes} />
