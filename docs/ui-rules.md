@@ -142,6 +142,8 @@ screen and delete the sentence.
   `SegmentedLinks`, `Pager`, `OverflowMenu`, `Combobox` rows, tile corner
   controls), not per page. A text link that stands alone ("Forgot your password?",
   "See all") takes `touchLink`; a link inside a sentence stays inline.
+  One exception: the related gear boxes (`GearLinks`) stay 32px, with a hit
+  area that reaches into the gaps, so a long list does not fill the screen.
 - An underlined link is `TextLink` (or `textLinkClass` on a button or a
   Next Link), with `quiet` for a secondary link among gray text. No
   hand-written underline styles.
