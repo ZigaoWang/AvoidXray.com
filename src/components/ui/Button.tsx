@@ -18,15 +18,23 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'outline' | 'destructive'
 type Size = 'sm' | 'md' | 'lg'
 
 const VARIANTS: Record<Variant, string> = {
-  /** The one action a screen wants you to take. */
-  primary: 'bg-brand text-white hover:bg-brand-dark',
-  /** Sits next to a primary — "Cancel", "Back". */
-  secondary: 'bg-neutral-800 text-white hover:bg-neutral-700',
+  /**
+   * The one action a screen wants you to take.
+   *
+   * Disabled is gray rather than a faded red: Save waits for a change, so a
+   * faded red slab was the resting look of every form.
+   */
+  primary:
+    'bg-brand text-white hover:bg-brand-dark active:bg-brand-darker ' +
+    'disabled:bg-neutral-800 disabled:text-neutral-500',
+  /** Sits next to a primary: "Cancel", "Back". */
+  secondary: 'bg-neutral-800 text-white hover:bg-neutral-700 active:bg-neutral-600 disabled:opacity-40',
   /** Lowest weight, for dismissals that should not compete. */
-  ghost: 'text-neutral-400 hover:text-white',
+  ghost: 'text-neutral-400 hover:text-white active:text-white disabled:opacity-40',
   /** Present but not urgent, e.g. an empty-state prompt. */
   outline:
-    'border border-neutral-800 text-neutral-300 hover:border-neutral-600 hover:text-white',
+    'border border-line-control text-neutral-200 hover:border-neutral-500 hover:text-white ' +
+    'active:border-neutral-400 active:text-white disabled:opacity-40',
   /**
    * Deleting something, and saying so on the way to the confirmation.
    *
@@ -37,7 +45,8 @@ const VARIANTS: Record<Variant, string> = {
    * themselves, which is why every one of them was hand-rolled.
    */
   destructive:
-    'border border-neutral-800 text-neutral-400 hover:border-brand hover:text-brand',
+    'border border-line-control text-neutral-400 hover:border-brand hover:text-brand ' +
+    'active:border-brand active:text-brand disabled:opacity-40',
 }
 
 /**
@@ -45,7 +54,7 @@ const VARIANTS: Record<Variant, string> = {
  * under a mouse. lg is already taller than that.
  */
 const SIZES: Record<Size, string> = {
-  sm: `h-8 px-4 text-xs ${touchHeight}`,
+  sm: `h-9 px-4 text-[13px] ${touchHeight}`,
   md: `h-10 px-5 text-sm ${touchHeight}`,
   lg: 'h-12 px-6 text-sm',
 }
@@ -65,7 +74,7 @@ const FULL_WIDTH: Record<'true' | 'phone', string> = {
 function classes(variant: Variant, size: Size, fullWidth: FullWidth, extra: string) {
   return [
     'inline-flex items-center justify-center gap-2 uppercase tracking-wide font-bold',
-    'transition-colors disabled:opacity-40 disabled:cursor-not-allowed',
+    'transition-colors disabled:cursor-not-allowed',
     // Every button and button-link on the site, including the Cancel and
     // Delete pair in a confirmation, was relying on whatever ring the browser
     // happened to draw. That is one look in Chrome, another in Safari, and on

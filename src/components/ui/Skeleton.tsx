@@ -164,9 +164,9 @@ export function FilterBarSkeleton() {
       {/* "25 films", at text-sm. */}
       <Bar className="h-5 w-[60px]" />
       <div className="ml-auto flex items-center gap-3">
-        <Bar className="h-8 w-[128px] pointer-coarse:h-11 sm:w-[228px]" delay={160} />
+        <Bar className="h-9 w-[128px] pointer-coarse:h-11 sm:w-[241px]" delay={160} />
         {/* The Filters button: icon, label and chevron. */}
-        <Bar className="h-8 w-[101px] pointer-coarse:h-11" delay={320} />
+        <Bar className="h-9 w-[104px] pointer-coarse:h-11" delay={320} />
       </div>
     </div>
   )
@@ -193,11 +193,11 @@ export function PhotosHeaderSkeleton({
       <Bar className="h-7 w-40 max-w-full" />
       {summary && <Bar className="mt-1 h-5 w-44" delay={80} />}
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        {search && <Bar className="h-8 w-full pointer-coarse:h-11 sm:w-auto sm:min-w-48 sm:flex-1" delay={80} />}
+        {search && <Bar className="h-9 w-full pointer-coarse:h-11 sm:w-auto sm:min-w-48 sm:flex-1" delay={80} />}
         {/* "120 photos", at text-sm. */}
         <Bar className="h-5 w-20" delay={160} />
         {/* The select under sm, "Random", "Newest" and "Most liked" from sm. */}
-        {sort && <Bar className="ml-auto h-8 w-[128px] pointer-coarse:h-11 sm:ml-0 sm:w-[190px]" delay={320} />}
+        {sort && <Bar className="ml-auto h-9 w-[128px] pointer-coarse:h-11 sm:ml-0 sm:w-[200px]" delay={320} />}
       </div>
     </div>
   )
@@ -415,7 +415,7 @@ export function ProfileSkeleton() {
   const band = `${pageColumnClass('wide')} py-8 md:py-10`
   return (
     <>
-      <div className="border-b border-neutral-900">
+      <div>
         {/* The avatar beside the name on a phone, beside everything above. */}
         <div className={`${band} grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-4 sm:gap-x-8`}>
           <Bar className="h-20 w-20 shrink-0 sm:row-span-2 sm:h-36 sm:w-36" />
@@ -442,11 +442,11 @@ export function ProfileSkeleton() {
         {/* GridToolbar: the search, then the count, the sort and Filters.
             Two rows on a phone, one from sm. */}
         <div className="mb-8 flex flex-wrap items-center gap-3">
-          <Bar className="h-8 w-full pointer-coarse:h-11 sm:w-auto sm:min-w-48 sm:flex-1" />
+          <Bar className="h-9 w-full pointer-coarse:h-11 sm:w-auto sm:min-w-48 sm:flex-1" />
           <Bar className="h-5 w-20" delay={160} />
           <div className="ml-auto flex items-center gap-3">
-            <Bar className="h-8 w-[128px] pointer-coarse:h-11 sm:w-[190px]" delay={240} />
-            <Bar className="h-8 w-[101px] pointer-coarse:h-11" delay={320} />
+            <Bar className="h-9 w-[128px] pointer-coarse:h-11 sm:w-[200px]" delay={240} />
+            <Bar className="h-9 w-[104px] pointer-coarse:h-11" delay={320} />
           </div>
         </div>
         <MasonrySkeleton count={12} />
@@ -486,7 +486,7 @@ export function GearDetailSkeleton({ lab = false }: { lab?: boolean }) {
             {/* The summary sentence. */}
             <Bar className="h-6 w-full max-w-xl" delay={320} />
             {/* Suggest edit, a small outline button. */}
-            <Bar className="mt-6 h-8 w-36 pointer-coarse:h-11" delay={480} />
+            <Bar className="mt-6 h-9 w-36 pointer-coarse:h-11" delay={480} />
           </div>
         </div>
       </div>
@@ -502,7 +502,7 @@ export function GearDetailSkeleton({ lab = false }: { lab?: boolean }) {
           {/* Fixed, repeating widths rather than random ones: a skeleton must
               render identically on the server and the client. */}
           {['w-32', 'w-24', 'w-40', 'w-28', 'w-36'].map((width, i) => (
-            <Bar key={i} className={`h-8 pointer-coarse:h-11 ${width}`} delay={i * 160} />
+            <Bar key={i} className={`h-9 pointer-coarse:h-11 ${width}`} delay={i * 160} />
           ))}
         </div>
       </div>
@@ -512,7 +512,7 @@ export function GearDetailSkeleton({ lab = false }: { lab?: boolean }) {
             {/* The section heading, and the button under it on a phone and
                 beside it from sm, a small Button in every one of its states. */}
             <Bar className="h-7 w-52" />
-            <Bar className="h-8 w-28 pointer-coarse:h-11" delay={160} />
+            <Bar className="h-9 w-28 pointer-coarse:h-11" delay={160} />
           </div>
           <div className="space-y-4">
             {[0, 1].map(i => (
@@ -556,14 +556,14 @@ export function AlbumFormSkeleton() {
             {/* Name and description: a label over a field, twice. */}
             {[0, 1].map(i => (
               <div key={i} className="space-y-2">
-                <Bar className="h-4 w-28" delay={i * 160} />
+                <Bar className="h-5 w-28" delay={i * 160} />
                 <Bar className={i === 0 ? 'h-11 w-full' : 'h-20 w-full'} delay={i * 160 + 80} />
               </div>
             ))}
             {/* Who can see it: the caption, the pair and its hint. */}
             <div className="space-y-2">
-              <Bar className="h-4 w-40" />
-              <Bar className="h-8 w-full" delay={160} />
+              <Bar className="h-5 w-40" />
+              <Bar className="h-10 w-full" delay={160} />
               <Bar className="h-4 w-52" delay={320} />
             </div>
             {/* Save and Cancel, in the panel from lg only. */}
@@ -577,7 +577,7 @@ export function AlbumFormSkeleton() {
         <div className="lg:col-span-2">
           {/* The "Photos" heading, the two views, then the tile grid. */}
           <Bar className="mb-4 h-7 w-24" />
-          <Bar className="mb-4 h-8 w-64 max-w-full" delay={160} />
+          <Bar className="mb-4 h-9 w-64 max-w-full" delay={160} />
           <ThumbGridSkeleton count={12} />
         </div>
       </div>
@@ -607,26 +607,26 @@ export function PhotoFormSkeleton() {
       <div className="space-y-6">
         {/* Caption, three rows of textarea, then date taken, an h-10 field. */}
         <div>
-          <Bar className="mb-2 h-4 w-24" />
+          <Bar className="mb-2 h-5 w-24" />
           <Bar className="h-[94px] w-full sm:h-[82px]" delay={80} />
         </div>
         <div>
-          <Bar className="mb-2 h-4 w-24" delay={160} />
+          <Bar className="mb-2 h-5 w-24" delay={160} />
           <Bar className="h-10 w-full pointer-coarse:h-11" delay={240} />
         </div>
         {/* Camera and film stock. A combobox is taller than a plain field:
             h-[50px] is its p-3 around text-base, plus the border. */}
         {[0, 1].map(i => (
           <div key={i}>
-            <Bar className="mb-2 h-4 w-24" delay={(i + 2) * 160} />
+            <Bar className="mb-2 h-5 w-24" delay={(i + 2) * 160} />
             <Bar className="h-[50px] w-full" delay={(i + 2) * 160 + 80} />
           </div>
         ))}
         {/* The visibility pair and the line explaining it, at the height of
             the segmented row that draws it. */}
         <div>
-          <Bar className="mb-2 h-4 w-32" />
-          <Bar className="h-8 w-full pointer-coarse:h-11" delay={160} />
+          <Bar className="mb-2 h-5 w-32" />
+          <Bar className="h-10 w-full pointer-coarse:h-11" delay={160} />
           <Bar className="mt-1.5 h-4 w-56 max-w-full" delay={320} />
         </div>
         {/* Save and the quieter way out, both at the h-10 of a medium button. */}
@@ -654,7 +654,7 @@ export function SettingsSkeleton() {
       <div className="space-y-5">
         {/* Avatar and its Change button. */}
         <div>
-          <Bar className="mb-2 h-4 w-16" />
+          <Bar className="mb-2 h-5 w-16" />
           <div className="flex items-center gap-4">
             <Bar className="h-20 w-20 rounded-full" delay={80} />
             <Bar className="h-10 w-40 pointer-coarse:h-11" delay={160} />
@@ -663,7 +663,7 @@ export function SettingsSkeleton() {
         {/* Username, email, display name: a label over an h-10 field. */}
         {[0, 1, 2].map(i => (
           <div key={i}>
-            <Bar className="mb-2 h-4 w-24" delay={(i + 1) * 160} />
+            <Bar className="mb-2 h-5 w-24" delay={(i + 1) * 160} />
             <Bar className="h-10 w-full" delay={(i + 1) * 160 + 80} />
           </div>
         ))}
@@ -689,7 +689,7 @@ export function UploadSkeleton() {
         <div className="hidden space-y-4 lg:col-span-2 lg:block">
           {[0, 1, 2].map(i => (
             <div key={i}>
-              <Bar className="mb-2 h-4 w-24" delay={(i + 1) * 160} />
+              <Bar className="mb-2 h-5 w-24" delay={(i + 1) * 160} />
               <Bar className="h-10 w-full" delay={(i + 1) * 160 + 80} />
             </div>
           ))}

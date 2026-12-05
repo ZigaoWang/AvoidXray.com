@@ -16,7 +16,7 @@
  * so the group reads as every other field rather than carrying its own copy of
  * these classes.
  */
-export const fieldLabelClass = 'block text-xs font-medium text-neutral-400 mb-2'
+export const fieldLabelClass = 'block text-sm font-medium text-neutral-300 mb-2'
 
 export default function FieldLabel({
   children,

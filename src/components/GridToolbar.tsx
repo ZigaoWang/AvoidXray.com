@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import SegmentedLinks from '@/components/ui/SegmentedLinks'
 import SegmentedButtons from '@/components/ui/SegmentedButtons'
 import { toolbarFieldClass } from '@/components/ui/toolbarField'
-import { FiltersButton } from '@/components/FilterDisclosure'
+import { Chevron, FiltersButton } from '@/components/FilterDisclosure'
 
 export interface ToolbarSortOption {
   value: string
@@ -196,19 +196,22 @@ function SortControl({ sort }: { sort: ToolbarSort }) {
           <SegmentedButtons label={sort.label} options={sort.options} active={sort.active} onChange={choose} disabled={disabled} />
         )}
       </div>
-      <div className="sm:hidden">
+      {/* The OS chevron is dropped for the one the Filters button beside it
+          draws, so the two read as a pair. */}
+      <div className="relative sm:hidden">
         <label htmlFor={selectId} className="sr-only">{sort.label}</label>
         <select
           id={selectId}
           value={sort.active}
           disabled={disabled}
           onChange={e => choose(e.target.value)}
-          className={toolbarFieldClass('pl-3 pr-2')}
+          className={`${toolbarFieldClass('pl-3 pr-8')} appearance-none`}
         >
           {sort.options.map(option => (
             <option key={option.value} value={option.value}>{option.label}</option>
           ))}
         </select>
+        <Chevron className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
       </div>
     </>
   )

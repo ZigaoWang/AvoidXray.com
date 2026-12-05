@@ -123,7 +123,7 @@ export default function BrowseFilters({
       {appliedGroups.length > 1 && (
         <Link
           href={href(Object.fromEntries(usable.map(g => [g.key, ''])))}
-          className={`inline-flex h-8 items-center text-xs text-neutral-400 underline underline-offset-4 hover:text-white ${touchHeight} ${focusRing}`}
+          className={`inline-flex h-9 items-center text-[13px] text-neutral-400 underline underline-offset-4 hover:text-white ${touchHeight} ${focusRing}`}
         >
           Clear filters
         </Link>

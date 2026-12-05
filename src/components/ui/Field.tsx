@@ -29,7 +29,7 @@ const BASE =
   // lurches sideways, and nothing puts it back until you pinch out again.
   // 16px is the threshold, so this is the smallest value that does not.
   'w-full bg-neutral-900 text-white text-base sm:text-sm px-3 py-2.5 ' +
-  'border border-neutral-700 placeholder:text-neutral-500 ' +
+  'border border-line-control placeholder:text-neutral-500 hover:border-neutral-500 ' +
   'focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand ' +
   'disabled:text-neutral-500 disabled:border-neutral-800 disabled:cursor-not-allowed ' +
   'transition-colors'
@@ -68,15 +68,23 @@ export const fieldClass = SINGLE_LINE
 export { toolbarFieldClass } from './toolbarField'
 
 /**
- * A checkbox: the browser's own control, tinted brand red.
+ * A checkbox, drawn rather than left to the browser.
  *
- * The upload form's two styled theirs with background and border classes,
- * which do nothing to a checkbox that keeps its native appearance, so they
- * rendered browser blue beside every other control. The rest were h-4 on one
- * form and h-5 on the next. 20px, the size the consent tick settled on.
+ * The native box, even tinted with `accent-brand`, rendered as a gray filled
+ * square on the dark page until it was ticked, and looked nothing like the
+ * selection checkbox on the photo tiles. This draws it: an empty square in the
+ * control border, brand red with a white tick (the tiles' tick) when checked.
+ * The tick is a background image because an input cannot hold an element.
  */
 export const checkboxClass =
-  `h-5 w-5 shrink-0 cursor-pointer accent-brand disabled:cursor-not-allowed disabled:opacity-40 ${focusRing}`
+  'size-[18px] shrink-0 cursor-pointer appearance-none border border-line-control bg-transparent ' +
+  'bg-center bg-no-repeat bg-[length:14px_14px] transition-colors hover:border-neutral-500 ' +
+  'checked:border-brand checked:bg-brand ' +
+  'checked:bg-[url(data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27white%27%20stroke-width=%273%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3E%3Cpath%20d=%27M5%2013l4%204L19%207%27/%3E%3C/svg%3E)] ' +
+  // A dash for a select-all box over a partial selection (the admin table's).
+  'indeterminate:border-brand indeterminate:bg-brand ' +
+  'indeterminate:bg-[url(data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27white%27%20stroke-width=%273%27%20stroke-linecap=%27round%27%3E%3Cpath%20d=%27M6%2012h12%27/%3E%3C/svg%3E)] ' +
+  `disabled:cursor-not-allowed disabled:opacity-40 ${focusRing}`
 
 /** The same look for a textarea, which must grow rather than sit at one height. */
 export const fieldClassMultiline = BASE
@@ -235,7 +243,7 @@ export function PasswordInput({
 /**
  * The note under a control — a hint, or the reason it is disabled.
  *
- * neutral-400, which is what fieldLabelClass uses. It was neutral-600, about
+ * neutral-400, one step under the label's neutral-300. It was neutral-600, about
  * 2.3:1 on the surfaces these sit on: the text explaining why a control cannot
  * be used was the least legible text on the form, and a reason nobody can read
  * is not a reason. Quieter than a label by position and size rather than by
